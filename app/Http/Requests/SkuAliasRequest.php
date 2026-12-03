@@ -59,6 +59,6 @@ class SkuAliasRequest extends FormRequest
     /** @return list<array{alias: string, master: string}> */
     public function mappings(): array
     {
-        return array_values(array_filter($this->validated('aliases'), fn (array $row): bool => ($row['alias'] ?? '') !== '' && ($row['alias'] ?? null) !== null));
+        return array_values(array_filter($this->validated('aliases'), fn (mixed $row): bool => filled(data_get($row, 'alias'))));
     }
 }

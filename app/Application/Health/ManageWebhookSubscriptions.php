@@ -35,8 +35,7 @@ class ManageWebhookSubscriptions
             }
             $topic = $topics[$node['topic']] ?? mb_strtolower(str_replace('_', '/', $node['topic']));
             $ours = str_starts_with((string) ($node['name'] ?? ''), 'ShopifyOps:'.$store->id.':') || $node['uri'] === $this->callback($store);
-            $complete = ($node['filter'] ?? '') === '' || $node['filter'] === null;
-            $complete = $complete && ($node['includeFields'] ?? []) === [];
+            $complete = ($node['filter'] ?? '') === '' && ($node['includeFields'] ?? []) === [];
             $expected = $node['uri'] === $this->callback($store) && isset($topics[$node['topic']]) && $node['format'] === 'JSON' && $complete;
             $subscriptions[] = [
                 'id' => $node['id'], 'topic' => $topic, 'address' => $node['uri'], 'format' => $node['format'],

@@ -58,7 +58,15 @@ class ReportExportSafetyTest extends TestCase
         ];
     }
 
-    #[DataProvider('exports')]
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function exportRoutes(): array
+    {
+        return array_map(fn (array $export): array => [$export[0]], self::exports());
+    }
+
+    #[DataProvider('exportRoutes')]
     public function test_guest_and_read_only_users_cannot_export(string $route): void
     {
         $this->post(route($route), self::INPUT)->assertRedirect(route('login'));
