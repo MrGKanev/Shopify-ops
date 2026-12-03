@@ -2676,7 +2676,6 @@
     "Expected :expected, counted :counted": "Очаквани :expected, преброени :counted",
     "No entries yet. Start with an opening count.": "Все още няма записи. Започнете с начално преброяване.",
     "Material settings": "Настройки на материала",
-    "The threshold and target apply to the total across all locations.": "Прагът и целта се отнасят за общата наличност във всички локации.",
     "Save material": "Запази материала",
     "Sales to Payments Reconciliation": "Равнение на продажби и плащания",
     "Explain one order's sales, returns, exchanges, store credit, payments, fees and payouts by event date.": "Обяснява продажбите, връщанията, замените, кредита в магазина, плащанията, таксите и изплащанията на една поръчка по дата на събитието.",
@@ -2769,5 +2768,10 @@
     "Shopify Payments ledger could not be read; fees and payouts are unverified.": "Регистърът на Shopify Payments не можа да бъде прочетен; таксите и изплащанията не са потвърдени.",
     "Shopify Payments ledger coverage was truncated; fees and payouts may be missing.": "Покритието на регистъра на Shopify Payments е непълно; може да липсват такси и изплащания.",
     "Shopify Payments entries are read only around the payment dates of the order; later disputes or adjustments may be absent.": "Записите от Shopify Payments се четат само около датите на плащане по поръчката; по-късни спорове или корекции може да липсват.",
-    "Some payout details could not be read.": "Някои данни за изплащания не можаха да бъдат прочетени."
+    "Some payout details could not be read.": "Някои данни за изплащания не можаха да бъдат прочетени.",
+    "Default threshold": "Праг по подразбиране",
+    "Location levels saved.": "Нивата за локацията са запазени.",
+    "Levels by location": "Нива по локации",
+    "Leave both fields empty to use the material defaults.": "Оставете двете полета празни, за да важат стойностите по подразбиране на материала.",
+    "The threshold and target are the default for every location without its own levels.": "Прагът и целта важат по подразбиране за всяка локация без собствени нива."
 }

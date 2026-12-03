@@ -16,6 +16,30 @@
             </div>
         @endif
 
+        @if ($balances !== [])
+            <x-card>
+                <h3 class="text-lg font-semibold">{{ __('Levels by location') }}</h3>
+                <p class="mt-1 text-sm text-slate-500">{{ __('Leave both fields empty to use the material defaults.') }}</p>
+                @foreach (['location', 'low_stock_threshold', 'reorder_target'] as $field)
+                    @error($field)<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
+                @endforeach
+                @foreach ($balances as $location => $balance)
+                    @php($level = $material->locationLevels->firstWhere('location', $location))
+                    <form class="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end" method="POST" action="{{ route('packaging.levels.update', $material->id) }}">
+                        @csrf @method('PUT')
+                        <input type="hidden" name="location" value="{{ $location }}">
+                        <div class="text-sm font-medium">
+                            {{ $location }}
+                            @if ($material->isLow((string) $location, $balance))<x-badge tone="warn">{{ __('Low stock') }}</x-badge>@endif
+                        </div>
+                        <label class="text-sm">{{ __('Low-stock threshold') }}<input class="{{ $input }}" name="low_stock_threshold" type="number" min="0" value="{{ $level?->low_stock_threshold }}" placeholder="{{ $material->low_stock_threshold }}"></label>
+                        <label class="text-sm">{{ __('Reorder up to') }}<input class="{{ $input }}" name="reorder_target" type="number" min="1" value="{{ $level?->reorder_target }}" placeholder="{{ $material->reorder_target }}"></label>
+                        <x-button type="submit">{{ __('Save') }}</x-button>
+                    </form>
+                @endforeach
+            </x-card>
+        @endif
+
         @error('reversal')<x-alert tone="error">{{ $message }}</x-alert>@enderror
         @error('reason')<x-alert tone="error">{{ $message }}</x-alert>@enderror
 
@@ -92,7 +116,7 @@
 
         <x-card>
             <h3 class="text-lg font-semibold">{{ __('Material settings') }}</h3>
-            <p class="mt-1 text-sm text-slate-500">{{ __('The threshold and target apply to the total across all locations.') }}</p>
+            <p class="mt-1 text-sm text-slate-500">{{ __('The threshold and target are the default for every location without its own levels.') }}</p>
             <form class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" method="POST" action="{{ route('packaging.update', $material->id) }}">
                 @csrf @method('PUT')
                 @foreach ([['name', 'Name', 'text', true], ['unit', 'Unit', 'text', true], ['low_stock_threshold', 'Low-stock threshold', 'number', false], ['reorder_target', 'Reorder up to', 'number', false]] as [$field, $label, $type, $required])

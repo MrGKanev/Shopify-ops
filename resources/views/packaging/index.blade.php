@@ -7,15 +7,15 @@
             <x-button variant="ghost" :href="route('packaging.report')">{{ __('Usage report') }}</x-button>
         </x-page-header>
 
-        <x-data-table :headers="['Material', 'Balance by location', 'Total', 'Low-stock threshold', 'Reorder suggestion']">
+        <x-data-table :headers="['Material', 'Balance by location', 'Total', 'Default threshold', 'Reorder suggestion']">
             @forelse ($rows as $row)
                 @php($material = $row['material'])
                 <tr>
                     <td class="px-4 py-3"><a class="font-semibold text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('packaging.show', $material->id) }}">{{ $material->name }}</a> @unless ($material->active)<x-badge>{{ __('Inactive') }}</x-badge>@endunless</td>
                     <td class="px-4 py-3">@forelse ($row['locations'] as $location => $balance)<div>{{ $location }}: {{ $balance }}</div>@empty<span class="text-slate-500">{{ __('Not counted yet') }}</span>@endforelse</td>
-                    <td class="px-4 py-3">@if ($row['total'] === null) — @else {{ $row['total'] }} {{ $material->unit }} @endif @if ($row['low'])<x-badge tone="warn">{{ __('Low stock') }}</x-badge>@endif</td>
+                    <td class="px-4 py-3">@if ($row['total'] === null) — @else {{ $row['total'] }} {{ $material->unit }} @endif @foreach ($row['low'] as $location)<x-badge tone="warn">{{ __('Low stock') }}: {{ $location }}</x-badge>@endforeach</td>
                     <td class="px-4 py-3">{{ $material->low_stock_threshold ?? '—' }}</td>
-                    <td class="px-4 py-3">@if ($row['suggestion'] !== null){{ __('Order :count', ['count' => $row['suggestion']]) }} {{ $material->unit }}@else — @endif</td>
+                    <td class="px-4 py-3">@forelse ($row['suggestions'] as $location => $suggestion)<div>{{ $location }}: {{ __('Order :count', ['count' => $suggestion]) }} {{ $material->unit }}</div>@empty — @endforelse</td>
                 </tr>
             @empty
                 <tr><td class="px-4 py-8 text-center text-slate-500 dark:text-slate-400" colspan="5">{{ __('No packaging materials yet.') }}</td></tr>

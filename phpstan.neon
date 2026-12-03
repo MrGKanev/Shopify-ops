@@ -5,11 +5,6 @@ parameters:
     level: 8
     parseModelCastsMethod: true
     paths:
-        - app/Application
-        - app/Domain
-        - app/Integrations
-        - app/Http
-        - app/Models
-        - app/Jobs
+        - app
 
     tmpDir: storage/framework/cache/phpstan

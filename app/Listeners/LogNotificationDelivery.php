@@ -30,7 +30,7 @@ class LogNotificationDelivery
 
     private function recipient(NotificationSent|NotificationFailed $event): ?string
     {
-        if ($event->channel !== 'mail' || ! method_exists($event->notifiable, 'routeNotificationFor')) {
+        if ($event->channel !== 'mail' || ! is_object($event->notifiable) || ! method_exists($event->notifiable, 'routeNotificationFor')) {
             return null;
         }
 

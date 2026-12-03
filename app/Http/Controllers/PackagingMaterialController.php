@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Application\Operations\RecordPackagingEntry;
 use App\Http\Requests\PackagingEntryRequest;
+use App\Http\Requests\PackagingLevelRequest;
 use App\Http\Requests\PackagingMaterialRequest;
 use App\Models\PackagingMaterial;
 use App\Models\Store;
@@ -25,16 +26,27 @@ class PackagingMaterialController extends Controller
         foreach ($sums as $sum) {
             $balances[$sum->packaging_material_id][$sum->location] = (int) $sum->getAttribute('balance');
         }
-        $rows = $store->packagingMaterials()->orderByDesc('active')->orderBy('name')->get()->map(function (PackagingMaterial $material) use ($balances): array {
+        $rows = $store->packagingMaterials()->with('locationLevels')->orderByDesc('active')->orderBy('name')->get()->map(function (PackagingMaterial $material) use ($balances): array {
             $locations = $balances[$material->getKey()] ?? [];
-            $total = $locations === [] ? null : array_sum($locations);
+            $low = [];
+            $suggestions = [];
+            foreach ($locations as $location => $balance) {
+                $location = (string) $location;
+                if ($material->isLow($location, $balance)) {
+                    $low[] = $location;
+                }
+                $suggestion = $material->reorderSuggestion($location, $balance);
+                if ($suggestion !== null) {
+                    $suggestions[$location] = $suggestion;
+                }
+            }
 
             return [
                 'material' => $material,
                 'locations' => $locations,
-                'total' => $total,
-                'low' => $total !== null && $material->active && $material->isLow($total),
-                'suggestion' => $total === null ? null : $material->reorderSuggestion($total),
+                'total' => $locations === [] ? null : array_sum($locations),
+                'low' => $low,
+                'suggestions' => $suggestions,
             ];
         });
 
@@ -80,6 +92,25 @@ class PackagingMaterialController extends Controller
         $this->log($request, $store, 'packaging_material_update', ['material_id' => $model->getKey(), 'changes' => array_keys($model->getChanges())]);
 
         return redirect()->route('packaging.show', $model->getKey())->with('status', __('Material saved.'));
+    }
+
+    public function updateLevel(PackagingLevelRequest $request, int $material): RedirectResponse
+    {
+        $store = $this->resolveStore($request);
+        $model = $store->packagingMaterials()->findOrFail($material);
+        $location = $request->string('location')->toString();
+        if (! $model->entries()->where('location', $location)->exists()) {
+            throw ValidationException::withMessages(['location' => __('Record an opening count for this location first.')]);
+        }
+        $levels = ['low_stock_threshold' => $request->validated('low_stock_threshold'), 'reorder_target' => $request->validated('reorder_target')];
+        if ($levels['low_stock_threshold'] === null && $levels['reorder_target'] === null) {
+            $model->locationLevels()->where('location', $location)->delete();
+        } else {
+            $model->locationLevels()->updateOrCreate(['location' => $location], $levels);
+        }
+        $this->log($request, $store, 'packaging_level_update', ['material_id' => $model->getKey(), 'location' => $location, ...$levels]);
+
+        return redirect()->route('packaging.show', $model->getKey())->with('status', __('Location levels saved.'));
     }
 
     public function storeEntry(PackagingEntryRequest $request, int $material, RecordPackagingEntry $record): RedirectResponse

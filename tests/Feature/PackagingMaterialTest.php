@@ -199,17 +199,41 @@ class PackagingMaterialTest extends TestCase
         $this->assertSame(2, $this->balance($material));
     }
 
-    public function test_low_stock_and_reorder_suggestion_use_the_total_across_locations(): void
+    public function test_low_stock_is_judged_per_location_with_own_levels_over_defaults(): void
     {
         [$operator, $material, $store] = $this->operatorWithMaterial();
         $material->update(['low_stock_threshold' => 10, 'reorder_target' => 50]);
         PackagingMaterial::factory()->for($store)->create(['low_stock_threshold' => 5, 'reorder_target' => 20]);
         PackagingEntry::factory()->for($material, 'material')->create(['location' => 'A', 'quantity' => 6]);
-        PackagingEntry::factory()->for($material, 'material')->create(['location' => 'B', 'quantity' => 4]);
+        PackagingEntry::factory()->for($material, 'material')->create(['location' => 'B', 'quantity' => 40]);
 
         $this->actingAs($operator)->get(route('packaging.index'))->assertOk()
-            ->assertSee('Low stock')->assertSee('Order 40')->assertSee('Not counted yet')->assertDontSee('Order 20');
-        $this->assertNull($material->reorderSuggestion(11));
+            ->assertSee('Low stock: A')->assertSee('Order 44')->assertDontSee('Low stock: B')->assertSee('Not counted yet')->assertDontSee('Order 20');
+
+        $this->put(route('packaging.levels.update', $material->id), ['location' => 'B', 'low_stock_threshold' => 45, 'reorder_target' => 100])->assertSessionHasNoErrors();
+
+        $this->get(route('packaging.index'))->assertSee('Low stock: B')->assertSee('Order 60');
+        $this->get(route('packaging.show', $material->id))->assertOk()->assertSee('Levels by location');
+
+        $this->put(route('packaging.levels.update', $material->id), ['location' => 'B'])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseCount('packaging_location_levels', 0);
+    }
+
+    public function test_location_levels_are_gated_store_scoped_and_validated(): void
+    {
+        [$operator, $material] = $this->operatorWithMaterial();
+        PackagingEntry::factory()->for($material, 'material')->create(['location' => 'A']);
+        $foreign = PackagingMaterial::factory()->create();
+        [$viewer] = $this->userWithStore();
+        $input = ['location' => 'A', 'low_stock_threshold' => 5];
+
+        $this->actingAs($viewer)->put(route('packaging.levels.update', $material->id), $input)->assertForbidden();
+        $this->actingAs($operator)->put(route('packaging.levels.update', $foreign->id), $input)->assertNotFound();
+        $this->put(route('packaging.levels.update', $material->id), ['location' => 'Nowhere'] + $input)->assertSessionHasErrors('location');
+        $this->put(route('packaging.levels.update', $material->id), ['reorder_target' => 5] + $input)->assertSessionHasErrors('reorder_target');
+
+        $this->assertDatabaseCount('packaging_location_levels', 0);
     }
 
     public function test_csv_export_neutralises_formulas(): void

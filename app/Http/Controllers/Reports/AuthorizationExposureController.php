@@ -54,6 +54,6 @@ class AuthorizationExposureController extends ReportController
 
     private function days(Request $request): int
     {
-        return (int) ($request->validate(['days' => ['nullable', 'integer', 'between:1,30']])['days'] ?? self::DEFAULT_DAYS);
+        return (int) ($request->validate(['days' => ['nullable', 'integer', 'between:1,'.RunAuthorizationExposureReport::MAX_WARNING_DAYS]])['days'] ?? self::DEFAULT_DAYS);
     }
 }

@@ -25,8 +25,9 @@ class SyncAuthorizationExposureIssues
     /**
      * @param  list<array<string, mixed>>  $rows
      * @param  bool  $complete  Whether every candidate order was read; only then are missing findings resolved.
+     * @param  list<array<string, mixed>>  $stillExposed  Findings under the widest warning window. They keep an existing issue open but never create one.
      */
-    public function handle(Store $store, array $rows, bool $complete): void
+    public function handle(Store $store, array $rows, bool $complete, array $stillExposed = []): void
     {
         $active = [];
         $unverifiedOrders = [];
@@ -46,6 +47,9 @@ class SyncAuthorizationExposureIssues
         }
         if (! $complete) {
             return;
+        }
+        foreach ($stillExposed as $row) {
+            $active[] = RaiseOperationalIssue::fingerprint(self::SOURCE, $row['order_id'].'|'.$row['transaction_id']);
         }
         foreach ($store->operationalIssues()->where('source_tool', self::SOURCE)->whereIn('reference', $unverifiedOrders)->pluck('fingerprint') as $fingerprint) {
             $active[] = (string) $fingerprint;

@@ -35,19 +35,43 @@ class PackagingMaterial extends Model
         return $this->hasMany(PackagingEntry::class);
     }
 
-    public function isLow(int $balance): bool
+    /** @return HasMany<PackagingLocationLevel, $this> */
+    public function locationLevels(): HasMany
     {
-        return $this->low_stock_threshold !== null && $balance <= $this->low_stock_threshold;
+        return $this->hasMany(PackagingLocationLevel::class);
+    }
+
+    /** The location's own threshold when it has one, otherwise the material's default. */
+    public function thresholdFor(string $location): ?int
+    {
+        $level = $this->locationLevels->firstWhere('location', $location);
+
+        return $level === null ? $this->low_stock_threshold : $level->low_stock_threshold;
+    }
+
+    public function targetFor(string $location): ?int
+    {
+        $level = $this->locationLevels->firstWhere('location', $location);
+
+        return $level === null ? $this->reorder_target : $level->reorder_target;
+    }
+
+    public function isLow(string $location, int $balance): bool
+    {
+        $threshold = $this->thresholdFor($location);
+
+        return $this->active && $threshold !== null && $balance <= $threshold;
     }
 
     /** Units needed to reach the target once stock is at or below the threshold; null when no suggestion applies. */
-    public function reorderSuggestion(int $balance): ?int
+    public function reorderSuggestion(string $location, int $balance): ?int
     {
-        if (! $this->active || ! $this->isLow($balance) || $this->reorder_target === null || $this->reorder_target <= $balance) {
+        $target = $this->targetFor($location);
+        if (! $this->isLow($location, $balance) || $target === null || $target <= $balance) {
             return null;
         }
 
-        return $this->reorder_target - $balance;
+        return $target - $balance;
     }
 
     protected function casts(): array

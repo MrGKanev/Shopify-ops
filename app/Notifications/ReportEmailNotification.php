@@ -19,6 +19,7 @@ class ReportEmailNotification extends QueuedNotification
         parent::__construct();
     }
 
+    /** @return list<string> */
     public function via(object $notifiable): array
     {
         return ['mail'];

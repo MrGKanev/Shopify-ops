@@ -50,6 +50,19 @@ class AuthorizationExposureTest extends TestCase
         $this->assertSame(IssueStatus::Resolved, $issue->refresh()->status);
     }
 
+    public function test_a_narrower_window_does_not_resolve_an_issue_that_is_still_exposed(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $gateway = Mockery::mock(ShopifyPayments::class);
+        $gateway->shouldReceive('authorizationExposureCandidates')->twice()->andReturn($this->candidates([$this->order('#1', '2026-11-10T00:00:00Z')]));
+        $this->app->instance(ShopifyPayments::class, $gateway);
+
+        $this->actingAs($operator)->post(route('reports.authorization-exposure.store'), ['days' => 30])->assertOk();
+        $this->post(route('reports.authorization-exposure.store'), ['days' => 1])->assertOk();
+
+        $this->assertSame(IssueStatus::Open, $store->operationalIssues()->where('source_tool', 'authorization_exposure')->sole()->status);
+    }
+
     public function test_csv_export_neutralizes_formulas(): void
     {
         [$operator] = $this->userWithStore(true);

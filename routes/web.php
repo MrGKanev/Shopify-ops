@@ -202,6 +202,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/packaging/report/export', [PackagingReportController::class, 'export'])->middleware('throttle:packing-slip')->name('packaging.report.export');
             Route::get('/packaging/{material}', [PackagingMaterialController::class, 'show'])->whereNumber('material')->name('packaging.show');
             Route::put('/packaging/{material}', [PackagingMaterialController::class, 'update'])->whereNumber('material')->name('packaging.update');
+            Route::put('/packaging/{material}/levels', [PackagingMaterialController::class, 'updateLevel'])->whereNumber('material')->name('packaging.levels.update');
             Route::post('/packaging/{material}/entries', [PackagingMaterialController::class, 'storeEntry'])->whereNumber('material')->name('packaging.entries.store');
             Route::post('/packaging/{material}/entries/{entry}/reverse', [PackagingMaterialController::class, 'reverseEntry'])->whereNumber(['material', 'entry'])->name('packaging.entries.reverse');
         });
