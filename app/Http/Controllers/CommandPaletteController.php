@@ -183,6 +183,8 @@ class CommandPaletteController extends Controller
             }
         }
 
+        $commands[] = ['label' => 'Packaging materials', 'description' => 'Track boxes, mailers and other supplies', 'url' => route('packaging.index'), 'keywords' => 'packaging supplies boxes stock опаковки консумативи кашони'];
+
         if (Gate::allows('manage-administration')) {
             $commands = [...$commands,
                 ['label' => 'System health', 'description' => 'Check Laravel and infrastructure', 'url' => route('admin.health'), 'keywords' => 'health status system здраве'],

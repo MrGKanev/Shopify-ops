@@ -1,0 +1,226 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\PackagingEntry;
+use App\Models\PackagingMaterial;
+use App\Models\Store;
+use App\Models\User;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Spatie\Activitylog\Models\Activity;
+use Tests\TestCase;
+
+class PackagingMaterialTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+
+    /** @param array<string, mixed> $overrides */
+    private function record(User $user, PackagingMaterial $material, string $type, int $quantity, array $overrides = []): TestResponse
+    {
+        return $this->actingAs($user)->post(route('packaging.entries.store', $material->id), $overrides + [
+            'type' => $type, 'quantity' => $quantity, 'location' => 'Main', 'occurred_on' => today()->toDateString(),
+            'note' => 'note', 'confirmed' => '1', 'submission_key' => (string) Str::uuid(),
+        ]);
+    }
+
+    private function reverse(User $user, PackagingMaterial $material, PackagingEntry $entry): TestResponse
+    {
+        return $this->actingAs($user)->post(route('packaging.entries.reverse', [$material->id, $entry->id]), ['reason' => 'typo']);
+    }
+
+    /** @return array{0: User, 1: PackagingMaterial, 2: Store} */
+    private function operatorWithMaterial(): array
+    {
+        [$operator, $store] = $this->userWithStore(true);
+
+        return [$operator, PackagingMaterial::factory()->for($store)->create(['name' => 'Mailer', 'name_key' => 'mailer']), $store];
+    }
+
+    private function balance(PackagingMaterial $material): int
+    {
+        return (int) $material->entries()->sum('quantity');
+    }
+
+    public function test_pages_require_the_run_audits_gate(): void
+    {
+        $this->get(route('packaging.index'))->assertRedirect(route('login'));
+        [$viewer, $store] = $this->userWithStore();
+        $material = PackagingMaterial::factory()->for($store)->create();
+        $entry = PackagingEntry::factory()->for($material, 'material')->create();
+
+        $this->actingAs($viewer)->get(route('packaging.index'))->assertForbidden();
+        $this->actingAs($viewer)->get(route('packaging.show', $material->id))->assertForbidden();
+        $this->actingAs($viewer)->get(route('packaging.report'))->assertForbidden();
+        $this->actingAs($viewer)->get(route('packaging.report.export'))->assertForbidden();
+        $this->actingAs($viewer)->post(route('packaging.store'), ['name' => 'x', 'unit' => 'pcs'])->assertForbidden();
+        $this->actingAs($viewer)->put(route('packaging.update', $material->id), ['name' => 'x', 'unit' => 'pcs'])->assertForbidden();
+        $this->record($viewer, $material, 'receipt', 5)->assertForbidden();
+        $this->reverse($viewer, $material, $entry)->assertForbidden();
+        $this->assertSame(1, PackagingEntry::query()->count());
+        $this->assertSame(1, PackagingMaterial::query()->count());
+    }
+
+    public function test_materials_and_reports_are_isolated_between_stores(): void
+    {
+        [$operator, $own] = $this->operatorWithMaterial();
+        $foreign = PackagingMaterial::factory()->create(['name' => 'Foreign crate']);
+        $foreignEntry = PackagingEntry::factory()->for($foreign, 'material')->create(['location' => 'Elsewhere']);
+
+        $this->actingAs($operator)->get(route('packaging.index'))->assertOk()->assertSee('Mailer')->assertDontSee('Foreign crate');
+        $this->actingAs($operator)->get(route('packaging.show', $foreign->id))->assertNotFound();
+        $this->actingAs($operator)->put(route('packaging.update', $foreign->id), ['name' => 'x', 'unit' => 'pcs'])->assertNotFound();
+        $this->record($operator, $foreign, 'receipt', 5)->assertNotFound();
+        $this->reverse($operator, $foreign, $foreignEntry)->assertNotFound();
+        $this->reverse($operator, $own, $foreignEntry)->assertNotFound();
+        $this->actingAs($operator)->get(route('packaging.report', ['material' => $foreign->id]))->assertOk()->assertDontSee('Elsewhere')->assertDontSee('Foreign crate');
+        $this->assertStringNotContainsString('Foreign crate', $this->actingAs($operator)->get(route('packaging.report.export'))->streamedContent());
+        $this->assertSame(1, $foreign->entries()->count());
+    }
+
+    public function test_materials_are_created_and_updated_with_unique_names_per_store(): void
+    {
+        [$operator, $material, $store] = $this->operatorWithMaterial();
+        PackagingMaterial::factory()->create(['name' => 'Insert', 'name_key' => 'insert']);
+
+        $this->actingAs($operator)->post(route('packaging.store'), ['name' => ' MAILER ', 'unit' => 'pcs'])->assertSessionHasErrors('name');
+        $this->actingAs($operator)->post(route('packaging.store'), ['name' => 'Box', 'unit' => 'pcs', 'low_stock_threshold' => 10, 'reorder_target' => 5])->assertSessionHasErrors('reorder_target');
+        $this->actingAs($operator)->post(route('packaging.store'), ['name' => 'Insert', 'unit' => 'pcs'])->assertSessionHasNoErrors();
+        $this->actingAs($operator)->put(route('packaging.update', $material->id), ['name' => 'Mailer', 'unit' => 'bags', 'low_stock_threshold' => 3])->assertSessionHasNoErrors();
+
+        $this->assertSame(2, $store->packagingMaterials()->count());
+        $this->assertSame('bags', $material->refresh()->unit);
+        $this->assertFalse($material->active);
+        $this->record($operator, $material, 'opening', 5)->assertSessionHasErrors('type');
+        $this->assertSame(['packaging_material_create', 'packaging_material_update'], Activity::query()->where('log_name', 'operator-actions')->orderBy('id')->pluck('description')->all());
+    }
+
+    public function test_a_physical_count_reconciles_to_receipts_usage_and_adjustments(): void
+    {
+        [$operator, $material] = $this->operatorWithMaterial();
+
+        $this->record($operator, $material, 'opening', 100, ['occurred_on' => '2026-10-01'])->assertSessionHasNoErrors();
+        $this->record($operator, $material, 'receipt', 50, ['occurred_on' => '2026-10-05'])->assertSessionHasNoErrors();
+        $this->record($operator, $material, 'usage', 30, ['occurred_on' => '2026-10-10'])->assertSessionHasNoErrors();
+        $this->record($operator, $material, 'adjustment', -5, ['occurred_on' => '2026-10-11'])->assertSessionHasNoErrors();
+        $this->record($operator, $material, 'count', 112, ['occurred_on' => '2026-10-20'])->assertSessionHasNoErrors();
+
+        $this->assertSame(112, $this->balance($material));
+        $count = $material->entries()->where('type', 'count')->sole();
+        $this->assertSame(-3, $count->quantity);
+        $this->assertSame(112, $count->counted_quantity);
+        $this->actingAs($operator)->get(route('packaging.show', $material->id))->assertOk()->assertSee('Expected 115, counted 112');
+
+        $csv = $this->actingAs($operator)->get(route('packaging.report.export', ['from' => '2026-10-01', 'to' => '2026-10-28']))->assertOk()->streamedContent();
+        $this->assertStringContainsString('Mailer,pcs,Main,2026-10-01,2026-10-28,0,100,50,30,-5,-3,112', $csv);
+        $later = $this->actingAs($operator)->get(route('packaging.report.export', ['from' => '2026-10-06', 'to' => '2026-10-15']))->streamedContent();
+        $this->assertStringContainsString('Mailer,pcs,Main,2026-10-06,2026-10-15,150,0,0,30,-5,0,115', $later);
+        $this->assertSame(5, Activity::query()->where('description', 'packaging_entry_record')->count());
+    }
+
+    public function test_ledger_rules_reject_entries_that_would_not_reconcile(): void
+    {
+        [$operator, $material] = $this->operatorWithMaterial();
+
+        $this->record($operator, $material, 'receipt', 5)->assertSessionHasErrors('type');
+        $this->record($operator, $material, 'opening', 10, ['occurred_on' => '2026-10-10'])->assertSessionHasNoErrors();
+        $this->record($operator, $material, 'opening', 10)->assertSessionHasErrors('type');
+        $this->record($operator, $material, 'receipt', 5, ['occurred_on' => '2026-10-09'])->assertSessionHasErrors('occurred_on');
+        $this->record($operator, $material, 'receipt', 5, ['occurred_on' => '2026-10-29'])->assertSessionHasErrors('occurred_on');
+        $this->record($operator, $material, 'usage', 11)->assertSessionHasErrors('quantity');
+        $this->record($operator, $material, 'usage', -1)->assertSessionHasErrors('quantity');
+        $this->record($operator, $material, 'adjustment', 0)->assertSessionHasErrors('quantity');
+        $this->record($operator, $material, 'adjustment', 1, ['note' => ''])->assertSessionHasErrors('note');
+        $this->record($operator, $material, 'receipt', 5, ['confirmed' => ''])->assertSessionHasErrors('confirmed');
+        $this->record($operator, $material, 'usage', 2, ['occurred_on' => '2026-10-20'])->assertSessionHasNoErrors();
+        $this->record($operator, $material, 'count', 8, ['occurred_on' => '2026-10-15'])->assertSessionHasErrors('occurred_on');
+
+        $this->assertSame(8, $this->balance($material));
+    }
+
+    public function test_a_resubmitted_form_records_the_entry_once(): void
+    {
+        [$operator, $material] = $this->operatorWithMaterial();
+        $key = (string) Str::uuid();
+
+        $this->record($operator, $material, 'opening', 10, ['submission_key' => $key])->assertSessionHasNoErrors();
+        $this->record($operator, $material, 'opening', 10, ['submission_key' => $key])->assertSessionHasNoErrors();
+
+        $this->assertSame(1, $material->entries()->count());
+        $this->assertSame(1, Activity::query()->where('description', 'packaging_entry_record')->count());
+    }
+
+    public function test_locations_keep_separate_balances_and_ignore_capitalisation(): void
+    {
+        [$operator, $material] = $this->operatorWithMaterial();
+        $this->record($operator, $material, 'opening', 10, ['location' => 'Main']);
+        $this->record($operator, $material, 'opening', 4, ['location' => 'Annex']);
+        $this->record($operator, $material, 'usage', 3, ['location' => '  main ']);
+        $this->record($operator, $material, 'usage', 5, ['location' => 'Annex'])->assertSessionHasErrors('quantity');
+
+        $this->assertSame(7, (int) $material->entries()->where('location', 'Main')->sum('quantity'));
+        $this->assertSame(4, (int) $material->entries()->where('location', 'Annex')->sum('quantity'));
+        $this->actingAs($operator)->get(route('packaging.report', ['location' => 'Annex']))->assertOk()
+            ->assertViewHas('rows', fn (array $rows): bool => count($rows) === 1 && $rows[0]['end'] === 4);
+    }
+
+    public function test_reversals_correct_entries_without_deleting_them(): void
+    {
+        [$operator, $material] = $this->operatorWithMaterial();
+        $this->record($operator, $material, 'opening', 10);
+        $this->record($operator, $material, 'usage', 4);
+        $opening = $material->entries()->where('type', 'opening')->sole();
+        $usage = $material->entries()->where('type', 'usage')->sole();
+
+        $this->reverse($operator, $material, $opening)->assertSessionHasErrors('reversal');
+        $this->record($operator, $material, 'count', 5);
+        $this->reverse($operator, $material, $usage)->assertSessionHasErrors('reversal');
+        $this->reverse($operator, $material, $material->entries()->where('type', 'count')->sole())->assertSessionHasNoErrors();
+        $this->reverse($operator, $material, $usage)->assertSessionHasNoErrors();
+        $this->reverse($operator, $material, $usage)->assertSessionHasErrors('reversal');
+        $this->reverse($operator, $material, $material->entries()->where('type', 'reversal')->latest('id')->firstOrFail())->assertSessionHasErrors('reversal');
+
+        $this->assertSame(10, $this->balance($material));
+        $this->assertSame(5, $material->entries()->count());
+        $this->actingAs($operator)->get(route('packaging.report'))
+            ->assertViewHas('rows', fn (array $rows): bool => $rows[0]['used'] === 0 && $rows[0]['count_difference'] === 0 && $rows[0]['end'] === 10);
+    }
+
+    public function test_a_reversal_cannot_make_stock_negative(): void
+    {
+        [$operator, $material] = $this->operatorWithMaterial();
+        $this->record($operator, $material, 'opening', 0);
+        $this->record($operator, $material, 'receipt', 5);
+        $this->record($operator, $material, 'usage', 3);
+
+        $this->reverse($operator, $material, $material->entries()->where('type', 'receipt')->sole())->assertSessionHasErrors('reversal');
+
+        $this->assertSame(2, $this->balance($material));
+    }
+
+    public function test_low_stock_and_reorder_suggestion_use_the_total_across_locations(): void
+    {
+        [$operator, $material, $store] = $this->operatorWithMaterial();
+        $material->update(['low_stock_threshold' => 10, 'reorder_target' => 50]);
+        PackagingMaterial::factory()->for($store)->create(['low_stock_threshold' => 5, 'reorder_target' => 20]);
+        PackagingEntry::factory()->for($material, 'material')->create(['location' => 'A', 'quantity' => 6]);
+        PackagingEntry::factory()->for($material, 'material')->create(['location' => 'B', 'quantity' => 4]);
+
+        $this->actingAs($operator)->get(route('packaging.index'))->assertOk()
+            ->assertSee('Low stock')->assertSee('Order 40')->assertSee('Not counted yet')->assertDontSee('Order 20');
+        $this->assertNull($material->reorderSuggestion(11));
+    }
+
+    public function test_csv_export_neutralises_formulas(): void
+    {
+        [$operator, $material] = $this->operatorWithMaterial();
+        $material->update(['name' => '=HYPERLINK("x")']);
+        PackagingEntry::factory()->for($material, 'material')->create(['location' => '@cmd']);
+
+        $csv = $this->actingAs($operator)->get(route('packaging.report.export'))->streamedContent();
+
+        $this->assertStringContainsString("'=HYPERLINK", $csv);
+        $this->assertStringContainsString("'@cmd", $csv);
+    }
+}
