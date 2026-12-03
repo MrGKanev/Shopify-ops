@@ -157,6 +157,13 @@ class AuthorizationExposureAnalyzerTest extends TestCase
         $this->assertSame(['EUR' => ['expiring' => '5.00'], 'USD' => ['expiring' => '10.30']], $result['totals']);
     }
 
+    public function test_a_full_transaction_page_is_unverified_even_with_an_expired_authorization(): void
+    {
+        $result = $this->analyze([$this->order('#1', array_fill(0, 50, $this->authorization('a', expires: '2026-10-01T00:00:00Z')))]);
+
+        $this->assertSame([['unverified', 'transactions_truncated', null]], array_map(fn (array $row): array => [$row['state'], $row['reason'], $row['amount']], $result['rows']));
+    }
+
     /**
      * @param  list<array<string, mixed>>  $orders
      * @return array{rows: list<array<string, mixed>>, covered: int, excluded: array<string, int>, totals: array<string, array<string, string>>}

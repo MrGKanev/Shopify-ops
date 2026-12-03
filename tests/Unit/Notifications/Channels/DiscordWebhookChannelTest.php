@@ -6,6 +6,7 @@ use App\Notifications\Channels\DiscordWebhookChannel;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Http;
+use LogicException;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -40,6 +41,21 @@ class DiscordWebhookChannelTest extends TestCase
         $this->expectExceptionMessage('Discord webhook error 400');
 
         (new DiscordWebhookChannel)->send($notifiable, $this->notification());
+    }
+
+    public function test_it_rejects_a_notification_without_a_discord_payload(): void
+    {
+        Http::fake();
+        $notifiable = (new AnonymousNotifiable)->route('discord', 'https://discord.com/api/webhooks/1/token');
+
+        try {
+            (new DiscordWebhookChannel)->send($notifiable, new Notification);
+            $this->fail('Expected a LogicException.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('cannot be sent to Discord', $exception->getMessage());
+        }
+
+        Http::assertNothingSent();
     }
 
     private function notification(): Notification

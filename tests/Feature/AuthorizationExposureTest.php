@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Integrations\Shopify\Contracts\ShopifyPayments;
+use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
 use App\Integrations\Shopify\ShopifyAdminClient;
 use App\IssueStatus;
 use App\Models\Store;
@@ -87,6 +88,14 @@ class AuthorizationExposureTest extends TestCase
         $this->assertFalse($result['terms_available']);
         $this->assertCount(1, $result['orders']);
         Http::assertSent(fn (Request $request): bool => $request['variables']['withTerms'] === false && ! str_contains((string) $request['query'], 'mutation'));
+    }
+
+    public function test_other_shopify_errors_are_not_retried_without_payment_terms(): void
+    {
+        Http::fakeSequence()->push(['errors' => [['message' => 'Bad field', 'extensions' => ['code' => 'undefinedField']]]]);
+
+        $this->expectException(ShopifyGraphqlException::class);
+        app(ShopifyAdminClient::class)->authorizationExposureCandidates(new Store(['shopify_store' => 'acme', 'shopify_access_token' => 'token']));
     }
 
     /**
