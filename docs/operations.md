@@ -135,7 +135,7 @@ For a focused test:
 php artisan test --compact tests/Feature/ActiveStoreControllerTest.php
 ```
 
-CI runs on pushes and pull requests to `master` with PHP 8.5, Node.js 24, and pnpm 12.26.0.
+CI runs on pushes and pull requests to `master` with PHP 8.5 and 8.6, Node.js 24, and pnpm 12.26.0.
 
 ## Production deployment
 
