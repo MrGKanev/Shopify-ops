@@ -48,6 +48,8 @@ use App\Http\Controllers\OrderRemediationController;
 use App\Http\Controllers\OrderTagSearchController;
 use App\Http\Controllers\OrderTimelineController;
 use App\Http\Controllers\OrderTrackingController;
+use App\Http\Controllers\PackagingMaterialController;
+use App\Http\Controllers\PackagingReportController;
 use App\Http\Controllers\PackingSlipController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\PickListController;
@@ -193,6 +195,16 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/carrier-claims/{claim}/documents', [CarrierClaimController::class, 'storeDocument'])->whereNumber('claim')->middleware('can:run-audits')->name('carrier-claims.documents.store');
         Route::get('/carrier-claims/{claim}/documents/{document}', [CarrierClaimController::class, 'downloadDocument'])->whereNumber(['claim', 'document'])->middleware(['can:run-audits', 'throttle:packing-slip'])->name('carrier-claims.documents.download');
         Route::delete('/carrier-claims/{claim}/documents/{document}', [CarrierClaimController::class, 'destroyDocument'])->whereNumber(['claim', 'document'])->middleware('can:run-audits')->name('carrier-claims.documents.destroy');
+        Route::middleware('can:run-audits')->group(function (): void {
+            Route::get('/packaging', [PackagingMaterialController::class, 'index'])->name('packaging.index');
+            Route::post('/packaging', [PackagingMaterialController::class, 'store'])->name('packaging.store');
+            Route::get('/packaging/report', [PackagingReportController::class, 'show'])->name('packaging.report');
+            Route::get('/packaging/report/export', [PackagingReportController::class, 'export'])->middleware('throttle:packing-slip')->name('packaging.report.export');
+            Route::get('/packaging/{material}', [PackagingMaterialController::class, 'show'])->whereNumber('material')->name('packaging.show');
+            Route::put('/packaging/{material}', [PackagingMaterialController::class, 'update'])->whereNumber('material')->name('packaging.update');
+            Route::post('/packaging/{material}/entries', [PackagingMaterialController::class, 'storeEntry'])->whereNumber('material')->name('packaging.entries.store');
+            Route::post('/packaging/{material}/entries/{entry}/reverse', [PackagingMaterialController::class, 'reverseEntry'])->whereNumber(['material', 'entry'])->name('packaging.entries.reverse');
+        });
         Route::post('/print-queue/pick-list/templates', [PickListController::class, 'store'])->middleware('can:run-audits')->name('print-queue.pick-list.templates.store');
         Route::post('/print-queue/pick-list/snapshots', [PickListController::class, 'storeSnapshot'])->middleware(['can:run-audits', 'throttle:packing-slip'])->name('print-queue.pick-list.snapshots.store');
         Route::delete('/print-queue/pick-list/snapshots/{snapshot}', [PickListController::class, 'destroySnapshot'])->whereNumber('snapshot')->middleware('can:run-audits')->name('print-queue.pick-list.snapshots.destroy');

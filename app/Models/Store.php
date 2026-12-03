@@ -205,6 +205,18 @@ class Store extends Model
         return $this->hasMany(OperationalFieldFilter::class);
     }
 
+    /** @return HasMany<PackagingMaterial, $this> */
+    public function packagingMaterials(): HasMany
+    {
+        return $this->hasMany(PackagingMaterial::class);
+    }
+
+    /** @return HasMany<PackagingEntry, $this> */
+    public function packagingEntries(): HasMany
+    {
+        return $this->hasMany(PackagingEntry::class);
+    }
+
     /** @return HasMany<PickListSnapshot, $this> */
     public function pickListSnapshots(): HasMany
     {

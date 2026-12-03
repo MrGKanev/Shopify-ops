@@ -50,6 +50,8 @@ class AllViewsSmokeTest extends TestCase
             'command-palette',
             'operational-fields.export',
             'orders.remediation.show',
+            'packaging.report.export',
+            'packaging.show',
             'print-queue.consolidation.export',
             'print-queue.pick-list.export',
             'print-queue.pick-list.snapshots.export',

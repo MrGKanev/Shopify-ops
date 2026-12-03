@@ -6,6 +6,7 @@ All notable changes to this project are documented here. Versions match the git 
 
 ### Added
 
+- **Packaging materials** (Manage): a per-store list of boxes, mailers and other consumables with a ledger per location (opening count, receipts, confirmed usage, adjustments, physical counts, reversals), a low-stock threshold and reorder suggestion, and a usage and reconciliation report with CSV export. Stock changes only through confirmed entries; Shopify inventory is never touched. Run `php artisan migrate` when deploying.
 - **Pre-shipment drift check**: operators can mark a difference as reviewed. It stays out of "Orders that need review" until the difference changes; unknown results cannot be marked. Run `php artisan migrate` when deploying.
 - The drift check can continue past the oldest 50 open orders, one batch of 50 at a time.
 
