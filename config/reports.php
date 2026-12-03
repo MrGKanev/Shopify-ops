@@ -95,6 +95,7 @@ use App\Http\Controllers\Reports\RepeatRefundController;
 use App\Http\Controllers\Reports\ReturnedItemsController;
 use App\Http\Controllers\Reports\ReturnRmaController;
 use App\Http\Controllers\Reports\RunAuditController;
+use App\Http\Controllers\Reports\SalesReconciliationController;
 use App\Http\Controllers\Reports\SameIpController;
 use App\Http\Controllers\Reports\ShipmentActivityController;
 use App\Http\Controllers\Reports\ShipmentAgingController;
@@ -492,6 +493,14 @@ return [
             'section' => 'Carrier Analytics',
             'description' => 'Manual Shopify Payments payout anomaly checks using included transactions and explicit thresholds',
             'controller' => FinancialExceptionsController::class,
+            'requires' => [Integration::Shopify],
+        ],
+        'sales_reconciliation' => [
+            'slug' => 'sales-reconciliation',
+            'label' => 'Sales to Payments Reconciliation',
+            'section' => 'Carrier Analytics',
+            'description' => 'Read-only bridge for one order between sales, returns, exchanges, store credit, payments, refunds, fees and payouts by event date and currency, with CSV export',
+            'controller' => SalesReconciliationController::class,
             'requires' => [Integration::Shopify],
         ],
         'order_contribution' => [

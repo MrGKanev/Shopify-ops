@@ -67,6 +67,7 @@ _Generated from the tool registry in [`config/reports.php`](../config/reports.ph
 | **Carrier Performance** | Avg delivery time, late rate, and order count grouped by carrier for a date range |
 | **Shipping Billing Audit** | Imported carrier charges, credits, disputes and expected label refunds |
 | **Financial Exceptions** | Manual Shopify Payments payout anomaly checks using included transactions and explicit thresholds |
+| **Sales to Payments Reconciliation** | Read-only bridge for one order between sales, returns, exchanges, store credit, payments, refunds, fees and payouts by event date and currency, with CSV export |
 | **Order Contribution Margin** | Shopify-reported net revenue and historical product costs, payment fees and matched ShipStation labels, with explicit missing costs and currency coverage |
 | **Shipping Margin Erosion** | Orders where the ShipStation label cost exceeds what the customer was charged for shipping — flags orders shipped at a loss |
 
