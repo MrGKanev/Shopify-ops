@@ -8,6 +8,7 @@ All notable changes to this project are documented here. Versions match the git 
 
 - **Pre-shipment drift check**: operators can mark a difference as reviewed. It stays out of "Orders that need review" until the difference changes; unknown results cannot be marked. Run `php artisan migrate` when deploying.
 - The drift check can continue past the oldest 50 open orders, one batch of 50 at a time.
+- **Authorization Exposure** report (Fulfillment): a read-only worklist of payment authorizations that expired or near the expiry Shopify records on the transaction, fulfilled orders without a successful capture and outstanding amounts with no capturable authorization. Renewals and partial captures are accounted for, currencies stay separate, unknown data shows as unverified, and manual payments, payment terms and gift cards are not blanket-flagged. Verified findings appear in issue triage; CSV export included. Nothing is captured, cancelled or held. Optional `read_payment_terms` Shopify scope.
 
 ## [3.1.0] - 2026-10-28
 

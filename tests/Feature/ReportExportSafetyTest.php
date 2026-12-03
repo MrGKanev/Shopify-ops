@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Application\Reports\RunActiveShipStationConflictReport;
 use App\Application\Reports\RunAddressChangeReport;
+use App\Application\Reports\RunAuthorizationExposureReport;
 use App\Application\Reports\RunBundleCheckReport;
 use App\Application\Reports\RunFulfilledItemsReport;
 use App\Application\Reports\RunFulfillmentSlaReport;
@@ -40,6 +41,7 @@ class ReportExportSafetyTest extends TestCase
         return [
             'active ShipStation conflicts' => ['reports.active-shipstation-conflicts.export', RunActiveShipStationConflictReport::class],
             'address changes' => ['reports.address-changes.export', RunAddressChangeReport::class],
+            'authorization exposure' => ['reports.authorization-exposure.export', RunAuthorizationExposureReport::class],
             'bundle check' => ['reports.bundle-check.export', RunBundleCheckReport::class],
             'fulfilled items' => ['reports.fulfilled-items.export', RunFulfilledItemsReport::class],
             'fulfillment SLA' => ['reports.fulfillment-sla.export', RunFulfillmentSlaReport::class],
