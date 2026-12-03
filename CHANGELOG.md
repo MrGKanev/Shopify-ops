@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. Versions match the git tags.
 
+## [Unreleased]
+
+### Added
+
+- **Pre-shipment drift check**: operators can mark a difference as reviewed. It stays out of "Orders that need review" until the difference changes; unknown results cannot be marked. Run `php artisan migrate` when deploying.
+- The drift check can continue past the oldest 50 open orders, one batch of 50 at a time.
+
 ## [3.1.0] - 2026-10-28
 
 ### Added

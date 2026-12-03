@@ -187,6 +187,12 @@ class Store extends Model
         return $this->hasMany(OperationalField::class);
     }
 
+    /** @return HasMany<DriftReview, $this> */
+    public function driftReviews(): HasMany
+    {
+        return $this->hasMany(DriftReview::class);
+    }
+
     /** @return HasMany<ConsolidationDecision, $this> */
     public function consolidationDecisions(): HasMany
     {

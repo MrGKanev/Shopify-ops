@@ -22,12 +22,12 @@ class AuditPreShipmentDrift
     ) {}
 
     /**
-     * Read-only. Compares the oldest open (awaiting shipment or on hold) ShipStation orders of the store with the quantities Shopify still needs shipped.
-     * Both sources are read fresh on every call; nothing is written or reviewed-and-remembered.
+     * Read-only. Compares one batch, oldest first, of open (awaiting shipment or on hold) ShipStation orders of the store with the quantities Shopify still needs shipped.
+     * Both sources are read fresh on every call; nothing is written. A page past the end is clamped to the last one.
      *
-     * @return array{rows: list<array<string, mixed>>, total: int, checked: int, shipstation_read_at: string, shopify_read_at: string}
+     * @return array{rows: list<array<string, mixed>>, total: int, checked: int, page: int, pages: int, first: int, shipstation_read_at: string, shopify_read_at: string}
      */
-    public function handle(Store $store, int $limit = self::MAX_ORDERS): array
+    public function handle(Store $store, int $page = 1): array
     {
         $client = $this->clients->forStore($store);
         $storeNumber = ShipStationIdentifier::positiveInt((string) $store->store_number);
@@ -44,7 +44,10 @@ class AuditPreShipmentDrift
         }
         $shipStationReadAt = CarbonImmutable::now()->toIso8601String();
         $total = count($grouped);
-        $grouped = array_slice($grouped, 0, $limit, true);
+        $pages = max(1, (int) ceil($total / self::MAX_ORDERS));
+        $page = max(1, min($page, $pages));
+        $offset = ($page - 1) * self::MAX_ORDERS;
+        $grouped = array_slice($grouped, $offset, self::MAX_ORDERS, true);
         $shipStation = [];
         foreach ($grouped as $number => $orders) {
             $number = (string) $number;
@@ -71,6 +74,9 @@ class AuditPreShipmentDrift
             'rows' => $this->analyzer->analyze($shipStation, $remaining),
             'total' => $total,
             'checked' => count($shipStation),
+            'page' => $page,
+            'pages' => $pages,
+            'first' => $total === 0 ? 0 : $offset + 1,
             'shipstation_read_at' => $shipStationReadAt,
             'shopify_read_at' => CarbonImmutable::now()->toIso8601String(),
         ];

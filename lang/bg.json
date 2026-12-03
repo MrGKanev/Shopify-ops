@@ -2462,7 +2462,6 @@
     "Print queue (:count)": "Опашка за печат (:count)",
     "Open orders (up to :max)": "Открити поръчки (до :max)",
     "Check orders": "Провери поръчките",
-    "Showing the oldest :shown of :total open orders; the rest were not checked.": "Показани са най-старите :shown от :total открити поръчки; останалите не са проверени.",
     "No open orders found in ShipStation.": "Не са намерени открити поръчки в ShipStation.",
     "A claim can hold at most :max documents.": "Една рекламация може да съдържа най-много :max документа.",
     "Only PDF, JPG, PNG or WebP files are accepted.": "Приемат се само PDF, JPG, PNG или WebP файлове.",
@@ -2512,7 +2511,6 @@
     "Pre-shipment drift check": "Проверка за разминаване преди изпращане",
     "Compare open ShipStation orders with what Shopify still needs shipped, before picking or printing. Read-only; nothing is changed or merged.": "Сравнете отворените поръчки в ShipStation с това, което Shopify още трябва да изпрати, преди комплектоване или печат. Само за четене; нищо не се променя и не се обединява.",
     "Check open orders": "Провери отворените поръчки",
-    "Checks the oldest :max open ShipStation orders (awaiting shipment or on hold). Every run reads both systems again. ShipStation can update modified orders itself: if the Use Fulfillable Quantity option solves the difference, prefer that setting.": "Проверява най-старите :max отворени поръчки в ShipStation (чакащи изпращане или задържани). Всяко пускане чете и двете системи наново. ShipStation може сам да обновява променените поръчки: ако опцията Use Fulfillable Quantity решава разликата, предпочетете нея.",
     "The drift check could not be completed. Try again.": "Проверката за разминаване не можа да приключи. Опитайте отново.",
     "A current difference between the two systems does not prove who changed an order or when. Read at: ShipStation :shipstation, Shopify :shopify.": "Текущата разлика между двете системи не доказва кой и кога е променил поръчката. Прочетено в: ShipStation :shipstation, Shopify :shopify.",
     "Checked :checked orders: :different with item differences, :address with address differences, :unknown unknown, :match matching.": "Проверени :checked поръчки: :different с разлики в артикулите, :address с разлики в адреса, :unknown неясни, :match съвпадащи.",
@@ -2578,5 +2576,13 @@
     "Mark reviewed": "Отбележи като прегледана",
     "Excluded by you": "Изключена от вас",
     "Reviewed by you": "Прегледана от вас",
-    "{1} :count package avoided|[2,*] :count packages avoided": "{1} :count пакет по-малко|[2,*] :count пакета по-малко"
+    "{1} :count package avoided|[2,*] :count packages avoided": "{1} :count пакет по-малко|[2,*] :count пакета по-малко",
+    "Checks open ShipStation orders (awaiting shipment or on hold), oldest first, :max at a time. Every run reads both systems again. ShipStation can update modified orders itself: if the Use Fulfillable Quantity option solves the difference, prefer that setting.": "Проверява отворените поръчки в ShipStation (чакащи изпращане или задържани), от най-старите, по :max наведнъж. Всяко пускане чете и двете системи наново. ShipStation може сам да обновява променените поръчки: ако опцията Use Fulfillable Quantity решава разликата, предпочетете нея.",
+    "Checked open orders :first–:last of :total, oldest first. Other batches were not checked in this run.": "Проверени са отворени поръчки :first–:last от :total, от най-старите. Останалите партиди не са проверени в това изпълнение.",
+    "Previous batch": "Предишна партида",
+    "Next batch": "Следваща партида",
+    "Marked reviewed: :count (hidden from orders that need review until the difference changes).": "Отбелязани като прегледани: :count (скрити от поръчките за преглед, докато разликата не се промени).",
+    "Reviewed": "Прегледана",
+    "Undo": "Отмени",
+    "Showing the oldest :shown of :total open orders; the rest were not checked.": "Показани са най-старите :shown от :total открити поръчки; останалите не са проверени."
 }

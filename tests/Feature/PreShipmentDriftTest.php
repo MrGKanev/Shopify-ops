@@ -140,7 +140,7 @@ class PreShipmentDriftTest extends TestCase
         $this->assertEquals(['match' => 1, 'different' => 1, 'unknown' => 1], $response->viewData('result')['counts']);
     }
 
-    public function test_page_caps_the_checked_orders_and_says_when_more_exist(): void
+    public function test_page_checks_one_batch_at_a_time_and_clamps_past_the_end(): void
     {
         [$operator] = $this->userWithStore(true, ['store_number' => '42']);
         $open = [];
@@ -148,15 +148,61 @@ class PreShipmentDriftTest extends TestCase
             $open[] = $this->shipStationOrder((string) (1000 + $number), $number, [['sku' => 'TEE', 'quantity' => 1]]);
         }
         $client = ShipStationFixtures::bindClient();
-        $client->shouldReceive('fetchBacklogOrders')->once()->andReturn($open);
+        $client->shouldReceive('fetchBacklogOrders')->twice()->andReturn($open);
+        $batches = [];
         $orders = Mockery::mock(ShopifyOrders::class);
-        $orders->shouldReceive('preShipmentRemainingItems')->once()->withArgs(fn (Store $store, array $numbers): bool => count($numbers) === 50)->andReturn([]);
+        $orders->shouldReceive('preShipmentRemainingItems')->twice()->andReturnUsing(function (Store $store, array $numbers) use (&$batches): array {
+            $batches[] = $numbers;
+
+            return [];
+        });
         $this->app->instance(ShopifyOrders::class, $orders);
 
-        $response = $this->actingAs($operator)->get(route('print-queue.drift-audit', ['generate' => 1, 'state' => 'all']))->assertOk();
+        $first = $this->actingAs($operator)->get(route('print-queue.drift-audit', ['generate' => 1, 'state' => 'all']))->assertOk();
+        $last = $this->get(route('print-queue.drift-audit', ['generate' => 1, 'state' => 'all', 'page' => 9]))->assertOk();
 
-        $response->assertSeeText(__('Showing the oldest :shown of :total open orders; the rest were not checked.', ['shown' => 50, 'total' => 52]));
-        $this->assertSame(50, $response->viewData('result')['checked']);
+        $first->assertSeeText(__('Next batch'))->assertDontSeeText(__('Previous batch'));
+        $last->assertSeeText(__('Previous batch'))->assertDontSeeText(__('Next batch'));
+        $this->assertSame([50, ['1051', '1052']], [count($batches[0]), $batches[1]]);
+        $this->assertSame(2, $last->viewData('result')['page']);
+    }
+
+    public function test_reviewed_difference_stays_hidden_until_it_changes(): void
+    {
+        [$operator, $store] = $this->userWithStore(true, ['store_number' => '42']);
+        $client = ShipStationFixtures::bindClient();
+        $client->shouldReceive('fetchBacklogOrders')->andReturn([$this->shipStationOrder('1001', 1, [['sku' => 'TEE', 'quantity' => 3]])]);
+        $remaining = 1;
+        $orders = Mockery::mock(ShopifyOrders::class);
+        $orders->shouldReceive('preShipmentRemainingItems')->andReturnUsing(function () use (&$remaining): array {
+            return ['1001' => [['id' => 'gid://shopify/Order/1', 'cancelled' => false, 'complete' => true, 'has_fulfillment_orders' => true, 'remaining' => ['tee' => $remaining], 'unidentified_lines' => false, 'address' => ['name' => 'Jane Doe', 'company' => null, 'street_1' => '1 Main St', 'street_2' => 'Apt 4', 'city' => 'Austin', 'state' => 'TX', 'postal_code' => '78701', 'country' => 'US', 'phone' => null]]]];
+        });
+        $this->app->instance(ShopifyOrders::class, $orders);
+        $url = route('print-queue.drift-audit', ['generate' => 1]);
+        $fingerprint = $this->actingAs($operator)->get($url)->viewData('result')['rows'][0]['fingerprint'];
+
+        $this->post(route('print-queue.drift-audit.review'), ['order_number' => '1001', 'decision' => 'reviewed', 'fingerprint' => $fingerprint])->assertRedirect($url);
+
+        $this->assertDatabaseHas('drift_reviews', ['store_id' => $store->id, 'order_number' => '1001', 'user_id' => $operator->id]);
+        $this->assertSame([], $this->get($url)->viewData('result')['rows']);
+        $remaining = 2;
+        $this->assertFalse($this->get($url)->viewData('result')['rows'][0]['reviewed']);
+
+        $this->post(route('print-queue.drift-audit.review'), ['order_number' => '1001', 'decision' => 'clear'])->assertRedirect();
+        $this->assertDatabaseMissing('drift_reviews', ['order_number' => '1001']);
+    }
+
+    public function test_review_is_gated_and_validated(): void
+    {
+        $input = ['order_number' => '1001', 'decision' => 'reviewed'];
+        $this->post(route('print-queue.drift-audit.review'), $input)->assertRedirect(route('login'));
+        [$viewer] = $this->userWithStore();
+        $this->actingAs($viewer)->post(route('print-queue.drift-audit.review'), $input)->assertForbidden();
+        [$operator] = $this->userWithStore(true);
+
+        $this->actingAs($operator)->post(route('print-queue.drift-audit.review'), $input)->assertSessionHasErrors('fingerprint');
+
+        $this->assertDatabaseCount('drift_reviews', 0);
     }
 
     public function test_failures_are_reported_without_leaking_details(): void

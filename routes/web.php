@@ -171,6 +171,7 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/print-queue/consolidation/export', [OrderConsolidationController::class, 'export'])->middleware(['can:run-audits', 'throttle:packing-slip'])->name('print-queue.consolidation.export');
         Route::post('/print-queue/consolidation/decisions', [OrderConsolidationController::class, 'decide'])->middleware('can:run-audits')->name('print-queue.consolidation.decide');
         Route::get('/print-queue/drift-audit', [PreShipmentDriftController::class, 'show'])->middleware(['can:run-audits', 'throttle:packing-slip'])->name('print-queue.drift-audit');
+        Route::post('/print-queue/drift-audit/reviews', [PreShipmentDriftController::class, 'review'])->middleware('can:run-audits')->name('print-queue.drift-audit.review');
         Route::post('/print-queue/customer-context/filters', [CustomerContextController::class, 'storeFilter'])->middleware('can:run-audits')->name('print-queue.customer-context.filters.store');
         Route::delete('/print-queue/customer-context/filters/{filter}', [CustomerContextController::class, 'destroyFilter'])->whereNumber('filter')->middleware('can:run-audits')->name('print-queue.customer-context.filters.destroy');
         Route::get('/operational-fields', [OperationalFieldController::class, 'index'])->middleware(['can:run-audits', 'throttle:packing-slip'])->name('operational-fields.index');
