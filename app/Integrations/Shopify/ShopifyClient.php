@@ -662,6 +662,28 @@ class ShopifyClient
         return $this->paginateOrderNodes('FulfillmentSlaCandidates', $this->paidOrdersCreated($startDate, $endDate), map: fn (array $node): array => $this->withShippingLines($node, 'Shopify fulfillment SLA report returned an unexpected response shape.'));
     }
 
+    /**
+     * Orders that Shopify reports as authorized, partially paid or expired, with their transactions.
+     * Payment terms need read_payment_terms; without it the orders are read again without them.
+     *
+     * @return array{orders: list<array<string, mixed>>, pages: int, truncated: bool, terms_available: bool}
+     */
+    public function authorizationExposureCandidates(): array
+    {
+        $variables = ['search' => '(financial_status:authorized OR financial_status:partially_paid OR financial_status:expired) -status:cancelled', 'withTerms' => true];
+        try {
+            $result = $this->paginateGraphql(ShopifyQueries::get('AuthorizationExposureOrders'), 'orders', $variables, 40);
+        } catch (ShopifyGraphqlException $exception) {
+            if (! in_array('ACCESS_DENIED', array_map(fn (array $error): mixed => $error['extensions']['code'] ?? null, $exception->errors()), true)) {
+                throw $exception;
+            }
+            $variables['withTerms'] = false;
+            $result = $this->paginateGraphql(ShopifyQueries::get('AuthorizationExposureOrders'), 'orders', $variables, 40);
+        }
+
+        return ['orders' => iterator_to_array($this->nodes($result['edges'], 'AuthorizationExposureOrders'), false), 'pages' => $result['pages'], 'truncated' => $result['truncated'], 'terms_available' => $variables['withTerms']];
+    }
+
     /** @return array{orders: list<array<string, mixed>>, pages: int, truncated: bool} */
     public function partialFulfillmentCandidates(string $startDate, string $endDate): array
     {

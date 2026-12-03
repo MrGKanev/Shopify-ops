@@ -189,6 +189,11 @@ class ShopifyAdminClient implements ShopifyAdminGateway
         return $this->factory->forStore($store)->fulfillmentSlaCandidates($startDate, $endDate);
     }
 
+    public function authorizationExposureCandidates(Store $store): array
+    {
+        return $this->factory->forStore($store)->authorizationExposureCandidates();
+    }
+
     public function partialFulfillmentCandidates(Store $store, string $startDate, string $endDate): array
     {
         return $this->factory->forStore($store)->partialFulfillmentCandidates($startDate, $endDate);

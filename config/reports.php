@@ -56,6 +56,7 @@ use App\Application\Reports\RunZombieProductsReport;
 use App\Http\Controllers\Reports\ActiveShipStationConflictController;
 use App\Http\Controllers\Reports\AddressChangeController;
 use App\Http\Controllers\Reports\AddressCheckController;
+use App\Http\Controllers\Reports\AuthorizationExposureController;
 use App\Http\Controllers\Reports\BundleCheckController;
 use App\Http\Controllers\Reports\CarrierPerformanceController;
 use App\Http\Controllers\Reports\CatalogQualityController;
@@ -405,6 +406,14 @@ return [
             'description' => 'Bundled orders missing required companion items (Addon items)',
             'controller' => BundleCheckController::class,
             'schedule_action' => RunBundleCheckReport::class,
+            'requires' => [Integration::Shopify],
+        ],
+        'authorization_exposure' => [
+            'slug' => 'authorization-exposure',
+            'label' => 'Authorization Exposure',
+            'section' => 'Fulfillment',
+            'description' => 'Payment authorizations expired or near a verified expiry, and fulfilled orders without a capture (read-only)',
+            'controller' => AuthorizationExposureController::class,
             'requires' => [Integration::Shopify],
         ],
         'partial_fulfillment' => [

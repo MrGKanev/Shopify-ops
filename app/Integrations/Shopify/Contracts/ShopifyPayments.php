@@ -24,6 +24,9 @@ interface ShopifyPayments
     /** @return array{orders: list<array<string, mixed>>, pages: int, truncated: bool} */
     public function returnedItemCandidates(Store $store, string $startDate): array;
 
+    /** @return array{orders: list<array<string, mixed>>, pages: int, truncated: bool, terms_available: bool} */
+    public function authorizationExposureCandidates(Store $store): array;
+
     /** @return array{gift_cards: list<array<string, mixed>>, pages: int, truncated: bool} */
     public function giftCardCandidates(Store $store): array;
 }

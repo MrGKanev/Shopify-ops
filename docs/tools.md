@@ -52,6 +52,7 @@ _Generated from the tool registry in [`config/reports.php`](../config/reports.ph
 | **Voided Shipments** | ShipStation shipments voided in the selected date range |
 | **Fulfillment SLA Breaches** | Orders exceeding your time-to-first-fulfillment SLA by shipping method and region |
 | **Bundle Check** | Bundled orders missing required companion items (Addon items) |
+| **Authorization Exposure** | Payment authorizations expired or near a verified expiry, and fulfilled orders without a capture (read-only) |
 | **Partial Fulfillment Stalls** | Open orders partially shipped with unfulfilled items stalled for N+ days |
 | **On-Hold Stall** | Fulfillment orders sitting on hold - sorted by how long the order has been waiting |
 | **Fulfilled Without Tracking** | Fulfilled orders with no tracking number after a configurable grace period |
