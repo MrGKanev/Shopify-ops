@@ -76,6 +76,33 @@ class ShopifyReturns
         return ['returns' => $returns, 'pages' => $pages, 'truncated' => $truncated];
     }
 
+    /**
+     * Every return of one order, with its lines, exchange lines and reverse-delivery dispositions.
+     *
+     * @param  array{id: string, legacyResourceId: string, name: string}  $order
+     * @return array{returns: list<array<string, mixed>>, pages: int, truncated: bool}
+     */
+    public function forOrder(Store $store, array $order): array
+    {
+        $headers = $this->connection($store, 'OrderReturns', 'order.returns', $order['id']);
+        $returns = [];
+        $pages = $headers['pages'];
+        $truncated = $headers['truncated'];
+        foreach ($headers['nodes'] as $return) {
+            if (! is_string($return['createdAt'] ?? null) || ! is_string($return['id'] ?? null)) {
+                throw new ShopifyGraphqlException([], 'Shopify returned an invalid return.');
+            }
+            $loaded = $this->loadReturn($store, $return, $order);
+            $pages += $loaded['pages'];
+            $truncated = $truncated || $loaded['truncated'];
+            if ($loaded['return'] !== null) {
+                $returns[] = $loaded['return'];
+            }
+        }
+
+        return ['returns' => $returns, 'pages' => $pages, 'truncated' => $truncated];
+    }
+
     /** @param array<string, mixed> $return
      * @param array<string, mixed> $order
      * @return array{return: array<string, mixed>|null, pages: int, truncated: bool} */

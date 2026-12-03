@@ -6,6 +6,7 @@ All notable changes to this project are documented here. Versions match the git 
 
 ### Added
 
+- **Sales to Payments Reconciliation** report: a read-only bridge for one order between sales and sale reversals, returns and exchanges, store credit and gift cards, payments, refunds, Shopify Payments fees and payouts, each on its own event date and currency, with pending, unmatched and unsupported records listed separately and a formula-safe CSV export. Differences are review findings; nothing is corrected. Needs order, return and Shopify Payments read permissions. Not yet verified against a live store.
 - **Pre-shipment drift check**: operators can mark a difference as reviewed. It stays out of "Orders that need review" until the difference changes; unknown results cannot be marked. Run `php artisan migrate` when deploying.
 - The drift check can continue past the oldest 50 open orders, one batch of 50 at a time.
 

@@ -67,8 +67,12 @@ class ShopifyPayouts
         return ['payout' => $payout, 'transactions' => $transactions, 'complete' => $stable && $after === null, 'pages' => $pages, 'notes' => $notes];
     }
 
-    /** @return array<string, mixed> */
-    private function payout(Store $store, string $id): array
+    /**
+     * One payout, confirmed by identity.
+     *
+     * @return array<string, mixed>
+     */
+    public function payout(Store $store, string $id): array
     {
         $response = $this->transport->graphql($store, ShopifyQueries::get('FinancialPayouts'), ['query' => 'id:'.$id, 'after' => null]);
         $connection = $this->connection(data_get($response, 'data.shopifyPaymentsAccount.payouts'), null);

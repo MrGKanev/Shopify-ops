@@ -1,0 +1,14 @@
+query ReconciliationAgreements($id: ID!, $after: String) {
+  order(id: $id) {
+    agreements(first: 10, after: $after) {
+      nodes {
+        id happenedAt reason
+        sales(first: 50) {
+          nodes { id actionType lineType quantity totalAmount { presentmentMoney { amount currencyCode } } }
+          pageInfo { hasNextPage }
+        }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+query ReconciliationOrder($id: ID!) {
+  order(id: $id) {
+    id legacyResourceId name test presentmentCurrencyCode
+    totalOutstandingSet { presentmentMoney { amount currencyCode } }
+    transactions(first: 100) {
+      id kind status gateway test createdAt processedAt
+      amountSet { presentmentMoney { amount currencyCode } }
+    }
+    refunds(first: 50) {
+      id createdAt
+      return { id }
+      totalRefundedSet { presentmentMoney { amount currencyCode } }
+      transactions(first: 10) { nodes { id } pageInfo { hasNextPage } }
+    }
+  }
+}
