@@ -45,6 +45,24 @@ class EmailRulesControllerTest extends TestCase
         $this->assertSame('ops@example.com', $store->fresh()->default_alert_email);
     }
 
+    public function test_invalid_rules_are_rejected_without_replacing_saved_settings(): void
+    {
+        [$admin, $store] = $this->makeUserAndStore();
+        $valid = ['mode' => 'immediate', 'threshold' => 1, 'email' => 'ops@example.com'];
+        $this->actingAs($admin)->put('/admin/email-rules', ['rules' => ['run_audit' => $valid]])->assertSessionHasNoErrors();
+        $saved = $store->fresh()->email_rules->toArray();
+
+        foreach ([
+            ['run_audit' => $valid, 'bad.key' => $valid],
+            ['run_audit' => $valid, 'fraud_risk' => 'invalid'],
+            ['run_audit' => [...$valid, 'include_zero' => 'invalid']],
+            ['run_audit' => [...$valid, 'email' => ['invalid']]],
+        ] as $rules) {
+            $this->actingAs($admin)->put('/admin/email-rules', ['rules' => $rules])->assertSessionHasErrors();
+            $this->assertSame($saved, $store->fresh()->email_rules->toArray());
+        }
+    }
+
     /** @return array{User, Store} */
     private function makeUserAndStore(): array
     {
