@@ -118,6 +118,23 @@ class AppearanceSettingsControllerTest extends TestCase
         $this->assertDatabaseMissing('app_settings', ['site_name' => 'Forbidden change']);
     }
 
+    public function test_malformed_appearance_inputs_do_not_replace_saved_settings(): void
+    {
+        $settings = AppSetting::factory()->create(['site_name' => 'Original', 'custom_links' => [['label' => 'Docs', 'url' => 'https://example.com', 'audience' => 'all']]]);
+        [$admin] = $this->makeUserAndStore('admin');
+
+        foreach ([
+            ['site_name' => ['invalid'], 'custom_links' => []],
+            ['site_name' => 'Changed', 'custom_links' => 'invalid'],
+            ['site_name' => 'Changed', 'custom_links' => ['invalid']],
+            ['site_name' => 'Changed', 'custom_links' => [['label' => ['invalid'], 'url' => 'https://example.com']]],
+        ] as $input) {
+            $this->actingAs($admin)->put(route('admin.appearance.update'), $input)->assertSessionHasErrors();
+            $this->assertSame('Original', $settings->fresh()->site_name);
+            $this->assertCount(1, $settings->fresh()->custom_links);
+        }
+    }
+
     /** @return array{User, Store} */
     private function makeUserAndStore(string $role): array
     {

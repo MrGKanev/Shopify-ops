@@ -26,6 +26,7 @@ class AppearanceSettingsRequest extends FormRequest
             'remove_logo' => ['nullable', 'boolean'],
             'remove_login_image' => ['nullable', 'boolean'],
             'custom_links' => ['array', 'max:5'],
+            'custom_links.*' => ['required', 'array'],
             'custom_links.*.label' => ['required', 'string', 'max:40'],
             'custom_links.*.url' => ['required', 'url:http,https', 'max:2048'],
             'custom_links.*.audience' => ['required', Rule::in(['all', 'operator', 'admin'])],
@@ -44,19 +45,30 @@ class AppearanceSettingsRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $inputLinks = $this->input('custom_links', []);
-        $links = collect(is_array($inputLinks) ? $inputLinks : [])
-            ->filter(fn (mixed $link): bool => is_array($link))
-            ->map(fn (array $link): array => [
-                'label' => trim((string) ($link['label'] ?? '')),
-                'url' => trim((string) ($link['url'] ?? '')),
-                'audience' => (string) ($link['audience'] ?? 'all'),
-            ])
-            ->filter(fn (array $link): bool => $link['label'] !== '' || $link['url'] !== '')
-            ->values()
-            ->all();
+        $links = $inputLinks;
+        if (is_array($inputLinks)) {
+            $links = collect($inputLinks)
+                ->map(function (mixed $link): mixed {
+                    if (! is_array($link)) {
+                        return $link;
+                    }
+                    $label = $link['label'] ?? '';
+                    $url = $link['url'] ?? '';
 
+                    return [
+                        'label' => is_string($label) ? trim($label) : $label,
+                        'url' => is_string($url) ? trim($url) : $url,
+                        'audience' => $link['audience'] ?? 'all',
+                    ];
+                })
+                ->filter(fn (mixed $link): bool => ! is_array($link) || $link['label'] !== '' || $link['url'] !== '')
+                ->values()
+                ->all();
+        }
+
+        $siteName = $this->input('site_name');
         $this->merge([
-            'site_name' => $this->string('site_name')->trim()->toString(),
+            'site_name' => is_string($siteName) ? trim($siteName) : $siteName,
             'custom_links' => $links,
         ]);
     }
