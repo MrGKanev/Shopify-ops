@@ -43,6 +43,26 @@ class PackagingMaterialTest extends TestCase
         return (int) $material->entries()->sum('quantity');
     }
 
+    public function test_packaging_forms_reject_invalid_types_ranges_and_report_dates(): void
+    {
+        [$operator, $material, $store] = $this->operatorWithMaterial();
+        $this->actingAs($operator);
+
+        $this->post(route('packaging.store'), ['name' => ['Box'], 'unit' => '', 'low_stock_threshold' => -1])
+            ->assertSessionHasErrors(['name', 'unit', 'low_stock_threshold']);
+        $this->put(route('packaging.levels.update', $material->id), ['location' => ['Main'], 'low_stock_threshold' => 3, 'reorder_target' => 3])
+            ->assertSessionHasErrors(['location', 'reorder_target']);
+        $this->post(route('packaging.entries.store', $material->id), [
+            'type' => ['receipt'], 'location' => 'Main', 'quantity' => 0,
+            'occurred_on' => 'not-a-date', 'confirmed' => '0', 'submission_key' => 'not-a-uuid',
+        ])->assertSessionHasErrors(['type', 'quantity', 'occurred_on', 'confirmed', 'submission_key']);
+        $this->get(route('packaging.report', ['from' => '2026-03-10', 'to' => '2026-03-09']))
+            ->assertSessionHasErrors('to');
+
+        $this->assertSame(1, $store->packagingMaterials()->count());
+        $this->assertSame(0, $material->entries()->count());
+    }
+
     public function test_pages_require_the_run_audits_gate(): void
     {
         $this->get(route('packaging.index'))->assertRedirect(route('login'));

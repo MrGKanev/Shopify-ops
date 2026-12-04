@@ -19,6 +19,25 @@ class ReplenishmentTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_replenishment_item_and_import_reject_invalid_data(): void
+    {
+        [$admin, $store] = $this->admin();
+        $supplier = Supplier::factory()->for($store)->create();
+
+        $this->actingAs($admin)->post(route('admin.replenishment.items.store'), [
+            'sku' => "SKU\nINJECTED",
+            'supplier_id' => $supplier->id,
+            'minimum_quantity' => 0,
+            'case_pack' => 1000001,
+            'lead_time_days' => 731,
+        ])->assertSessionHasErrors(['sku', 'minimum_quantity', 'case_pack', 'lead_time_days']);
+        $this->post(route('admin.replenishment.items.import'), [
+            'file' => UploadedFile::fake()->create('items.pdf', 1, 'application/pdf'),
+        ])->assertSessionHasErrors('file');
+
+        $this->assertSame(0, $store->replenishmentItems()->count());
+    }
+
     /** Sold 60 in 30 days over 10+5+30 days needs 90; inbound counts when due within 15 days. */
     #[DataProvider('calculations')]
     public function test_the_quantity_follows_demand_stock_inbound_minimum_and_case_size(int $stock, ?int $minimum, ?int $pack, array $inbound, int $expected): void

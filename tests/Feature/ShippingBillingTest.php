@@ -16,6 +16,33 @@ class ShippingBillingTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_billing_form_rejects_invalid_metadata_and_uploads(): void
+    {
+        [$operator] = $this->userWithStore(true);
+
+        $this->actingAs($operator)->post(route('shipping-billing.preview'), [
+            'file' => UploadedFile::fake()->create('statement.pdf', 1, 'application/pdf'),
+            'source_account' => '../invalid',
+            'statement_reference' => str_repeat('x', 161),
+        ])->assertSessionHasErrors(['file', 'source_account', 'statement_reference']);
+
+        $this->assertDatabaseCount('shipping_billing_entries', 0);
+    }
+
+    public function test_billing_review_rejects_malformed_refund_data_without_modifying_the_entry(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $entry = ShippingBillingEntry::factory()->forAccount($store)->create();
+
+        $this->actingAs($operator)->put(route('shipping-billing.update', $entry), [
+            'dispute_status' => 'unknown',
+            'excluded' => ['yes'],
+            'expected_refund' => '1e3',
+        ])->assertSessionHasErrors(['dispute_status', 'excluded', 'expected_refund', 'refund_due_at']);
+
+        $this->assertSame('none', $entry->fresh()->dispute_status);
+    }
+
     public function test_import_requires_an_operator_and_preview_does_not_write(): void
     {
         $this->travelTo('2026-10-23 12:00:00 UTC');
