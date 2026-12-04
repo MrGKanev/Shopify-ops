@@ -54,6 +54,41 @@ class AuthorizationExposureAnalyzerTest extends TestCase
         $this->assertSame(['first', '100.00'], [$result['rows'][0]['transaction_id'], $result['rows'][0]['amount']]);
     }
 
+    public function test_a_different_currency_cannot_prove_an_old_authorization_was_replaced(): void
+    {
+        $result = $this->analyze([$this->order('#1', [
+            $this->authorization('old', '100.00', expires: '2026-10-27T00:00:00Z', processed: '2026-10-20T00:00:00Z'),
+            $this->authorization('new', '100.00', expires: '2026-11-20T00:00:00Z', processed: '2026-10-26T00:00:00Z', currency: 'EUR'),
+        ], ['totalCapturableSet' => $this->money('100.00')])]);
+
+        $this->assertSame(['old'], array_column($result['rows'], 'transaction_id'));
+        $this->assertSame(['expired'], array_column($result['rows'], 'state'));
+    }
+
+    public function test_an_unknown_new_authorization_amount_cannot_hide_an_old_one(): void
+    {
+        $new = $this->authorization('new', expires: '2026-11-20T00:00:00Z', processed: '2026-10-26T00:00:00Z');
+        $new['amountSet'] = null;
+        $result = $this->analyze([$this->order('#1', [
+            $this->authorization('old', expires: '2026-10-27T00:00:00Z'),
+            $new,
+        ])]);
+
+        $this->assertSame(['old', 'new'], array_column($result['rows'], 'transaction_id'));
+        $this->assertSame(['expired', 'unverified'], array_column($result['rows'], 'state'));
+    }
+
+    public function test_missing_capturable_total_does_not_hide_an_old_authorization(): void
+    {
+        $result = $this->analyze([$this->order('#1', [
+            $this->authorization('old', expires: '2026-10-27T00:00:00Z'),
+            $this->authorization('new', expires: '2026-11-20T00:00:00Z', processed: '2026-10-26T00:00:00Z'),
+        ], ['totalCapturableSet' => null])]);
+
+        $this->assertSame(['old'], array_column($result['rows'], 'transaction_id'));
+        $this->assertSame(['expired'], array_column($result['rows'], 'state'));
+    }
+
     public function test_partial_captures_leave_the_remaining_amount(): void
     {
         $unsettled = $this->analyze([$this->order('#1', [

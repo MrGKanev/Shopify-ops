@@ -177,6 +177,18 @@ class SalesReconciliationAnalyzerTest extends TestCase
         $this->assertSame(['ledger_amount_mismatch'], array_column($result['findings'], 'code'));
     }
 
+    public function test_paid_payout_in_another_currency_is_not_shown_as_settled(): void
+    {
+        $data = $this->collected();
+        $data['payouts']['77']['net']['currencyCode'] = 'USD';
+
+        $result = $this->analyze($data);
+
+        $this->assertSame('pending', $this->entry($result, 'payout_share')['section']);
+        $this->assertSame('0', $result['settlement'][0]['paid_out']);
+        $this->assertSame('97.00', $result['settlement'][0]['awaiting_payout']);
+    }
+
     /** @param array<string, mixed> $data
      * @return array<string, mixed> */
     private function analyze(array $data): array

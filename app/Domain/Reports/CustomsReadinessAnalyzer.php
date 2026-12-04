@@ -40,7 +40,7 @@ class CustomsReadinessAnalyzer
             'grams' => $this->grams($default['weightOz'] ?? null, 'ounces'),
         ];
         $paid = $variant['paid_price'] ?? null;
-        $shopify['paid_value'] = is_numeric($paid) && (float) $paid >= 0 ? (float) $paid : null;
+        $shopify['paid_value'] = is_numeric($paid) && is_finite((float) $paid) && (float) $paid >= 0 ? (float) $paid : null;
         $findings = [];
         if ($shopify['paid_value'] !== null && $shopify['value'] !== null && $shopify['value'] - $shopify['paid_value'] >= 0.01) {
             $findings[] = self::DISCOUNTED;
@@ -168,7 +168,7 @@ class CustomsReadinessAnalyzer
                     $findings[] = 'Discounted items cannot be matched to declaration rows; declared values are unverified against the price paid.';
                 }
             }
-            if ($mappingConfirmed && $itemsComplete && count($lines) === 1 && count($declarations) === 1) {
+            if ($mappingConfirmed && $itemsComplete && count($lines) === 1 && count($declarations) === 1 && $declarations[0]['quantity'] === (float) $lines[0]['pending_quantity']) {
                 $findings = [...$findings, ...$this->declaredValue($variants[0]['sources']['Shopify'] ?? [], $declarations[0], (float) $lines[0]['pending_quantity'])];
             }
             $expected = array_sum(array_column($lines, 'pending_quantity'));

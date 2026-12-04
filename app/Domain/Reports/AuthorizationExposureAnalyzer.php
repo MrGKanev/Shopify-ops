@@ -199,11 +199,15 @@ class AuthorizationExposureAnalyzer
                 continue;
             }
             $gateway = (string) ($authorization['gateway'] ?? '');
-            if (array_key_exists($gateway, $covered) && ($capturable === null || $covered[$gateway] === null || ! $capturable['amount']->isGreaterThan($covered[$gateway]))) {
+            $remaining = $this->remaining($authorization, $captures, count($authorizations));
+            $coverageKey = $gateway.'|'.($remaining['currency'] ?? '');
+            if ($capturable !== null && $remaining !== null && $remaining['currency'] === $capturable['currency']
+                && isset($covered[$coverageKey]) && ! $capturable['amount']->isGreaterThan($covered[$coverageKey])) {
                 continue;
             }
-            $remaining = $this->remaining($authorization, $captures, count($authorizations));
-            $covered[$gateway] = $remaining === null || (array_key_exists($gateway, $covered) && $covered[$gateway] === null) ? null : ($covered[$gateway] ?? BigDecimal::zero())->plus($remaining['amount']);
+            if ($remaining !== null) {
+                $covered[$coverageKey] = ($covered[$coverageKey] ?? BigDecimal::zero())->plus($remaining['amount']);
+            }
             if ($remaining === null || $remaining['amount']->isPositive()) {
                 $live[] = [$authorization, $remaining];
             }

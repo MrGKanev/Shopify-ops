@@ -315,7 +315,8 @@ class SalesReconciliationAnalyzer
             [$payoutId, $currency] = explode('|', $key);
             $payout = $data['payouts'][$payoutId] ?? null;
             $status = (string) ($payout['status'] ?? '');
-            $this->entry($status === 'PAID' ? 'settlement' : 'pending', 'payout_share', $payout['issuedAt'] ?? null, $payoutId, $currency, $share, detail: $status, payoutId: $payoutId);
+            $paid = $status === 'PAID' && data_get($payout, 'net.currencyCode') === $currency;
+            $this->entry($paid ? 'settlement' : 'pending', 'payout_share', $payout['issuedAt'] ?? null, $payoutId, $currency, $share, detail: $status, payoutId: $payoutId);
             if (in_array($status, ['FAILED', 'CANCELED'], true)) {
                 $this->finding('payout_status', 'Payout is failed or canceled according to Shopify.', $payoutId);
             }

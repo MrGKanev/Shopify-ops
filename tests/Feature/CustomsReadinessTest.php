@@ -153,6 +153,32 @@ class CustomsReadinessTest extends TestCase
         $this->assertContains('Discounted items cannot be matched to declaration rows; declared values are unverified against the price paid.', $result['findings']);
     }
 
+    public function test_declared_value_is_not_compared_when_declaration_quantity_differs(): void
+    {
+        $analyzer = app(CustomsReadinessAnalyzer::class);
+        $row = $analyzer->variant([...$this->variant(), 'paid_price' => '20'], [], true, 'USD');
+        $ss = $this->ssOrder();
+        $ss['internationalOptions']['customsItems'][0]['value'] = 35;
+        $ss['internationalOptions']['customsItems'][0]['quantity'] = 1;
+
+        $result = $analyzer->shipment([], [['pending_quantity' => 2]], [$row], $ss, 'US', true, true);
+
+        $this->assertContains('Customs quantity differs from pending Shopify items; review split or partial shipments.', $result['findings']);
+        $this->assertContains('Customs rows cannot be reliably mapped to individual items; V1 has no guaranteed SKU link.', $result['findings']);
+        $this->assertNotContains('Declared value differs from the price paid, both per unit and for the whole quantity.', $result['findings']);
+    }
+
+    public function test_non_finite_price_paid_is_not_used_for_declared_value_comparison(): void
+    {
+        $analyzer = app(CustomsReadinessAnalyzer::class);
+        $row = $analyzer->variant([...$this->variant(), 'paid_price' => '1e999'], [], true, 'USD');
+
+        $result = $analyzer->shipment([], [['pending_quantity' => 1]], [$row], $this->ssOrder(), 'US', true, true);
+
+        $this->assertNull($row['sources']['Shopify']['paid_value']);
+        $this->assertNotContains('Declared value differs from the price paid, both per unit and for the whole quantity.', $result['findings']);
+    }
+
     public function test_order_screen_reads_selected_store_and_does_not_change_orders_or_declarations(): void
     {
         $this->freezeTime();
