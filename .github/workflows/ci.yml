@@ -17,6 +17,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Prepare empty test environment file
+        run: touch .env
+
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
