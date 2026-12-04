@@ -66,6 +66,14 @@ class CarrierClaimTest extends TestCase
         $this->actingAs($operator)->post(route('carrier-claims.communications.store', $foreign->id), ['text' => 'x'])->assertNotFound();
     }
 
+    public function test_claim_status_filter_rejects_an_array(): void
+    {
+        [$operator] = $this->userWithStore(true);
+
+        $this->actingAs($operator)->get(route('carrier-claims.index', ['status' => ['draft']]))
+            ->assertSessionHasErrors('status');
+    }
+
     public function test_duplicate_external_reference_is_refused_but_other_stores_may_reuse_it(): void
     {
         [$operator, $store] = $this->userWithStore(true);
@@ -95,6 +103,16 @@ class CarrierClaimTest extends TestCase
         $this->assertSame(['https://portal.example/claims/9'], $claim->evidence);
         $this->assertTrue(now()->equalTo($claim->dates_verified_at));
         $this->assertSame($operator->id, $claim->dates_verified_by);
+    }
+
+    public function test_malformed_evidence_is_rejected_without_creating_a_claim(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+
+        $this->actingAs($operator)->post(route('carrier-claims.store'), $this->input(['evidence' => ['https://example.test/claim']]))
+            ->assertSessionHasErrors('evidence');
+
+        $this->assertSame(0, $store->carrierClaims()->count());
     }
 
     public function test_payments_are_partial_separate_and_never_double_count_a_ledger_posting(): void

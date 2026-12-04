@@ -28,7 +28,7 @@ class CarrierClaimController extends Controller
     public function index(Request $request): View
     {
         $store = $this->resolveStore($request);
-        $status = $request->string('status')->toString();
+        $status = $request->validate(['status' => ['nullable', 'string']])['status'] ?? '';
         $overdue = $request->boolean('overdue');
         $claims = $store->carrierClaims()->with('payments')
             ->when(in_array($status, CarrierClaim::STATUSES, true), fn ($query) => $query->where('status', $status))

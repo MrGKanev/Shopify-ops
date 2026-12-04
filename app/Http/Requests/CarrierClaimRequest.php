@@ -16,7 +16,14 @@ class CarrierClaimRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $lines = preg_split('/\R/', (string) $this->input('evidence', ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $evidence = $this->input('evidence', '');
+        if ($evidence !== null && ! is_string($evidence)) {
+            $this->merge(['evidence' => false]);
+
+            return;
+        }
+
+        $lines = preg_split('/\R/', $evidence ?? '', -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $this->merge(['evidence' => array_values(array_filter(array_map('trim', $lines), fn (string $line): bool => $line !== ''))]);
     }
 
