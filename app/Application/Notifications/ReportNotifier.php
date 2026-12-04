@@ -94,8 +94,11 @@ class ReportNotifier
         return $rule !== null && $rule->mode === 'digest' && $this->emailRecipient($store, $rule) !== '';
     }
 
-    /** @param list<array{tool: string, rows: int, summary?: array<string, mixed>, snapshot_url?: string}> $sections */
-    public function emailDigest(Store $store, array $sections): void
+    /**
+     * @param  list<array{tool: string, rows: int, summary?: array<string, mixed>, snapshot_url?: string}>  $sections
+     * @return int the number of recipients a digest was queued for
+     */
+    public function emailDigest(Store $store, array $sections): int
     {
         $recipients = [];
         foreach ($sections as $section) {
@@ -111,6 +114,8 @@ class ReportNotifier
         foreach ($recipients as $recipient => $matched) {
             Notification::route('mail', $recipient)->notify(new ReportDigestNotification($store->label, $matched));
         }
+
+        return count($recipients);
     }
 
     public function emailRuleMatches(EmailRule $rule, int $rows): bool

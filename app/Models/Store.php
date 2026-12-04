@@ -343,8 +343,23 @@ class Store extends Model
     }
 
     /**
-     * @return array<string, string>
+     * Reserve the daily report digest of one day, so that a repeated command run does not send it twice.
+     * Returns false when that day is already taken.
      */
+    public function claimReportDigest(string $date): bool
+    {
+        return static::query()->whereKey($this->getKey())
+            ->where(fn ($query) => $query->whereNull('report_digest_sent_on')->orWhereDate('report_digest_sent_on', '<', $date))
+            ->toBase()->update(['report_digest_sent_on' => $date]) === 1;
+    }
+
+    /** Give the day back when nothing was sent, so a later run can still send it. */
+    public function releaseReportDigest(string $date): void
+    {
+        static::query()->whereKey($this->getKey())->whereDate('report_digest_sent_on', $date)->toBase()->update(['report_digest_sent_on' => null]);
+    }
+
+    /** @return array<string, string> */
     protected function casts(): array
     {
         return [

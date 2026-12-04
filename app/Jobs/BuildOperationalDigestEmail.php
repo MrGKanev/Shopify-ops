@@ -21,7 +21,7 @@ class BuildOperationalDigestEmail implements ShouldBeUnique, ShouldQueue
     public int $uniqueFor = 600;
 
     /** @param list<array{tool: string, rows: int}> $sections */
-    public function __construct(public int $storeId, public int $reportRunId, public array $sections = []) {}
+    public function __construct(public int $storeId, public int $reportRunId, public array $sections = [], public ?string $digestDate = null) {}
 
     public function uniqueId(): string
     {
@@ -37,7 +37,9 @@ class BuildOperationalDigestEmail implements ShouldBeUnique, ShouldQueue
         }
         if (! $notifier->hasDigestRule($store, 'operational_digest')) {
             $run->forceFill(['status' => 'failed', 'finished_at' => now()])->save();
-            $notifier->emailDigest($store, $this->sections);
+            if ($notifier->emailDigest($store, $this->sections) === 0 && $this->digestDate !== null) {
+                $store->releaseReportDigest($this->digestDate);
+            }
 
             return;
         }
@@ -47,11 +49,16 @@ class BuildOperationalDigestEmail implements ShouldBeUnique, ShouldQueue
         if ($result !== null) {
             $sections[] = ['tool' => 'operational_digest', 'rows' => count($result->rows), 'summary' => $result->meta, 'snapshot_url' => route('saved-reports.show', $run->id)];
         }
-        $notifier->emailDigest($store, $sections);
+        if ($notifier->emailDigest($store, $sections) === 0 && $this->digestDate !== null) {
+            $store->releaseReportDigest($this->digestDate);
+        }
     }
 
     public function failed(?Throwable $exception): void
     {
-        ReportRun::whereKey($this->reportRunId)->where('store_id', $this->storeId)->where('tool', 'operational_digest')->whereIn('status', ['queued', 'running'])->update(['status' => 'failed', 'finished_at' => now()]);
+        $pendingRunFailed = ReportRun::whereKey($this->reportRunId)->where('store_id', $this->storeId)->where('tool', 'operational_digest')->whereIn('status', ['queued', 'running'])->update(['status' => 'failed', 'finished_at' => now()]);
+        if ($pendingRunFailed > 0 && $this->digestDate !== null) {
+            Store::find($this->storeId)?->releaseReportDigest($this->digestDate);
+        }
     }
 }
