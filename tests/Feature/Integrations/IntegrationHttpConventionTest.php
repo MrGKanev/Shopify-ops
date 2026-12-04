@@ -63,7 +63,7 @@ class IntegrationHttpConventionTest extends TestCase
         Http::fake([$url => function (Request $request, array $requestOptions) use (&$options) {
             $options = $requestOptions;
 
-            return Http::response(['orders' => [], 'webhooks' => []]);
+            return Http::response(['orders' => [], 'pages' => 0, 'webhooks' => []]);
         }]);
 
         $this->read($integration);

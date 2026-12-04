@@ -357,7 +357,7 @@ class OrderRemediationTest extends TestCase
             'https://ssapi.shipstation.com/orders*' => function (Request $request) use (&$ss): PromiseInterface {
                 $path = parse_url($request->url(), PHP_URL_PATH);
                 if ($request->method() === 'GET') {
-                    return Http::response($path === '/orders' ? ['orders' => $ss === [] ? [] : [$ss]] : $ss);
+                    return Http::response($path === '/orders' ? ['orders' => $ss === [] ? [] : [$ss], 'pages' => 1] : $ss);
                 }
                 if ($path === '/orders/createorder') {
                     $ss = $request->data();
@@ -379,7 +379,7 @@ class OrderRemediationTest extends TestCase
                 return Http::response(['success' => true]);
             },
             'https://ssapi.shipstation.com/shipments*' => function () use (&$ss, $voidedShipment): PromiseInterface {
-                return Http::response(['shipments' => [['shipmentId' => 44, 'orderId' => 77, 'trackingNumber' => 'TRACK1', 'voided' => $voidedShipment, 'shipmentItems' => $ss['items'] ?? []]]]);
+                return Http::response(['shipments' => [['shipmentId' => 44, 'orderId' => 77, 'trackingNumber' => 'TRACK1', 'voided' => $voidedShipment, 'shipmentItems' => $ss['items'] ?? []]], 'pages' => 1]);
             },
             'https://ssapi.shipstation.com/stores/refreshstore*' => Http::response(['success' => true]),
             'https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-07/graphql.json' => function (Request $request) use (&$order, &$holds): PromiseInterface {

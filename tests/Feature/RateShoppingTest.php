@@ -177,7 +177,7 @@ class RateShoppingTest extends TestCase
         Http::swap(new Factory);
         Http::preventStrayRequests();
         Http::fake([
-            'https://ssapi.shipstation.com/orders*' => fn (Request $request): PromiseInterface => Http::response(parse_url($request->url(), PHP_URL_PATH) === '/orders' ? ['orders' => [$order]] : $order),
+            'https://ssapi.shipstation.com/orders*' => fn (Request $request): PromiseInterface => Http::response(parse_url($request->url(), PHP_URL_PATH) === '/orders' ? ['orders' => [$order], 'pages' => 1] : $order),
             'https://ssapi.shipstation.com/warehouses/9' => Http::response(['warehouseId' => 9, 'originAddress' => ['name' => 'Warehouse', 'street1' => '10 Main Street', 'city' => 'New York', 'state' => 'NY', 'postalCode' => '10001', 'country' => 'US']]),
             'https://ssapi.shipstation.com/shipments/getrates' => Http::response([]),
         ]);

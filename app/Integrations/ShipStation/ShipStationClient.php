@@ -197,35 +197,30 @@ class ShipStationClient implements ShipStationClientContract
     public function healthCheck(): void
     {
         $payload = $this->get('/orders', ['pageSize' => 1]);
+        if (! is_array($payload['orders'] ?? null)) {
+            throw new UnexpectedResponse('ShipStation returned an invalid orders collection.');
+        }
         $this->items($payload, 'orders');
     }
 
     public function findByOrderNumber(string $orderNumber, ?int $shipStationStoreId = null): array
     {
+        $filters = ['orderNumber' => $orderNumber];
         if ($shipStationStoreId !== null) {
-            return $this->paginate('/orders', ['orderNumber' => $orderNumber, 'storeId' => $shipStationStoreId], 'orders');
+            $filters['storeId'] = $shipStationStoreId;
         }
 
-        $payload = $this->get('/orders', [
-            'orderNumber' => $orderNumber,
-            'pageSize' => 50,
-        ]);
-
-        return $this->items($payload, 'orders');
+        return $this->paginate('/orders', $filters, 'orders', confirmPages: true);
     }
 
     public function getOrderShipments(string $orderNumber, bool $includeItems = false): array
     {
+        $filters = ['orderNumber' => $orderNumber];
         if ($includeItems) {
-            return $this->paginate('/shipments', ['orderNumber' => $orderNumber, 'includeShipmentItems' => 'true'], 'shipments');
+            $filters['includeShipmentItems'] = 'true';
         }
 
-        $payload = $this->get('/shipments', [
-            'orderNumber' => $orderNumber,
-            'pageSize' => 100,
-        ]);
-
-        return $this->items($payload, 'shipments');
+        return $this->paginate('/shipments', $filters, 'shipments', confirmPages: true);
     }
 
     public function getOrderCostShipments(int $orderId, int $storeId, string $startDate, string $endDate): array
@@ -246,7 +241,7 @@ class ShipStationClient implements ShipStationClientContract
             'sortDir' => 'ASC',
         ];
 
-        return $this->paginate('/orders', $filters, 'orders');
+        return $this->paginate('/orders', $filters, 'orders', confirmPages: true);
     }
 
     public function fetchAwaitingOrders(): array
@@ -255,7 +250,7 @@ class ShipStationClient implements ShipStationClientContract
             'orderStatus' => 'awaiting_shipment',
             'sortBy' => 'OrderDate',
             'sortDir' => 'ASC',
-        ], 'orders');
+        ], 'orders', confirmPages: true);
     }
 
     public function fetchBacklogOrders(int $storeId): array
@@ -296,7 +291,7 @@ class ShipStationClient implements ShipStationClientContract
     {
         $orders = [];
         foreach (['awaiting_payment', 'awaiting_shipment', 'on_hold'] as $status) {
-            array_push($orders, ...$this->paginate('/orders', ['orderStatus' => $status, 'sortBy' => 'OrderDate', 'sortDir' => 'ASC'], 'orders'));
+            array_push($orders, ...$this->paginate('/orders', ['orderStatus' => $status, 'sortBy' => 'OrderDate', 'sortDir' => 'ASC'], 'orders', confirmPages: true));
         }
 
         return $orders;
@@ -317,7 +312,7 @@ class ShipStationClient implements ShipStationClientContract
             $filters['storeId'] = $storeId;
         }
 
-        return $this->paginate('/shipments', $filters, 'shipments', confirmPages: $storeId !== null, maximumPages: $storeId === null ? null : 20);
+        return $this->paginate('/shipments', $filters, 'shipments', confirmPages: true, maximumPages: $storeId === null ? null : 20);
     }
 
     public function fetchVoidedShipments(string $startDate, string $endDate, ?int $storeId = null): array
@@ -333,7 +328,7 @@ class ShipStationClient implements ShipStationClientContract
             $filters['storeId'] = $storeId;
         }
 
-        return $this->paginate('/shipments', $filters, 'shipments', confirmPages: $storeId !== null, maximumPages: $storeId === null ? null : 20);
+        return $this->paginate('/shipments', $filters, 'shipments', confirmPages: true, maximumPages: $storeId === null ? null : 20);
     }
 
     public function buildOrderPayload(array $shopifyOrder): array
@@ -491,6 +486,7 @@ class ShipStationClient implements ShipStationClientContract
     {
         $items = [];
         $page = 1;
+        $expectedPages = null;
 
         do {
             $payload = $this->get($path, [
@@ -498,9 +494,10 @@ class ShipStationClient implements ShipStationClientContract
                 'pageSize' => self::PAGE_SIZE,
                 'page' => $page,
             ]);
-            if ($confirmPages && (! is_array($payload[$itemsKey] ?? null) || ! is_int($payload['pages'] ?? null) || $payload['pages'] < 0 || ($payload['pages'] === 0 && $payload[$itemsKey] !== []))) {
-                throw new UnexpectedResponse('ShipStation could not confirm cost pagination.');
+            if ($confirmPages && (! is_array($payload[$itemsKey] ?? null) || ! is_int($payload['pages'] ?? null) || $payload['pages'] < 0 || ($payload['pages'] === 0 && $payload[$itemsKey] !== []) || ($expectedPages !== null && $payload['pages'] !== $expectedPages))) {
+                throw new UnexpectedResponse('ShipStation could not confirm pagination.');
             }
+            $expectedPages = $payload['pages'] ?? null;
             $pageItems = $this->items($payload, $itemsKey);
             array_push($items, ...$pageItems);
 

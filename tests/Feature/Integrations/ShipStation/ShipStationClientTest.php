@@ -14,6 +14,58 @@ use Tests\TestCase;
 
 class ShipStationClientTest extends TestCase
 {
+    public function test_health_check_rejects_a_response_without_an_orders_list(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['https://ssapi.shipstation.com/orders*' => Http::response([])]);
+
+        $this->expectException(UnexpectedResponse::class);
+        $this->client()->healthCheck();
+    }
+
+    public function test_order_and_shipment_lookups_read_every_page(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://ssapi.shipstation.com/orders*' => Http::sequence()
+                ->push(['orders' => [['orderId' => 1]], 'pages' => 2])
+                ->push(['orders' => [['orderId' => 2]], 'pages' => 2]),
+            'https://ssapi.shipstation.com/shipments*' => Http::sequence()
+                ->push(['shipments' => [['shipmentId' => 1]], 'pages' => 2])
+                ->push(['shipments' => [['shipmentId' => 2]], 'pages' => 2]),
+        ]);
+
+        $this->assertSame([['orderId' => 1], ['orderId' => 2]], $this->client()->findByOrderNumber('1001', 42));
+        $this->assertSame([['shipmentId' => 1], ['shipmentId' => 2]], $this->client()->getOrderShipments('1001', true));
+        Http::assertSentCount(4);
+    }
+
+    public function test_unscoped_shipment_reads_reject_missing_page_count(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['https://ssapi.shipstation.com/shipments*' => Http::response(['shipments' => []])]);
+
+        foreach (['fetchShipmentsByDate', 'fetchVoidedShipments'] as $method) {
+            try {
+                $this->client()->{$method}('2026-06-01', '2026-06-30');
+                $this->fail('Missing pagination must be rejected.');
+            } catch (UnexpectedResponse $exception) {
+                $this->assertSame('ShipStation could not confirm pagination.', $exception->getMessage());
+            }
+        }
+    }
+
+    public function test_lookup_rejects_a_page_count_that_changes_between_pages(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['https://ssapi.shipstation.com/orders*' => Http::sequence()
+            ->push(['orders' => [['orderId' => 1]], 'pages' => 2])
+            ->push(['orders' => [], 'pages' => 1])]);
+
+        $this->expectException(UnexpectedResponse::class);
+        $this->client()->findByOrderNumber('1001');
+    }
+
     public function test_health_check_uses_a_minimal_authenticated_orders_request(): void
     {
         Http::preventStrayRequests();
@@ -77,7 +129,7 @@ class ShipStationClientTest extends TestCase
 
             return $request->method() === 'GET'
                 && parse_url($request->url(), PHP_URL_PATH) === '/orders'
-                && $query === ['orderNumber' => '1001', 'pageSize' => '50']
+                && $query === ['orderNumber' => '1001', 'pageSize' => '500', 'page' => '1']
                 && $request->hasHeader('Authorization', 'Basic '.base64_encode('api-key:api-secret'))
                 && $request->hasHeader('Accept', 'application/json');
         });
@@ -91,6 +143,7 @@ class ShipStationClientTest extends TestCase
                 'shipments' => [
                     ['shipmentId' => 72, 'trackingNumber' => '1Z999'],
                 ],
+                'pages' => 1,
             ]),
         ]);
 
@@ -103,7 +156,7 @@ class ShipStationClientTest extends TestCase
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
             return parse_url($request->url(), PHP_URL_PATH) === '/shipments'
-                && $query === ['orderNumber' => '1001', 'pageSize' => '100'];
+                && $query === ['orderNumber' => '1001', 'pageSize' => '500', 'page' => '1'];
         });
     }
 
@@ -428,7 +481,7 @@ class ShipStationClientTest extends TestCase
         ]);
 
         $this->expectException(UnexpectedResponse::class);
-        $this->expectExceptionMessage('ShipStation returned an invalid orders collection.');
+        $this->expectExceptionMessage('ShipStation could not confirm pagination.');
 
         $this->client()->findByOrderNumber('1001');
     }
@@ -443,7 +496,7 @@ class ShipStationClientTest extends TestCase
         ]);
 
         $this->expectException(UnexpectedResponse::class);
-        $this->expectExceptionMessage('ShipStation returned an invalid shipments collection.');
+        $this->expectExceptionMessage('ShipStation could not confirm pagination.');
 
         $this->client()->getOrderShipments('1001');
     }
@@ -457,6 +510,7 @@ class ShipStationClientTest extends TestCase
                     ['orderId' => 1],
                     'invalid',
                 ],
+                'pages' => 1,
             ]),
         ]);
 
@@ -466,17 +520,15 @@ class ShipStationClientTest extends TestCase
         $this->client()->findByOrderNumber('1001');
     }
 
-    public function test_missing_orders_collection_returns_an_empty_result(): void
+    public function test_missing_orders_collection_throws(): void
     {
         Http::preventStrayRequests();
         Http::fake([
             'https://ssapi.shipstation.com/orders*' => Http::response([]),
         ]);
 
-        $orders = $this->client()->findByOrderNumber('1001');
-
-        $this->assertSame([], $orders);
-        Http::assertSentCount(1);
+        $this->expectException(UnexpectedResponse::class);
+        $this->client()->findByOrderNumber('1001');
     }
 
     public function test_empty_shipments_collection_returns_an_empty_result(): void
@@ -485,6 +537,7 @@ class ShipStationClientTest extends TestCase
         Http::fake([
             'https://ssapi.shipstation.com/shipments*' => Http::response([
                 'shipments' => [],
+                'pages' => 0,
             ]),
         ]);
 

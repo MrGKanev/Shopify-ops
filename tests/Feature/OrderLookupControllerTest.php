@@ -105,6 +105,7 @@ class OrderLookupControllerTest extends TestCase
                     'carrierCode' => 'ups',
                     'trackingNumber' => '<script>alert("tracking")</script>',
                 ]],
+                'pages' => 1,
             ]),
         ]);
 
@@ -159,7 +160,7 @@ class OrderLookupControllerTest extends TestCase
                     'customerJourneySummary' => ['firstVisit' => ['source' => 'google', 'utmParameters' => ['campaign' => 'summer-sale']]],
                 ]]]]],
             ]),
-            'https://ssapi.shipstation.com/*' => Http::response([]),
+            'https://ssapi.shipstation.com/*' => Http::response(['orders' => [], 'pages' => 1]),
         ]);
 
         $this->actingAs($user)

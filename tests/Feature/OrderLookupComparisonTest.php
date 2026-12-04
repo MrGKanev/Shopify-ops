@@ -24,6 +24,7 @@ class OrderLookupComparisonTest extends TestCase
             ]),
             'https://ssapi.shipstation.com/shipments*' => Http::response([
                 'shipments' => [],
+                'pages' => 1,
             ]),
         ]);
 
@@ -57,7 +58,7 @@ class OrderLookupComparisonTest extends TestCase
                 'orders' => [$shipStationOrder],
                 'pages' => 1,
             ]),
-            'https://ssapi.shipstation.com/shipments*' => Http::response(['shipments' => []]),
+            'https://ssapi.shipstation.com/shipments*' => Http::response(['shipments' => [], 'pages' => 1]),
         ]);
 
         $response = $this->actingAs($user)
@@ -86,7 +87,7 @@ class OrderLookupComparisonTest extends TestCase
                 'orders' => [$firstOrder, $secondOrder],
                 'pages' => 1,
             ]),
-            'https://ssapi.shipstation.com/shipments*' => Http::response(['shipments' => []]),
+            'https://ssapi.shipstation.com/shipments*' => Http::response(['shipments' => [], 'pages' => 1]),
         ]);
 
         $response = $this->actingAs($user)
@@ -114,6 +115,7 @@ class OrderLookupComparisonTest extends TestCase
             ]),
             'https://ssapi.shipstation.com/shipments*' => Http::response([
                 'shipments' => [],
+                'pages' => 1,
             ]),
         ]);
 
@@ -140,7 +142,7 @@ class OrderLookupComparisonTest extends TestCase
                 'orders' => [],
                 'pages' => 1,
             ]),
-            'https://ssapi.shipstation.com/shipments*' => Http::response(['shipments' => []]),
+            'https://ssapi.shipstation.com/shipments*' => Http::response(['shipments' => [], 'pages' => 1]),
         ]);
 
         $response = $this->actingAs($user)
