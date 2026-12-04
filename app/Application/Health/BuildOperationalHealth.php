@@ -16,7 +16,7 @@ class BuildOperationalHealth
         return [
             $this->check('Laravel runtime', fn (): string => 'Laravel '.app()->version().' · '.app()->environment().' · PHP '.PHP_VERSION),
             $this->check('Laravel optimisation', fn (): string => __('Configuration cache: :status.', ['status' => __(app()->configurationIsCached() ? 'enabled' : 'not cached')])),
-            $this->check('Application key', fn (): string => config('app.key') !== null ? 'Encryption key is configured.' : throw new \RuntimeException('Application encryption key is missing.')),
+            $this->check('Application key', fn (): string => trim((string) config('app.key')) !== '' ? 'Encryption key is configured.' : throw new \RuntimeException('Application encryption key is missing.')),
             $this->check('Database', function (): string {
                 DB::select('select 1');
 
@@ -66,9 +66,17 @@ class BuildOperationalHealth
         return $this->check($label, function () use ($diskName): string {
             $disk = Storage::disk($diskName);
             $path = 'health-checks/'.Str::uuid().'.txt';
-            $disk->put($path, 'ok');
-            $readable = $disk->get($path) === 'ok';
-            $disk->delete($path);
+            if (! $disk->put($path, 'ok')) {
+                throw new \RuntimeException('The test file could not be written.');
+            }
+            try {
+                $readable = $disk->get($path) === 'ok';
+            } finally {
+                $deleted = $disk->delete($path);
+            }
+            if (! $deleted) {
+                throw new \RuntimeException('The test file could not be removed.');
+            }
             if (! $readable) {
                 throw new \RuntimeException('The test file could not be read back.');
             }
@@ -95,7 +103,7 @@ class BuildOperationalHealth
     {
         return $this->check('Latest backup', function (): string {
             $disk = Storage::disk('backups');
-            $files = $disk->allFiles((string) config('backup.backup.name'));
+            $files = array_filter($disk->allFiles((string) config('backup.backup.name')), fn (string $file): bool => str_ends_with(strtolower($file), '.zip'));
             if ($files === []) {
                 throw new \RuntimeException('No backup archive has been found.');
             }

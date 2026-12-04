@@ -18,18 +18,24 @@ class CheckReadiness
         } catch (Throwable) {
             $database = false;
         }
+        $heartbeat = null;
+        $scheduleHeartbeat = null;
         try {
             $cacheKey = 'ready:'.Str::uuid();
             Cache::put($cacheKey, true, 10);
             $cache = Cache::pull($cacheKey) === true;
+            if ($cache) {
+                $heartbeat = Cache::get('health:checks:queue:latestHeartbeatAt.default');
+                $scheduleHeartbeat = Cache::get('health:checks:schedule:latestHeartbeatAt');
+            }
         } catch (Throwable) {
             $cache = false;
+            $heartbeat = null;
+            $scheduleHeartbeat = null;
         }
 
         $queue = trim((string) config('queue.default'));
-        $heartbeat = $cache ? Cache::get('health:checks:queue:latestHeartbeatAt.default') : null;
         $worker = $queue === 'sync' || (is_numeric($heartbeat) && now()->getTimestamp() - (int) $heartbeat <= (int) config('security.worker_max_age_seconds'));
-        $scheduleHeartbeat = $cache ? Cache::get('health:checks:schedule:latestHeartbeatAt') : null;
         $scheduler = is_numeric($scheduleHeartbeat) && now()->getTimestamp() - (int) $scheduleHeartbeat <= 300;
         $checks = ['database' => $database, 'cache' => $cache, 'queue' => $queue !== '', 'worker' => $worker, 'scheduler' => $scheduler];
 

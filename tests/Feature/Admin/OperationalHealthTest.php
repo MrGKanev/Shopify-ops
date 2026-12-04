@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Application\Health\BuildOperationalHealth;
 use App\Models\Store;
 use App\Models\User;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -14,6 +16,34 @@ use Tests\TestCase;
 class OperationalHealthTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function test_empty_application_key_and_non_archive_file_are_not_reported_healthy(): void
+    {
+        Storage::fake('backups');
+        Storage::fake('local');
+        Storage::disk('backups')->put(config('backup.backup.name').'/notes.txt', 'not an archive');
+        config()->set('app.key', '');
+
+        $checks = collect(app(BuildOperationalHealth::class)->handle())->keyBy('label');
+
+        $this->assertFalse($checks['Application key']['ok']);
+        $this->assertFalse($checks['Latest backup']['ok']);
+    }
+
+    public function test_disk_health_fails_when_the_test_file_cannot_be_removed(): void
+    {
+        Storage::fake('backups');
+        $disk = \Mockery::mock(Filesystem::class);
+        $disk->shouldReceive('put')->once()->andReturnTrue();
+        $disk->shouldReceive('get')->once()->andReturn('ok');
+        $disk->shouldReceive('delete')->once()->andReturnFalse();
+        Storage::set('local', $disk);
+
+        $checks = collect(app(BuildOperationalHealth::class)->handle())->keyBy('label');
+
+        $this->assertFalse($checks['Local file storage']['ok']);
+        $this->assertSame('The test file could not be removed.', $checks['Local file storage']['detail']);
+    }
 
     public function test_health_checks_persist_database_cache_disk_scheduler_and_queue_results(): void
     {
