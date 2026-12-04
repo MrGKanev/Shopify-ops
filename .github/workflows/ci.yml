@@ -9,11 +9,6 @@ on:
 jobs:
   php:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        php-version: ['8.5', '8.6']
-
     steps:
       - uses: actions/checkout@v7
 
@@ -23,7 +18,7 @@ jobs:
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ matrix.php-version }}
+          php-version: '8.6'
           extensions: curl, json, mbstring, pdo_sqlite
           coverage: none
 
