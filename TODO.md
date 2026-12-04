@@ -41,6 +41,19 @@ Deferred (2026-12-04): there is no independent receipt source yet. Revisit when 
 
 Out of scope: customer-facing portals and other customer-facing pages. This is an internal operations app.
 
+## Follow-up tasks from the 2026-12-04 test review
+
+The review had no coverage tool; it went by test references and manual reading.
+
+- [ ] Validation tests per Form Request: added targeted boundary and malformed-input tests across reports, settings, orders, claims, billing and inventory; individual rules and combinations are not yet exhaustively covered.
+- [x] Review health checks (`app/Application/Health`) for failure paths.
+- [x] Review backup, restore and verify commands. SQLite restore must run with other database processes stopped; a later file-write failure can still leave a partially restored backup.
+- [x] Review the installer (`InitialApplicationInstaller`, `ops:install`, `/install`).
+- [x] Review middleware (active store, installation authorization, session revocation, security headers).
+- [x] Deepen tests for sales reconciliation, authorization exposure and customs declared value; live integration verification remains open below.
+- [x] ShipStation reads reject missing lists or page counts for order lookup, order shipments, and unscoped shipment and voided-shipment reads; live API verification remains open.
+- [ ] Recover report digest claims after a process stops between claiming a day and dispatching its job, without duplicating partially queued notifications.
+
 ## Open verification and follow-ups
 
 Built features are recorded in [CHANGELOG.md](CHANGELOG.md). Still open:
