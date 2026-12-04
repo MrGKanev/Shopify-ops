@@ -111,7 +111,7 @@ class PayoutAnomalyAnalyzer
         if (! $finalDeposit) {
             $notes[] = 'Total comparison is limited to finalized deposit payouts; this payout is not eligible.';
         }
-        $delta = $complete && $finalDeposit && $net !== null && $tolerance !== null ? $total->minus($net) : null;
+        $delta = $complete && $finalDeposit ? $total->minus($net) : null;
         if ($delta !== null && $delta->abs()->isGreaterThan($tolerance)) {
             $rows[] = $this->finding('net_difference', 'Included transaction net differs from payout net beyond the chosen tolerance.', (string) $payout['legacyResourceId']);
         }

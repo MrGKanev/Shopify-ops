@@ -46,14 +46,14 @@ class ShipmentMovementAnalyzer
         if (! $invalid) {
             if ($status === 'DE') {
                 $deliveredAt = $this->timestamp($tracking['actual_delivery_date'] ?? null);
-                $classification = ($latest !== null || ($deliveredAt !== null && $label !== null && $deliveredAt->gte($label) && $deliveredAt->lte($now))) ? 'delivered' : 'movement_unknown';
+                $classification = ($latest !== null || ($deliveredAt !== null && $deliveredAt->gte($label) && $deliveredAt->lte($now))) ? 'delivered' : 'movement_unknown';
             } elseif ($status === 'EX') {
                 $classification = 'carrier_exception';
             } elseif ($status === 'AT') {
                 $classification = 'delivery_attempt';
             } elseif ($status === 'NY' && $progress === []) {
-                $hours = $label === null || $label->gt($now) ? null : (int) floor(($now->getTimestamp() - $label->getTimestamp()) / 3600);
-                $classification = $hours === null ? 'movement_unknown' : ($hours >= $acceptanceHours ? 'no_acceptance_record' : 'acceptance_grace');
+                $hours = (int) floor(($now->getTimestamp() - $label->getTimestamp()) / 3600);
+                $classification = $hours >= $acceptanceHours ? 'no_acceptance_record' : 'acceptance_grace';
             } elseif (in_array($status, ['AC', 'IT'], true) && $hours !== null) {
                 $classification = $hours >= $staleHours ? 'no_recent_progress' : 'recent_progress';
             } elseif ($status === 'SP') {

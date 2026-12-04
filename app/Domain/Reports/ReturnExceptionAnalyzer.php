@@ -64,7 +64,7 @@ class ReturnExceptionAnalyzer
                 }
                 $receivedAt = $receivedAt === null || $receipt['at']->gt($receivedAt) ? $receipt['at'] : $receivedAt;
             }
-            if ($unprocessed > 0 && $processingStarted !== null) {
+            if ($unprocessed > 0) {
                 $row = $this->overdue($return, 'processing_overdue', 'Process received return items', $processingStarted, $policy['processing_days'], $unprocessed, $now);
                 if ($row !== null) {
                     $rows[] = $row;

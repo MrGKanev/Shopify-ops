@@ -53,7 +53,7 @@ class ShippingBillingAnalyzer
                 $identityConflict || $base > 1 || $refunds->isLessThan(0) => 'review_required',
                 $expected === null => 'expectation_not_set',
                 $expected->isZero() && $refunds->isZero() => 'no_refund_due',
-                $outstanding?->isZero() === true => 'credited',
+                $outstanding->isZero() => 'credited',
                 $due !== null && $due < $now->toDateString() => 'overdue',
                 $refunds->isGreaterThan(0) => 'partially_credited',
                 default => 'awaiting_credit',
