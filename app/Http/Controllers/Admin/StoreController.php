@@ -71,6 +71,9 @@ class StoreController extends Controller
     {
         $attributes = $request->safe()->except([
             'shopify_access_token',
+            'shopify_client_id',
+            'shopify_client_secret',
+            'forget_shopify_client_credentials',
             'shopify_webhook_secret',
             'shipstation_api_key',
             'shipstation_api_secret',
@@ -78,7 +81,7 @@ class StoreController extends Controller
             'forget_shipstation_v2_api_key',
         ]);
 
-        foreach (['shopify_access_token', 'shopify_webhook_secret', 'shipstation_api_key', 'shipstation_api_secret', 'shipstation_v2_api_key'] as $credential) {
+        foreach (['shopify_access_token', 'shopify_client_id', 'shopify_client_secret', 'shopify_webhook_secret', 'shipstation_api_key', 'shipstation_api_secret', 'shipstation_v2_api_key'] as $credential) {
             if ($request->filled($credential)) {
                 $attributes[$credential] = $request->validated($credential);
             }
@@ -86,6 +89,11 @@ class StoreController extends Controller
 
         if ($request->boolean('forget_shipstation_v2_api_key')) {
             $attributes['shipstation_v2_api_key'] = null;
+        }
+
+        if ($request->boolean('forget_shopify_client_credentials')) {
+            $attributes['shopify_client_id'] = null;
+            $attributes['shopify_client_secret'] = null;
         }
 
         Cache::lock('shipstation-monitoring:'.$store->id, 300)->block(5, function () use ($store, $attributes): void {
@@ -100,9 +108,12 @@ class StoreController extends Controller
             $store->update($attributes);
         });
 
-        $rotatedCredentials = array_values(array_filter(['shopify_access_token', 'shopify_webhook_secret', 'shipstation_api_key', 'shipstation_api_secret', 'shipstation_v2_api_key'], fn (string $credential): bool => $request->filled($credential) && ($credential !== 'shipstation_v2_api_key' || ! $request->boolean('forget_shipstation_v2_api_key'))));
+        $rotatedCredentials = array_values(array_filter(['shopify_access_token', 'shopify_client_secret', 'shopify_webhook_secret', 'shipstation_api_key', 'shipstation_api_secret', 'shipstation_v2_api_key'], fn (string $credential): bool => $request->filled($credential) && ($credential !== 'shipstation_v2_api_key' || ! $request->boolean('forget_shipstation_v2_api_key'))));
         if ($request->boolean('forget_shipstation_v2_api_key')) {
             activity('administration')->causedBy($request->user())->performedOn($store)->event('credentials_removed')->withProperties(['credential_fields' => ['shipstation_v2_api_key']])->log('V2 tracking key removed');
+        }
+        if ($request->boolean('forget_shopify_client_credentials')) {
+            activity('administration')->causedBy($request->user())->performedOn($store)->event('credentials_removed')->withProperties(['credential_fields' => ['shopify_client_id', 'shopify_client_secret']])->log('Shopify client credentials removed');
         }
         if ($rotatedCredentials !== []) {
             activity('administration')->causedBy($request->user())->performedOn($store)->event('credentials_rotated')->withProperties(['store_id' => $store->getKey(), 'credential_fields' => $rotatedCredentials])->log('Store credentials rotated');

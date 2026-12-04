@@ -76,7 +76,7 @@ class CheckConfiguration
     private function store(Store $store): array
     {
         $issues = [];
-        foreach (['shopify_store' => 'Shopify store', 'shopify_access_token' => 'Shopify access token', 'shipstation_api_key' => 'ShipStation API key', 'shipstation_api_secret' => 'ShipStation API secret'] as $field => $label) {
+        foreach (['shopify_store' => 'Shopify store', ...($store->usesShopifyClientCredentials() ? [] : ['shopify_access_token' => 'Shopify access token']), 'shipstation_api_key' => 'ShipStation API key', 'shipstation_api_secret' => 'ShipStation API secret'] as $field => $label) {
             if (trim((string) $store->{$field}) === '') {
                 $issues[] = __(':label is missing.', ['label' => __($label)]);
             }

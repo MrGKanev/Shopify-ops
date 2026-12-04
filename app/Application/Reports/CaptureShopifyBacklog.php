@@ -18,7 +18,7 @@ class CaptureShopifyBacklog
     {
         $capturedAt = CarbonImmutable::now($store->shopTimezone());
         $identity = ['tool' => 'shopify_backlog', 'report_date' => $capturedAt->startOfDay()];
-        $account = hash('sha256', $store->shopify_store.'|'.$store->shopify_access_token);
+        $account = hash('sha256', $store->shopify_store.'|'.($store->usesShopifyClientCredentials() ? $store->shopify_client_id : $store->shopify_access_token));
         $existing = $store->auditSnapshots()->where($identity)->first();
         if ($existing !== null) {
             if (($existing->result['account_fingerprint'] ?? null) !== $account) {

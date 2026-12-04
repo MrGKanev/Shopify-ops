@@ -21,7 +21,7 @@ class SettingsController extends Controller
         return view('admin.settings', [
             'store' => $store,
             'connections' => [
-                'Shopify' => trim((string) $store->shopify_store) !== '' && trim((string) $store->shopify_access_token) !== '',
+                'Shopify' => ! $store->missingShopifyCredentials(),
                 'ShipStation' => trim((string) $store->shipstation_api_key) !== '' && trim((string) $store->shipstation_api_secret) !== '',
             ],
             'notifications' => [

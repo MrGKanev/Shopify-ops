@@ -69,6 +69,33 @@ class PreShipmentDriftTest extends TestCase
         Http::assertSent(fn (Request $request): bool => str_contains((string) $request['variables']['search'], 'name:1001'));
     }
 
+    public function test_client_ignores_parts_the_customer_collects(): void
+    {
+        $method = fn (string $type, string $sku): array => $this->fulfillmentOrder('OPEN', [$this->line($sku, 1)]) + ['deliveryMethod' => ['methodType' => $type]];
+        $this->fakeShopify([$this->shopifyOrder('1', [$method('SHIPPING', 'ship'), $method('PICKUP_POINT', 'point'), $method('LOCAL', 'local'), $method('PICK_UP', 'collect'), $method('RETAIL', 'store')])]);
+
+        $result = $this->client()->preShipmentRemainingItems(new Store(['shopify_store' => 'acme', 'shopify_access_token' => 'token']), ['1']);
+
+        $this->assertSame(['local' => 1, 'point' => 1, 'ship' => 1], $result['1'][0]['remaining']);
+        Http::assertSent(fn (Request $request): bool => str_contains((string) $request['query'], 'deliveryMethod { methodType }'));
+    }
+
+    public function test_client_reads_the_rest_of_a_heavily_split_order(): void
+    {
+        $page = fn (array $nodes, bool $more, ?string $cursor): array => ['data' => ['order' => ['fulfillmentOrders' => ['pageInfo' => ['hasNextPage' => $more, 'endCursor' => $cursor], 'nodes' => $nodes]]]];
+        Http::preventStrayRequests();
+        Http::fakeSequence()
+            ->push(['data' => ['orders' => ['pageInfo' => ['hasNextPage' => false], 'edges' => [$this->shopifyOrder('1', [$this->fulfillmentOrder('OPEN', [$this->line('tee', 1)])], true)]]]])
+            ->push($page([$this->fulfillmentOrder('OPEN', [$this->line('tee', 2)])], true, 'next'))
+            ->push($page([$this->fulfillmentOrder('OPEN', [$this->line('mug', 1)])], false, null));
+
+        $result = $this->client()->preShipmentRemainingItems(new Store(['shopify_store' => 'acme', 'shopify_access_token' => 'token']), ['1']);
+
+        $this->assertTrue($result['1'][0]['complete']);
+        $this->assertSame(['mug' => 1, 'tee' => 2], $result['1'][0]['remaining']);
+        Http::assertSent(fn (Request $request): bool => ($request['variables']['after'] ?? null) === 'next');
+    }
+
     public function test_client_marks_partially_read_orders_incomplete(): void
     {
         $this->fakeShopify([

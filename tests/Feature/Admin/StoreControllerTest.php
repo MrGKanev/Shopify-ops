@@ -99,7 +99,7 @@ class StoreControllerTest extends TestCase
                 'slug' => 'The slug field must only contain letters, numbers, dashes, and underscores.',
                 'label' => 'The label field is required.',
                 'shopify_store' => 'The shopify store field must only contain letters, numbers, dashes, and underscores.',
-                'shopify_access_token' => 'The shopify access token field is required.',
+                'shopify_access_token' => 'The shopify access token field is required when shopify client id is not present.',
             ]);
         $this->assertSame(1, Store::query()->count());
     }

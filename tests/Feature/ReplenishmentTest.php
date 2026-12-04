@@ -1,0 +1,181 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Application\Reports\RunInventoryForecastReport;
+use App\Domain\Reports\ReplenishmentCalculator;
+use App\Integrations\Shopify\Contracts\ShopifyCatalog;
+use App\Models\InboundStock;
+use App\Models\ReplenishmentItem;
+use App\Models\Store;
+use App\Models\Supplier;
+use App\Models\User;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class ReplenishmentTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+
+    /** Sold 60 in 30 days over 10+5+30 days needs 90; inbound counts when due within 15 days. */
+    #[DataProvider('calculations')]
+    public function test_the_quantity_follows_demand_stock_inbound_minimum_and_case_size(int $stock, ?int $minimum, ?int $pack, array $inbound, int $expected): void
+    {
+        $settings = ['lead_time_days' => 10, 'safety_days' => 5, 'cover_days' => 30, 'minimum_quantity' => $minimum, 'case_pack' => $pack];
+
+        $this->assertSame($expected, (new ReplenishmentCalculator)->calculate(60, $stock, $settings, $inbound, '2026-12-01')['quantity']);
+    }
+
+    public static function calculations(): array
+    {
+        return [
+            'shortfall' => [20, null, null, [], 70],
+            'enough stock ignores minimum' => [90, 100, 12, [], 0],
+            'minimum' => [80, 25, null, [], 25],
+            'whole cases after minimum' => [80, 25, 12, [], 36],
+            'inbound due on the last counted day' => [20, null, null, [['quantity' => 50, 'expected_on' => '2026-12-16']], 20],
+            'later and overdue inbound ignored' => [20, null, null, [['quantity' => 50, 'expected_on' => '2026-12-17'], ['quantity' => 50, 'expected_on' => '2026-11-30']], 70],
+            'oversold stock adds to the order' => [-5, null, null, [], 95],
+        ];
+    }
+
+    public function test_forecast_rows_carry_the_inputs_used_and_only_this_stores_settings(): void
+    {
+        $store = Store::factory()->create();
+        $supplier = Supplier::factory()->for($store)->create();
+        ReplenishmentItem::factory()->for($store)->for($supplier)->create(['sku' => 'A', 'cover_days' => 15]);
+        InboundStock::factory()->for($store)->create(['sku' => 'A', 'quantity' => 4]);
+        InboundStock::factory()->for($store)->create(['sku' => 'A', 'quantity' => 100, 'received_at' => now()]);
+        ReplenishmentItem::factory()->create(['sku' => 'B']);
+        $this->catalog(['A', 'B', 'a']);
+
+        $rows = collect(app(RunInventoryForecastReport::class)->handle($store, '2026-11-01', '2026-12-01')->rows)->keyBy('sku');
+
+        $this->assertSame(26, $rows['A']['reorder_quantity']);
+        $this->assertSame(4, $rows['A']['reorder_inbound']);
+        $this->assertSame(15, $rows['A']['reorder_cover_days']);
+        $this->assertSame(10, $rows['A']['reorder_lead_time_days']);
+        $this->assertSame(['not_configured', null], [$rows['B']['reorder_status'], $rows['B']['reorder_quantity']]);
+        $this->assertSame('not_configured', $rows['a']['reorder_status']);
+    }
+
+    #[DataProvider('unreliableInputs')]
+    public function test_no_quantity_is_shown_for_unreliable_inputs(array $skus, bool $truncated, string $status): void
+    {
+        $store = Store::factory()->create();
+        ReplenishmentItem::factory()->for($store)->create(['sku' => 'A']);
+        $this->catalog($skus, $truncated);
+
+        $row = app(RunInventoryForecastReport::class)->handle($store, '2026-11-01', '2026-12-01')->rows[0];
+
+        $this->assertSame([$status, null], [$row['reorder_status'], $row['reorder_quantity']]);
+    }
+
+    public static function unreliableInputs(): array
+    {
+        return ['shared SKU' => [['A', 'A'], false, 'duplicate_sku'], 'truncated sales' => [['A'], true, 'incomplete_sales']];
+    }
+
+    public function test_the_report_screen_shows_the_suggestion(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        ReplenishmentItem::factory()->for($store)->create(['sku' => 'A']);
+        $this->catalog(['A']);
+
+        $this->actingAs($operator)->post(route('reports.inventory-forecast.store'))->assertOk()->assertSeeText('Suggested order')->assertSeeText('needed 45 for 10+5+30 days, inbound 0');
+    }
+
+    public function test_an_administrator_manages_suppliers_skus_and_inbound_stock(): void
+    {
+        [$admin, $store] = $this->admin();
+        $this->actingAs($admin);
+        $supplier = ['name' => 'Acme', 'lead_time_days' => 7, 'safety_days' => 0, 'cover_days' => 30];
+        $this->post(route('admin.replenishment.suppliers.store'), $supplier)->assertSessionHasNoErrors();
+        $this->post(route('admin.replenishment.suppliers.store'), ['name' => ' acme ', 'lead_time_days' => 9] + $supplier)->assertSessionHasNoErrors();
+        $saved = $store->suppliers()->sole();
+        $this->assertSame(9, $saved->lead_time_days);
+
+        $this->post(route('admin.replenishment.items.store'), ['sku' => 'A', 'supplier_id' => $saved->id, 'case_pack' => 6])->assertSessionHasNoErrors();
+        $this->delete(route('admin.replenishment.suppliers.destroy', $saved->id))->assertSessionHasErrors('supplier');
+        $this->post(route('admin.replenishment.inbound.store'), ['sku' => 'A', 'quantity' => 5, 'expected_on' => '2026-12-20'])->assertSessionHasNoErrors();
+        $delivery = $store->inboundStocks()->sole();
+        $this->get(route('admin.replenishment.index'))->assertOk()->assertSeeText('acme')->assertSeeText('2026-12-20');
+        $this->post(route('admin.replenishment.inbound.receive', $delivery->id))->assertSessionHasNoErrors();
+        $this->assertNotNull($delivery->refresh()->received_at);
+        $this->delete(route('admin.replenishment.items.destroy', $store->replenishmentItems()->sole()->id));
+        $this->delete(route('admin.replenishment.suppliers.destroy', $saved->id))->assertSessionHasNoErrors();
+        $this->assertSame(0, $store->suppliers()->count());
+    }
+
+    public function test_other_stores_records_are_out_of_reach_and_operators_are_refused(): void
+    {
+        [$admin, $store] = $this->admin();
+        $item = ReplenishmentItem::factory()->create();
+        $delivery = InboundStock::factory()->create();
+        $this->actingAs($admin);
+
+        $this->post(route('admin.replenishment.items.store'), ['sku' => 'A', 'supplier_id' => $item->supplier_id])->assertNotFound();
+        $this->delete(route('admin.replenishment.items.destroy', $item->id))->assertNotFound();
+        $this->delete(route('admin.replenishment.suppliers.destroy', $item->supplier_id))->assertNotFound();
+        $this->post(route('admin.replenishment.inbound.receive', $delivery->id))->assertNotFound();
+        $this->delete(route('admin.replenishment.inbound.destroy', $delivery->id))->assertNotFound();
+        $this->assertSame(0, $store->replenishmentItems()->count());
+
+        [$operator] = $this->userWithStore(true);
+        $this->actingAs($operator)->get(route('admin.replenishment.index'))->assertForbidden();
+        $this->post(route('admin.replenishment.suppliers.store'), [])->assertForbidden();
+    }
+
+    public function test_csv_import_creates_and_replaces_sku_settings(): void
+    {
+        [$admin, $store] = $this->admin();
+        $supplier = Supplier::factory()->for($store)->create(['name' => 'Acme', 'name_key' => 'acme']);
+        ReplenishmentItem::factory()->for($store)->for($supplier)->create(['sku' => 'A', 'case_pack' => 3]);
+
+        $this->actingAs($admin)->post(route('admin.replenishment.items.import'), ['file' => $this->csv("A,ACME,10,,,,\nB,Acme,,12,4,,")])->assertSessionHasNoErrors();
+
+        $items = $store->replenishmentItems()->orderBy('sku')->get();
+        $this->assertSame(['A', 'B'], $items->pluck('sku')->all());
+        $this->assertSame([10, null], [$items[0]->minimum_quantity, $items[0]->case_pack]);
+        $this->assertSame([12, 4], [$items[1]->case_pack, $items[1]->lead_time_days]);
+    }
+
+    #[DataProvider('invalidRows')]
+    public function test_one_invalid_csv_row_saves_nothing(string $row): void
+    {
+        [$admin, $store] = $this->admin();
+        Supplier::factory()->for($store)->create(['name' => 'Acme', 'name_key' => 'acme']);
+
+        $this->actingAs($admin)->post(route('admin.replenishment.items.import'), ['file' => $this->csv("A,Acme,,,,,\n".$row)])->assertSessionHasErrors('file');
+
+        $this->assertSame(0, $store->replenishmentItems()->count());
+    }
+
+    public static function invalidRows(): array
+    {
+        return ['unknown supplier' => ['B,Other,,,,,'], 'duplicate SKU' => ['A,Acme,,,,,'], 'zero case' => ['B,Acme,,0,,,'], 'missing column' => ['B,Acme']];
+    }
+
+    private function csv(string $rows): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent('items.csv', "sku,supplier,minimum_quantity,case_pack,lead_time_days,safety_days,cover_days\n".$rows);
+    }
+
+    private function catalog(array $skus, bool $truncated = false): void
+    {
+        $variants = array_map(fn (string $sku): array => ['sku' => $sku, 'inventoryQuantity' => 0, 'inventoryPolicy' => 'DENY', 'inventoryItem' => ['tracked' => true]], $skus);
+        $lines = array_map(fn (string $sku): array => ['sku' => $sku, 'quantity' => 30], array_values(array_unique($skus)));
+        $this->mock(ShopifyCatalog::class)->shouldReceive('inventoryForecastCandidates')->andReturn(['products' => [['legacyResourceId' => '1', 'title' => 'Widget', 'variants' => $variants]], 'orders' => [['line_items' => $lines]], 'product_pages' => 1, 'order_pages' => 1, 'products_truncated' => false, 'orders_truncated' => $truncated]);
+    }
+
+    private function admin(): array
+    {
+        $user = User::factory()->admin()->create();
+        $store = Store::factory()->create();
+        $user->stores()->attach($store);
+
+        return [$user, $store];
+    }
+}

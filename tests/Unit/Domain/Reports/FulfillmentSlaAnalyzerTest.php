@@ -27,6 +27,15 @@ class FulfillmentSlaAnalyzerTest extends TestCase
         $this->assertSame('Addons', $rows[0]['order_type']);
     }
 
+    public function test_it_lists_every_shipping_method_of_a_split_order(): void
+    {
+        $rows = (new FulfillmentSlaAnalyzer(new OrderTypeClassifier))->analyze([
+            $this->order('#SPLIT', 10, [], ['shipping_lines' => [['title' => 'Express'], ['title' => 'Freight'], ['title' => 'Express']]]),
+        ], 3, self::NOW);
+
+        $this->assertSame('Express, Freight', $rows[0]['method']);
+    }
+
     private function order(string $name, int $age, array $fulfillments = [], array $overrides = []): array
     {
         return $overrides + ['id' => 1, 'name' => $name, 'created_at' => gmdate('c', self::NOW - $age * 86400), 'cancelled_at' => null, 'financial_status' => 'paid', 'fulfillment_status' => null, 'fulfillments' => $fulfillments, 'shipping_lines' => [['title' => 'Express']], 'shipping_address' => ['province_code' => 'MA', 'country_code' => 'US']];

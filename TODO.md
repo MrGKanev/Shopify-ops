@@ -1,6 +1,6 @@
 # Community-backed opportunities
 
-Research refreshed: 2026-10-25. Replaces the completed reporting backlog; existing implementations remain in place.
+Research refreshed: 2026-12-03 (tasks #4 and #6 were last researched 2026-10-25). The December pass read the ShipStation API release notes, three pages (about 60 of 2,635 ideas, "recently active" order) of ShipStation ideas, and Shopify changelogs and selected threads; it is not a most-voted ranking, and Shopify like counts were not available. Replaces the completed reporting backlog; existing implementations remain in place.
 
 Priority combines demonstrated demand, fit with this operations app, and work not already covered here. Counts come from publicly indexed community pages retrieved during research, not a live leaderboard. Votes, replies, post numbers and views are different signals; replies can include staff and vendors. This shortlist does not claim to rank every community request.
 
@@ -8,9 +8,8 @@ Every added feature must retain direct community-source links, its observed dema
 
 | ID | New work | Demand signal | Priority |
 | --- | --- | --- | --- |
+| 18 | Missing package dimensions before label creation | [2 votes / 4 replies](https://community.shipstation.com/ideas/feature-request-add-package-dimensions-as-automation-rule-criteria-require-dimensions-before-label-creation-5914) | P3 / weak demand |
 | 4 | Independent receipt/restock reconciliation discovery | Repeated merchant requests through post #32 in April 2026 | P2 / independent evidence required |
-| 6 | Supplier-aware replenishment quantities | Active Stocky discussion, but many promotional replies | P2 / validate first |
-| 9 | Business-rule shipment-split planner | [188 votes / 135 replies](https://community.shipstation.com/ideas/automatically-split-items-into-shipments-based-on-rules-4750) for the broader request; some cases now native | P2 / validate residual gap |
 
 ## Repository coverage review — 2026-10-24
 
@@ -18,12 +17,19 @@ Reviewed routes, controllers, domain logic, Shopify queries, models/migrations, 
 
 | ID | Already implemented here | Actual remaining scope / disposition |
 | --- | --- | --- |
+| 18 | Package weight comparison and the print queue exist. | No missing-dimension worklist. |
 | 4 | [ShopifyReturns](app/Integrations/Shopify/ShopifyReturns.php) already fetches reverse lines, dispositions, quantities and locations; [ReturnExceptionAnalyzer](app/Domain/Reports/ReturnExceptionAnalyzer.php) checks approvals, received/unprocessed quantities and unfinished exchanges. | Discovery only: establish independent receipt evidence plus refund/restock joins. Current RESTOCKED dispositions count as receipt evidence, so they cannot independently prove a premature restock. Do not rebuild receipt collection or deadline checks. |
-| 6 | [InventoryForecastAnalyzer](app/Domain/Reports/InventoryForecastAnalyzer.php) calculates 30-day SKU velocity, stock cover, severity and alias-aware demand. | Extend this report with location/supplier inputs, lead time, inbound stock, safety stock and MOQ/pack rounding. No supplier purchasing model or those calculations exists. Do not add another days-to-zero report. |
-| 9 | [Partial/on-hold reports](config/reports.php) and [remaining Shopify quantities](app/Domain/Reports/ShopifyBacklogAnalyzer.php) exist; current package checks warn about ambiguous split mappings. | Discovery only: there is no business-rule split-plan generator, but first confirm an actual rule unmet by native routing. Do not rebuild partial-fulfillment alerts or start an automatic split integration from this task. |
 
+
+## 18. Missing package dimensions before labels
+
+- [ ] Validate need, then list open ShipStation orders with missing or zero dimensions in the print queue.
+  - Demand: [Package dimensions as automation criteria](https://community.shipstation.com/ideas/feature-request-add-package-dimensions-as-automation-rule-criteria-require-dimensions-before-label-creation-5914), 2 votes / 4 replies, Under Review.
+  - Native check: confirm current automation criteria and required-field settings. This app cannot block label creation.
 
 ## 4. Independent receipt/restock reconciliation discovery
+
+Deferred (2026-12-04): there is no independent receipt source yet. Revisit when one exists.
 
 - [ ] Establish an independent receipt source and reliable refund/restock/variant/location joins before proposing a discrepancy detector. Extend existing Return/RMA only if that evidence can identify conflicting restock quantities or reviewed dispositions. Receipt/disposition collection and processing deadlines already exist.
   - Demand: [Disable default “restock item”](https://community.shopify.com/t/please-please-please-disable-default-restock-item-its-so-fustrating/45529?page=2): repeated merchant requests in February–April 2026, through **post #32**. Merchants describe overselling after accidental restocks. Post count is not a vote count.
@@ -31,30 +37,7 @@ Reviewed routes, controllers, domain logic, Shopify queries, models/migrations, 
   - The refund normalizers currently omit restock type/location details, while the return collector already fetches dispositions/locations. Verify the missing join and independent evidence rather than recollecting existing data. Missing evidence means “unverified”, not proof of error. Keep cancellation/unfulfilled restocks distinct from physical returns.
   - Done when findings link source events and staff can record a reviewed disposition. Start read-only; inventory corrections require a separately reviewed workflow.
 
-## 6. Supplier-aware replenishment quantities
-
-- [ ] Validate demand for extending Inventory Forecast into deterministic variant/location reorder suggestions using supplier lead time, safety stock, target cover, confirmed inbound quantities, MOQ and case-pack rounding. Proceed beyond discovery only if these inputs are available for our stores.
-  - Demand: [Stocky alternative discussion](https://community.shopify.com/t/stocky-alternative-recommendation/553677), continuing through October 2026. Merchants seek affordable purchasing/inventory workflows, but many later replies promote apps; **75 posts does not mean 75 merchant requests**. Evidence is weaker than the other tasks in this list.
-  - Native check: [Shopify's Stocky migration guide](https://help.shopify.com/en/manual/products/inventory/transitioning-from-stocky) already covers purchase orders, replenishment assistance and inventory workflows. Supplier metafields such as MOQ, lead time and case packs are reference data independent of ordering/receiving calculations. Target that calculation gap, not a replacement ERP or a claim that Shopify lacks purchase orders.
-  - Reuse the current 30-day Inventory Forecast and SKU aliases. Expose assumptions, unknown supplier inputs and stockout-biased demand; never infer historical availability from current stock. Recommendations remain exportable drafts without automatic purchasing or inventory writes.
-  - Done when a merchant can inspect why a quantity was recommended, how inbound stock reduced it and how MOQ/pack size changed it. Missing inputs must prevent false precision.
-
-## 9. Business-rule shipment-split planner
-
-- [ ] Validate an actual store rule unmet by native splitting/routing before prototyping. Only then extend existing remaining-quantity and partial/on-hold data into a read-only split plan for explicit preorder/SKU/tag/quantity/handling rules, with group allocation and cost assumptions. There is no implementation commitment until the residual need is demonstrated.
-  - Demand: [Automatically split items into shipments based on rules](https://community.shipstation.com/ideas/automatically-split-items-into-shipments-based-on-rules-4750), **188 votes / 135 replies**, In Consideration. Examples include preorders, different handling methods and quantities exceeding a package. The vote count covers the whole request, not just our proposed subset.
-  - Native check: [Order Routing](https://help.shipstation.com/hc/en-us/articles/19061848728347-Introduction-to-Order-Routing) already splits by inventory/location, and [Shopify order-import changes](https://help.shipstation.com/hc/en-us/articles/47307773375387-Shopify-Changes-to-Order-Import) support true split fulfillments. A narrower [multi-carton automation request from April 2026](https://community.shipstation.com/ideas/automation-rules-for-multi-carton-shipments-6012) has **2 votes / 1 reply**. Validate an unmet business rule in our stores; do not rebuild native location routing.
-  - Reuse partial/on-hold reports and remaining-quantity data. The new output is a proposed plan, not another stale-order alert. Preserve fulfillment-order/location permissions, item identities and total quantities. Treat packing limits and preorder dates as configured facts, not guesses. Flag conflicting rules and missing stock evidence.
-  - Done when a mixed preorder example and a SKU/quantity example produce inspectable plans with no lost or duplicated units. Any later external action must use a verified compatible API and revalidate the current order. [Split/merge API documentation](https://docs.shipstation.com/apis/shipengine/docs/shipping/shipments-split-merge) is not proof that our existing integration/key supports it.
-
-## Excluded after checking
-
-- The old Shopify 90/180-day inventory-history request: [native history reports extend beyond the previous cap going forward](https://changelog.shopify.com/posts/track-inventory-changes-with-new-adjustment-history-reports-model). Do not promise retroactive history.
-- [Delivery confirmation back to store](https://community.shipstation.com/ideas/post-delivery-confirmation-details-back-to-store-3521): **10 votes / 13 replies**, including renewed 2026 requests. Worth revisiting, but weaker demand than the main ShipStation candidates and overlaps our tracking work; not promoted into the active queue.
-- UPS scannable end-of-day forms: [39 votes / 38 replies](https://community.shipstation.com/ideas/we-need-an-end-of-day-report-for-ups-that-is-scannable-5161), but [staff explicitly declined the related request](https://community.shipstation.com/ideas/ups-eod-scan-form-4862) in January 2026, citing carrier availability. [Official UPS integration notes](https://help.shipstation.com/hc/en-us/articles/360025856172-UPS) distinguish a generic record-keeping manifest from a UPS EOD form. Do not promise a locally generated barcode proves carrier pickup.
-- A separate Shopify report solely for physical return quantity/rate/reasons: [current native sales reports already expose these metrics](https://help.shopify.com/en/manual/reports-and-analytics/shopify-reports/report-types/default-reports/sales-report). Our existing refund-item totals must not be presented as physical-return counts; improve source/grain clarity within existing reports if needed, rather than adding a duplicate native report to this backlog.
-
-No remaining task is ready to build: #4, #6 and #9 need validated demand first.
+#4 and #18 need validated demand first.
 
 Out of scope: customer-facing portals and other customer-facing pages. This is an internal operations app.
 
@@ -66,6 +49,10 @@ Built features are recorded in [CHANGELOG.md](CHANGELOG.md). Still open:
 - Authorization Exposure ([demand](https://community.shopify.com/t/hold-fulfillment-orders-when-a-payment-authorization-expires/584668)): verify on a live store. Shopify returns authorization expiry only to Plus stores; no scheduled runs or alerts; pending and partially refunded orders are not read; orders older than 60 days need `read_all_orders`.
 - Packaging materials ([demand](https://community.shipstation.com/ideas/add-inventory-tracking-for-packaging-materials-4540/index2.html)): no package-to-material recipes or shipment-derived usage estimates.
 - ShipStation refresh status: implemented from documentation, not verified against a live account.
+- Replenishment suggestions ([demand](https://community.shopify.com/t/stocky-alternative-recommendation/553677)): store totals only (no per-location view), inbound stock entered by hand, 30-day sales rate not corrected for out-of-stock days.
 - Order consolidation savings use operator-entered cost assumptions, not live carrier rate quotes.
 - The pre-shipment drift check covers one batch of 50 open orders per run.
 - Shipped-benchmark cohorts have no destination or unit-quantity data in the billing import.
+- New fulfillment model ([announcement](https://community.shopify.dev/t/the-next-generation-of-fulfillment-is-coming-what-you-need-to-know/35960), default from July 2027): code was reviewed and adjusted, but nothing was run on a preview development store. Remediation fulfillment still requires exactly one fulfillable fulfillment order. Re-check [exclusive timestamp filters](https://shopify.dev/changelog/posts/exclusive-timestamp-filters) when moving past API version 2026-07.
+- Customs declared value ([demand](https://community.shipstation.com/ideas/apply-item-discount-o-customs-value-fields-4258)): confirm against a live account whether ShipStation row values are per unit or per row. Comparison covers only a single item with a single USD declaration row.
+- Shopify client credentials ([documentation](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant)): not tried against a live Dev Dashboard app. They work only for stores in the app's organization. The first-install wizard still asks for an access token, and webhook signing still uses the separately entered secret.

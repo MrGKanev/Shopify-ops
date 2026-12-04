@@ -6,6 +6,8 @@ use CommerceGuys\Addressing\Country\CountryRepository;
 
 class CustomsReadinessAnalyzer
 {
+    private const string DISCOUNTED = 'The price paid after discounts is lower than the original price; confirm which value should be declared.';
+
     public function __construct(private readonly CountryRepository $countries = new CountryRepository) {}
 
     /** @param array<string, mixed> $variant
@@ -37,7 +39,12 @@ class CustomsReadinessAnalyzer
             'currency' => '',
             'grams' => $this->grams($default['weightOz'] ?? null, 'ounces'),
         ];
+        $paid = $variant['paid_price'] ?? null;
+        $shopify['paid_value'] = is_numeric($paid) && (float) $paid >= 0 ? (float) $paid : null;
         $findings = [];
+        if ($shopify['paid_value'] !== null && $shopify['value'] !== null && $shopify['value'] - $shopify['paid_value'] >= 0.01) {
+            $findings[] = self::DISCOUNTED;
+        }
         if (($inventory['requiresShipping'] ?? null) !== true) {
             $findings[] = 'Shipping requirement is unconfirmed.';
         }
@@ -157,6 +164,12 @@ class CustomsReadinessAnalyzer
                 }
             } else {
                 $findings[] = 'Customs rows cannot be reliably mapped to individual items; V1 has no guaranteed SKU link.';
+                if (array_filter($variants, fn (array $variant): bool => in_array(self::DISCOUNTED, $variant['findings'] ?? [], true)) !== []) {
+                    $findings[] = 'Discounted items cannot be matched to declaration rows; declared values are unverified against the price paid.';
+                }
+            }
+            if ($mappingConfirmed && $itemsComplete && count($lines) === 1 && count($declarations) === 1) {
+                $findings = [...$findings, ...$this->declaredValue($variants[0]['sources']['Shopify'] ?? [], $declarations[0], (float) $lines[0]['pending_quantity'])];
             }
             $expected = array_sum(array_column($lines, 'pending_quantity'));
             $declared = array_sum(array_map(fn (array $row): float => $row['quantity'] ?? 0.0, $declarations));
@@ -175,6 +188,28 @@ class CustomsReadinessAnalyzer
         }
 
         return ['declarations' => $declarations, 'findings' => array_values(array_unique($findings)), 'from' => $from, 'to' => $to, 'status' => 'review'];
+    }
+
+    /**
+     * ShipStation does not document whether a customs row value is per unit or for the whole row, so only a value
+     * matching neither is reported.
+     *
+     * @param  array<string, mixed>  $source
+     * @param  array<string, mixed>  $declaration
+     * @return list<string>
+     */
+    private function declaredValue(array $source, array $declaration, float $quantity): array
+    {
+        $paid = $source['paid_value'] ?? null;
+        if ($paid === null || $declaration['value'] === null) {
+            return [];
+        }
+        if (($source['currency'] ?? '') !== 'USD') {
+            return ['Declared value is in USD and the price paid is in another currency; they are not compared.'];
+        }
+        $matches = abs($declaration['value'] - $paid) < 0.01 || abs($declaration['value'] - $paid * $quantity) < 0.01;
+
+        return $matches ? [] : ['Declared value differs from the price paid, both per unit and for the whole quantity.'];
     }
 
     /** @param list<array<string, mixed>> $rows

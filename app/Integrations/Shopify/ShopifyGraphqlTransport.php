@@ -10,6 +10,7 @@ use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
 use App\Integrations\Shopify\Exceptions\ShopifyResponseException;
 use App\Models\Store;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Sleep;
 use InvalidArgumentException;
@@ -51,6 +52,7 @@ class ShopifyGraphqlTransport
                 throw: false,
             )
             ->get($this->resourcePath($resource), $query);
+        $this->forgetRejectedToken($store, $response);
         $this->checkedResponse($response);
 
         $payload = $response->json();
@@ -140,6 +142,7 @@ class ShopifyGraphqlTransport
                 throw: false,
             ))
             ->post('graphql.json', $payload);
+        $this->forgetRejectedToken($store, $response);
         $this->checkedResponse($response);
         $this->lastResponseApiVersion = trim($response->header('X-Shopify-API-Version'));
 
@@ -218,13 +221,16 @@ class ShopifyGraphqlTransport
         ];
     }
 
+    private function forgetRejectedToken(Store $store, Response $response): void
+    {
+        if ($response->status() === 401 && $store->usesShopifyClientCredentials()) {
+            app(ShopifyAccessToken::class)->forget($store);
+        }
+    }
+
     private function request(Store $store): PendingRequest
     {
-        $accessToken = (string) $store->shopify_access_token;
-
-        if ($accessToken === '') {
-            throw new InvalidArgumentException('The Shopify access token is missing.');
-        }
+        $accessToken = app(ShopifyAccessToken::class)->for($store);
 
         Context::add('store_id', $store->getKey());
 

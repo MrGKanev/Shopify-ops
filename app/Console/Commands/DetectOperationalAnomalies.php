@@ -17,7 +17,7 @@ class DetectOperationalAnomalies extends Command
         $detected = 0;
 
         Store::query()
-            ->select(['id', 'shopify_store', 'shopify_access_token', 'shipstation_api_key', 'shipstation_api_secret', 'scheduled_audit_enabled', 'scheduled_audit_time'])
+            ->select(['id', 'shopify_store', 'shopify_access_token', 'shopify_client_id', 'shopify_client_secret', 'shipstation_api_key', 'shipstation_api_secret', 'scheduled_audit_enabled', 'scheduled_audit_time'])
             ->chunkById(100, function ($stores) use ($detector, &$detected): void {
                 foreach ($stores as $store) {
                     $detected += $detector->handle($store);

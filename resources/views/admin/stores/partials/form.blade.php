@@ -22,9 +22,27 @@
 
     <div class="flex flex-col gap-2 sm:col-span-2">
         <label class="text-sm font-medium" for="shopify_access_token">{{ __('Shopify access token') }}</label>
-        <input class="rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950" id="shopify_access_token" name="shopify_access_token" type="password" autocomplete="new-password" {{ $store === null ? 'required' : '' }}>
+        <input class="rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950" id="shopify_access_token" name="shopify_access_token" type="password" autocomplete="new-password">
         @if ($store !== null) <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('Leave blank to keep the current token.') }}</p> @endif
         @error('shopify_access_token') <p class="text-sm text-red-600 dark:text-red-400">{{ __($message) }}</p> @enderror
+    </div>
+
+    <div class="flex flex-col gap-2">
+        <label class="text-sm font-medium" for="shopify_client_id">{{ __('Shopify app client ID') }}</label>
+        <input class="rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950" id="shopify_client_id" name="shopify_client_id" value="{{ old('shopify_client_id', $store?->shopify_client_id) }}" autocomplete="off">
+        @error('shopify_client_id') <p class="text-sm text-red-600 dark:text-red-400">{{ __($message) }}</p> @enderror
+    </div>
+
+    <div class="flex flex-col gap-2">
+        <label class="text-sm font-medium" for="shopify_client_secret">{{ __('Shopify app client secret') }}</label>
+        <input class="rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950" id="shopify_client_secret" name="shopify_client_secret" type="password" autocomplete="new-password">
+        @error('shopify_client_secret') <p class="text-sm text-red-600 dark:text-red-400">{{ __($message) }}</p> @enderror
+    </div>
+
+    <div class="flex flex-col gap-2 sm:col-span-2">
+        <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('For apps made in the Dev Dashboard, for stores in your own organization. When set, they are used instead of the access token and a new token is requested automatically.') }}</p>
+        @if ($store?->usesShopifyClientCredentials())<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="forget_shopify_client_credentials" value="1">{{ __('Remove client credentials') }}</label>@endif
+        @error('forget_shopify_client_credentials') <p class="text-sm text-red-600 dark:text-red-400">{{ __('Add an access token before removing the client credentials.') }}</p> @enderror
     </div>
 
     <div class="flex flex-col gap-2 sm:col-span-2">

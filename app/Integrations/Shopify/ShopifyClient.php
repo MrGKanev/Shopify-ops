@@ -361,11 +361,43 @@ class ShopifyClient
                 if (! array_key_exists($number, $result) || ! is_string($node['id'] ?? null)) {
                     continue;
                 }
+                if (($node['fulfillmentOrders']['pageInfo']['hasNextPage'] ?? null) === true) {
+                    $node['fulfillmentOrders'] = $this->allFulfillmentOrders($node['id']) ?? $node['fulfillmentOrders'];
+                }
                 $result[$number][] = $this->remainingItems($node);
             }
         }
 
         return $result;
+    }
+
+    /**
+     * Re-reads every fulfillment order of a heavily split order. Returns null when they cannot all be read,
+     * so the order stays incomplete.
+     *
+     * @return array{nodes: list<mixed>, pageInfo: array{hasNextPage: false}}|null
+     */
+    private function allFulfillmentOrders(string $orderId): ?array
+    {
+        $nodes = [];
+        $after = null;
+        for ($page = 0; $page < 5; $page++) {
+            $connection = $this->graphql(ShopifyQueries::get('PreShipmentFulfillmentOrders'), ['id' => $orderId, 'after' => $after])['data']['order']['fulfillmentOrders'] ?? null;
+            if (! is_array($connection) || ! is_array($connection['nodes'] ?? null)) {
+                return null;
+            }
+            array_push($nodes, ...array_values($connection['nodes']));
+            if (($connection['pageInfo']['hasNextPage'] ?? null) === false) {
+                return ['nodes' => $nodes, 'pageInfo' => ['hasNextPage' => false]];
+            }
+            $next = $connection['pageInfo']['endCursor'] ?? null;
+            if (! is_string($next) || $next === '' || $next === $after) {
+                return null;
+            }
+            $after = $next;
+        }
+
+        return null;
     }
 
     /**
@@ -387,6 +419,10 @@ class ShopifyClient
                 continue;
             }
             if (in_array($fulfillmentOrder['status'] ?? null, ['CLOSED', 'CANCELLED'], true)) {
+                continue;
+            }
+            // One order can mix shipping and collection; collected or in-store parts are never shipped by ShipStation.
+            if (in_array($fulfillmentOrder['deliveryMethod']['methodType'] ?? null, ['PICK_UP', 'RETAIL', 'NONE'], true)) {
                 continue;
             }
             foreach ($lines['nodes'] as $line) {

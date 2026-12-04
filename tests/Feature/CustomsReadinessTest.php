@@ -126,6 +126,33 @@ class CustomsReadinessTest extends TestCase
         $this->assertFalse($analyzer->matchesPendingItems($lines, [['sku' => 'A', 'quantity' => 1]]));
     }
 
+    #[TestWith([20.0, 'USD', null])]
+    #[TestWith([30.0, 'USD', null])]
+    #[TestWith([25.0, 'USD', 'Declared value differs from the price paid, both per unit and for the whole quantity.'])]
+    #[TestWith([20.0, 'EUR', 'Declared value is in USD and the price paid is in another currency; they are not compared.'])]
+    public function test_declared_value_is_compared_with_the_price_paid_after_discounts(float $declared, string $currency, ?string $expected): void
+    {
+        $analyzer = app(CustomsReadinessAnalyzer::class);
+        $row = $analyzer->variant([...$this->variant(), 'price' => '25', 'paid_price' => $declared === 30.0 ? '15' : '20'], [], true, $currency);
+        $ss = $this->ssOrder();
+        $ss['internationalOptions']['customsItems'][0] = [...$ss['internationalOptions']['customsItems'][0], 'value' => $declared, 'quantity' => 2];
+
+        $result = $analyzer->shipment([], [['pending_quantity' => 2]], [$row], $ss, 'US', true, true);
+
+        $this->assertContains('The price paid after discounts is lower than the original price; confirm which value should be declared.', $row['findings']);
+        $this->assertSame($expected === null ? [] : [$expected], array_values(array_filter($result['findings'], fn (string $finding): bool => str_starts_with($finding, 'Declared value'))));
+    }
+
+    public function test_unmapped_discounted_declarations_are_unverified(): void
+    {
+        $analyzer = app(CustomsReadinessAnalyzer::class);
+        $row = $analyzer->variant([...$this->variant(), 'paid_price' => '10'], [], true, 'USD');
+
+        $result = $analyzer->shipment([], [['pending_quantity' => 1], ['pending_quantity' => 1]], [$row], $this->ssOrder(), 'US');
+
+        $this->assertContains('Discounted items cannot be matched to declaration rows; declared values are unverified against the price paid.', $result['findings']);
+    }
+
     public function test_order_screen_reads_selected_store_and_does_not_change_orders_or_declarations(): void
     {
         $this->freezeTime();
@@ -135,7 +162,7 @@ class CustomsReadinessTest extends TestCase
 
         $response = $this->actingAs($operator)->post(route('orders.customs.check'), ['order_number' => '#1001', 'store_id' => 999]);
 
-        $response->assertSeeText('Prepared ShipStation customs rows')->assertSeeText('6109100012')->assertSeeText('Cotton shirt')->assertSeeText('US')->assertSeeText('CA');
+        $response->assertSeeText('Paid after discounts: 18.00 USD')->assertSeeText('Prepared ShipStation customs rows')->assertSeeText('6109100012')->assertSeeText('Cotton shirt')->assertSeeText('US')->assertSeeText('CA');
         $this->assertDatabaseCount('push_logs', 0);
         $this->assertDatabaseCount('operational_issues', 0);
         Http::assertNothingSent();
@@ -219,7 +246,7 @@ class CustomsReadinessTest extends TestCase
     private function fakeOrderSources(Store $store, bool $foreignStore = false, int $checks = 1, int $referenceFetches = 1): void
     {
         $this->mock(ShopifyOrders::class)->shouldReceive('findByOrderNumber')->times($checks)->with(Mockery::on(fn (Store $candidate): bool => $candidate->is($store)), '1001')->andReturn([['id' => '1001', 'name' => '#1001']]);
-        $this->mock(ShopifyTransport::class)->shouldReceive('graphql')->with(Mockery::any(), Mockery::pattern('/CustomsOrderLines/'), ['id' => 'gid://shopify/Order/1001', 'after' => null])->andReturn(['data' => ['order' => ['id' => 'gid://shopify/Order/1001', 'name' => '#1001', 'updatedAt' => '2026-10-07T00:00:00Z', 'cancelledAt' => null, 'displayFulfillmentStatus' => 'UNFULFILLED', 'shippingAddress' => ['countryCodeV2' => 'CA'], 'lineItems' => ['nodes' => [['id' => 'gid://shopify/LineItem/11', 'title' => 'Shirt', 'sku' => 'A', 'currentQuantity' => 1, 'unfulfilledQuantity' => 1, 'requiresShipping' => true, 'originalUnitPriceSet' => ['shopMoney' => ['amount' => '20', 'currencyCode' => 'USD']], 'variant' => $this->variant()]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]]]);
+        $this->mock(ShopifyTransport::class)->shouldReceive('graphql')->with(Mockery::any(), Mockery::pattern('/CustomsOrderLines/'), ['id' => 'gid://shopify/Order/1001', 'after' => null])->andReturn(['data' => ['order' => ['id' => 'gid://shopify/Order/1001', 'name' => '#1001', 'updatedAt' => '2026-10-07T00:00:00Z', 'cancelledAt' => null, 'displayFulfillmentStatus' => 'UNFULFILLED', 'shippingAddress' => ['countryCodeV2' => 'CA'], 'lineItems' => ['nodes' => [['id' => 'gid://shopify/LineItem/11', 'title' => 'Shirt', 'sku' => 'A', 'currentQuantity' => 1, 'unfulfilledQuantity' => 1, 'requiresShipping' => true, 'originalUnitPriceSet' => ['shopMoney' => ['amount' => '20', 'currencyCode' => 'USD']], 'discountedUnitPriceAfterAllDiscountsSet' => ['shopMoney' => ['amount' => '18', 'currencyCode' => 'USD']], 'variant' => $this->variant()]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]]]);
         $ss = ShipStationFixtures::bindClient();
         $candidate = $this->ssOrder();
         if ($foreignStore) {

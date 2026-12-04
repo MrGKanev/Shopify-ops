@@ -126,7 +126,11 @@ Accounts authenticated by Google but outside `GOOGLE_ALLOWED_DOMAINS` are redire
 
 ---
 
-## Creating a Shopify access token
+## Shopify client credentials (new apps)
+
+Apps created from December 2026 do not provide a permanent token. Create the app in the Shopify Dev Dashboard in the same organization as the store, grant the scopes below, install it, and enter its client ID and secret under **Admin → Stores**. Tokens are requested and renewed automatically. The first-install wizard still asks for an access token.
+
+## Creating a Shopify access token (apps made before December 2026)
 
 1. Shopify Admin → **Settings → Apps and sales channels → Develop apps**
 2. **Create an app**, then **Configuration → Admin API integration → Edit**

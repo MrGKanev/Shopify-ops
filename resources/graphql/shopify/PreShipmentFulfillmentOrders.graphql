@@ -1,0 +1,9 @@
+query PreShipmentFulfillmentOrders($id: ID!, $after: String) {
+  order(id: $id) {
+    fulfillmentOrders(first: 20, after: $after, includeClosed: true) {
+      pageInfo { hasNextPage endCursor }
+      nodes { id status deliveryMethod { methodType }
+        lineItems(first: 15) { pageInfo { hasNextPage } nodes { id sku remainingQuantity totalQuantity requiresShipping } } }
+    }
+  }
+}

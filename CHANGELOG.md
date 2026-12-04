@@ -4,8 +4,14 @@ All notable changes to this project are documented here. Versions match the git 
 
 ## [Unreleased]
 
+- Inventory Forecast can suggest order quantities from supplier, SKU and inbound stock settings (Settings → Replenishment, with CSV import for SKUs).
+
 ### Added
 
+- Stores can connect with a Dev Dashboard app's client ID and secret: short-lived Shopify tokens are requested and renewed automatically. Existing access tokens keep working. Run `php artisan migrate` when deploying.
+- The drift check reads all fulfillment orders of heavily split orders (up to about 100) instead of reporting them as unknown.
+- Customs readiness shows the price paid after discounts next to the original price and flags a declared value that matches neither the unit price nor the line total paid.
+- Split-shipping preparation: the drift check ignores parts the customer collects or buys in store; orders with several shipping methods list all of them in the SLA report and in the ShipStation requested service.
 - **Packaging materials** (Manage): a per-store list of boxes, mailers and other consumables with a ledger per location (opening count, receipts, confirmed usage, adjustments, physical counts, reversals), a low-stock threshold and reorder suggestion, and a usage and reconciliation report with CSV export. Stock changes only through confirmed entries; Shopify inventory is never touched. Run `php artisan migrate` when deploying.
 - Packaging low-stock thresholds and reorder targets are judged per location; the material values are defaults that a location can replace.
 - Static analysis now covers all of `app/`.

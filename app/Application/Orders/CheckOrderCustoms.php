@@ -80,7 +80,7 @@ class CheckOrderCustoms
         $rows = [];
         foreach ($lines as $line) {
             $variant = is_array($line['variant'] ?? null) ? $line['variant'] : [];
-            $variant = [...$variant, 'id' => $line['id'], 'sku' => $line['sku'] ?? $variant['sku'] ?? '', 'customs_title' => $line['title'] ?? '', 'price' => data_get($line, 'originalUnitPriceSet.shopMoney.amount')];
+            $variant = [...$variant, 'id' => $line['id'], 'sku' => $line['sku'] ?? $variant['sku'] ?? '', 'customs_title' => $line['title'] ?? '', 'price' => data_get($line, 'originalUnitPriceSet.shopMoney.amount'), 'paid_price' => data_get($line, 'discountedUnitPriceAfterAllDiscountsSet.shopMoney.amount')];
             if (isset($variant['inventoryItem']) && is_array($variant['inventoryItem'])) {
                 if (($variant['inventoryItem']['requiresShipping'] ?? null) === false) {
                     $notes[] = 'Current product shipping requirement differs from the pending order item.';
@@ -96,7 +96,8 @@ class CheckOrderCustoms
                 $rows[] = $row;
             }
         }
-        $shipment = $this->analyzer->shipment($order, $lines, $rows, $ss, $from, $complete, $complete && $this->analyzer->matchesPendingItems($lines, $ss['items'] ?? null));
+        $mapped = $complete && $this->analyzer->matchesPendingItems($lines, $ss['items'] ?? null);
+        $shipment = $this->analyzer->shipment($order, $lines, $rows, $ss, $from, $complete, $mapped);
         $rows = $this->analyzer->preparedCoverage($rows, $shipment['declarations']);
         $shopifyTo = data_get($order, 'shippingAddress.countryCodeV2');
         if (is_string($shopifyTo) && $shipment['to'] !== '' && strtoupper($shopifyTo) !== $shipment['to']) {

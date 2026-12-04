@@ -8,7 +8,7 @@ Store integration credentials and operational data—including audit results, sa
 
 1. Sign in as an administrator.
 2. Open **Settings → Stores → Add store**.
-3. Enter a display name, unique slug, Shopify store subdomain, Shopify access token, and optional ShipStation credentials.
+3. Enter a display name, unique slug, Shopify store subdomain, either a Shopify access token or a Dev Dashboard app's client ID and secret, and optional ShipStation credentials.
 4. Save the store. The administrator who creates it receives access automatically.
 
 There is intentionally no store-delete action in the interface. Store records contain operational history and should not be removed casually.
@@ -52,6 +52,16 @@ The application version and repository URL come from `package.json` and are show
 - Tag policy rules live in [`config/tag-policy.php`](../config/tag-policy.php).
 - Every report tool is defined once in the tool registry, [`config/reports.php`](../config/reports.php): key, URL slug, label, navigation section, description, controller and required integrations. The report routes, the audit navigation ([`config/audit-hub.php`](../config/audit-hub.php)), the notification tool catalog ([`config/tool-catalog.php`](../config/tool-catalog.php)) and the audit tables in [`docs/tools.md`](tools.md) are derived from it; regenerate the docs with `php artisan docs:tools`.
 - Search navigation lives in [`config/search-hub.php`](../config/search-hub.php).
+
+## Replenishment suggestions
+
+Administrators set these per store under Settings → Replenishment:
+
+- **Suppliers:** lead time, safety and cover days.
+- **SKU settings:** supplier, minimum order quantity, units per case and optional day overrides. CSV import uses the columns `sku,supplier,minimum_quantity,case_pack,lead_time_days,safety_days,cover_days`; one invalid row rejects the whole file.
+- **Inbound stock:** entered by hand and marked received once Shopify stock includes it.
+
+Inventory Forecast then adds a suggested order: 30-day sales rate × (lead + safety + cover days), minus current stock and inbound due within lead + safety days, raised to the minimum and rounded up to whole cases. Overdue and later deliveries are not counted. No quantity is shown for an unconfigured or shared SKU, or when order data is truncated. Only SKUs listed by the forecast get a suggestion. Quantities are store totals, and nothing is ordered or written to Shopify.
 
 ## ShipStation monitoring
 

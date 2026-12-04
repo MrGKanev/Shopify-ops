@@ -39,7 +39,7 @@ class FulfillmentSlaAnalyzer
                 continue;
             }
             $address = is_array($order['shipping_address'] ?? null) ? $order['shipping_address'] : [];
-            $shippingLine = is_array($order['shipping_lines'][0] ?? null) ? $order['shipping_lines'][0] : [];
+            $methods = array_filter(array_map(fn (mixed $line): string => is_array($line) ? $this->text($line['title'] ?? $line['code'] ?? '') : '', is_array($order['shipping_lines'] ?? null) ? $order['shipping_lines'] : []));
             $province = $this->text($address['province_code'] ?? $address['province'] ?? '');
             $country = $this->text($address['country_code'] ?? $address['country'] ?? '');
             $rows[] = [
@@ -47,7 +47,7 @@ class FulfillmentSlaAnalyzer
                 'created_at' => substr($this->text($order['created_at'] ?? ''), 0, 10), 'fulfilled_at' => substr($fulfilledAt, 0, 10), 'days' => $days,
                 'email' => $this->text($order['email'] ?? ''), 'total' => is_numeric($order['total_price'] ?? null) ? (float) $order['total_price'] : 0.0,
                 'financial' => $this->text($order['financial_status'] ?? ''), 'fulfillment' => $this->text($order['fulfillment_status'] ?? '') ?: 'unfulfilled',
-                'method' => $this->text($shippingLine['title'] ?? $shippingLine['code'] ?? '') ?: 'Unknown', 'region' => implode(', ', array_filter([$province, $country])) ?: 'Unknown',
+                'method' => implode(', ', array_unique($methods)) ?: 'Unknown', 'region' => implode(', ', array_filter([$province, $country])) ?: 'Unknown',
                 'order_type' => $this->classifier->classify($order),
             ];
         }

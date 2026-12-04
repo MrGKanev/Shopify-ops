@@ -4,7 +4,9 @@ namespace Tests\Unit\Application\Reports;
 
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunInventoryForecastReport;
+use App\Application\Reports\SuggestReplenishment;
 use App\Domain\Reports\InventoryForecastAnalyzer;
+use App\Domain\Reports\ReplenishmentCalculator;
 use App\Integrations\Shopify\Contracts\ShopifyCatalog;
 use App\Models\Store;
 use Mockery;
@@ -31,7 +33,7 @@ class RunInventoryForecastReportTest extends TestCase
             'orders_truncated' => false,
         ]);
 
-        $result = (new RunInventoryForecastReport($gateway, new InventoryForecastAnalyzer))->handle($store, '2026-01-01', '2026-01-31');
+        $result = (new RunInventoryForecastReport($gateway, new InventoryForecastAnalyzer, new SuggestReplenishment(new ReplenishmentCalculator)))->handle($store, '2026-01-01', '2026-01-31');
 
         $this->assertInstanceOf(ReportResult::class, $result);
         $this->assertSame(0, $result->meta['critical']);

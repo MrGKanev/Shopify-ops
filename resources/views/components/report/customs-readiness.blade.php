@@ -20,7 +20,7 @@
                 <td class="px-4 py-3">{{ $row['title'] }}<div class="text-xs">{{ $row['sku'] ?: __('Missing SKU') }}</div></td>
                 <td class="px-4 py-3">{{ __($sourceName) }}</td>
                 <td class="px-4 py-3">{{ $source['hs'] ?: '—' }} / {{ $source['origin'] ?: '—' }}</td>
-                <td class="px-4 py-3">{{ $source['description'] ?: '—' }}<div class="text-xs">{{ $source['value'] === null ? __('Unknown') : \App\Support\UiFormat::number($source['value'], 2) }} {{ $source['currency'] ?: __('Currency unconfirmed') }}</div></td>
+                <td class="px-4 py-3">{{ $source['description'] ?: '—' }}<div class="text-xs">{{ $source['value'] === null ? __('Unknown') : \App\Support\UiFormat::number($source['value'], 2) }} {{ $source['currency'] ?: __('Currency unconfirmed') }}</div>@if (($source['paid_value'] ?? null) !== null)<div class="text-xs">{{ __('Paid after discounts') }}: {{ \App\Support\UiFormat::number($source['paid_value'], 2) }} {{ $source['currency'] }}</div>@endif</td>
                 <td class="px-4 py-3">{{ $source['grams'] === null ? __('Unknown') : \App\Support\UiFormat::number($source['grams'], 2).' g' }}</td>
                 <td class="px-4 py-3">
                     @if ($loop->first)

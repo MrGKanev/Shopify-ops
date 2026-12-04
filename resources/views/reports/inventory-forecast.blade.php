@@ -42,7 +42,11 @@
                 @if (! empty($result->meta['aliasConflicts']))
                     <x-alert tone="warn">{{ __('Forecast excluded mapped SKUs with missing or ambiguous master inventory:') }} {{ implode(', ', $result->meta['aliasConflicts']) }}</x-alert>
                 @endif
-                <x-data-table :headers="['SKU', 'Product / variant', 'Stock', 'Sold', 'Daily rate', 'Days to zero']" :rows="$result->rows" empty="No stock-out risk was detected.">
+                @php($suggests = isset($result->rows[0]['reorder_status']))
+                @if ($suggests)
+                    <x-alert tone="ok">{{ __('Suggested order = sales for lead time, safety and cover days, minus stock and inbound due within lead and safety days, raised to the minimum and whole cases. Nothing is ordered automatically.') }}</x-alert>
+                @endif
+                <x-data-table :headers="$suggests ? ['SKU', 'Product / variant', 'Stock', 'Sold', 'Daily rate', 'Days to zero', 'Suggested order'] : ['SKU', 'Product / variant', 'Stock', 'Sold', 'Daily rate', 'Days to zero']" :rows="$result->rows" empty="No stock-out risk was detected.">
                     @foreach ($result->rows as $row)
                         <tr class="{{ $row['days_to_zero'] !== null && $row['days_to_zero'] < 7 ? 'bg-red-50 dark:bg-red-950/30' : ($row['days_to_zero'] !== null && $row['days_to_zero'] < 14 ? 'bg-amber-50 dark:bg-amber-950/30' : '') }}">
                             <td class="px-4 py-3 font-mono">{{ $row['sku'] ?: '—' }}@if (! empty($row['source_skus']))<div class="text-xs text-slate-500">{{ __('Source SKUs') }}: {{ implode('; ', $row['source_skus']) }}</div>@endif</td>
@@ -62,6 +66,26 @@
                                     —
                                 @endif
                             </td>
+                            @if ($suggests)
+                                <td class="px-4 py-3">
+                                    @if ($row['reorder_status'] === 'ok')
+                                        <div class="font-semibold">{{ $row['reorder_quantity'] }}</div>
+                                        <div class="text-xs text-slate-500">{{ $row['reorder_supplier'] }} · {{ __('needed :needed for :lead+:safety+:cover days, inbound :inbound', ['needed' => $row['reorder_needed'], 'lead' => $row['reorder_lead_time_days'], 'safety' => $row['reorder_safety_days'], 'cover' => $row['reorder_cover_days'], 'inbound' => $row['reorder_inbound']]) }}</div>
+                                        @if ($row['reorder_minimum_quantity'] || $row['reorder_case_pack'])
+                                            <div class="text-xs text-slate-500">{{ __('Minimum :minimum, case of :pack', ['minimum' => $row['reorder_minimum_quantity'] ?? '—', 'pack' => $row['reorder_case_pack'] ?? '—']) }}</div>
+                                        @endif
+                                        @if ($row['reorder_inbound_later'] || $row['reorder_inbound_overdue'])
+                                            <div class="text-xs text-amber-700 dark:text-amber-300">{{ __('Not counted: :later arriving later, :overdue overdue', ['later' => $row['reorder_inbound_later'], 'overdue' => $row['reorder_inbound_overdue']]) }}</div>
+                                        @endif
+                                    @else
+                                        <div class="text-xs text-slate-500">{{ match ($row['reorder_status']) {
+                                            'duplicate_sku' => __('Several variants share this SKU'),
+                                            'incomplete_sales' => __('Sales data is incomplete'),
+                                            default => __('No supplier settings'),
+                                        } }}</div>
+                                    @endif
+                                </td>
+                            @endif
                         </tr>
                     @endforeach
                 </x-data-table>

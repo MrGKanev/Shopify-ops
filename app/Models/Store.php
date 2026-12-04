@@ -27,6 +27,8 @@ use Spatie\Activitylog\Support\LogOptions;
     'label',
     'shopify_store',
     'shopify_access_token',
+    'shopify_client_id',
+    'shopify_client_secret',
     'shopify_webhook_secret',
     'shipstation_api_key',
     'shipstation_api_secret',
@@ -47,7 +49,7 @@ use Spatie\Activitylog\Support\LogOptions;
     'movement_policy',
     'import_grace_hours',
 ])]
-#[Hidden(['shipstation_v2_api_key', 'shopify_access_token', 'shopify_webhook_secret', 'shipstation_api_key', 'shipstation_api_secret', 'shipstation_monitoring_token', 'shipstation_monitoring_subscriptions'])]
+#[Hidden(['shipstation_v2_api_key', 'shopify_access_token', 'shopify_client_secret', 'shopify_webhook_secret', 'shipstation_api_key', 'shipstation_api_secret', 'shipstation_monitoring_token', 'shipstation_monitoring_subscriptions'])]
 class Store extends Model
 {
     /** @use HasFactory<StoreFactory> */
@@ -205,6 +207,24 @@ class Store extends Model
         return $this->hasMany(OperationalFieldFilter::class);
     }
 
+    /** @return HasMany<Supplier, $this> */
+    public function suppliers(): HasMany
+    {
+        return $this->hasMany(Supplier::class);
+    }
+
+    /** @return HasMany<ReplenishmentItem, $this> */
+    public function replenishmentItems(): HasMany
+    {
+        return $this->hasMany(ReplenishmentItem::class);
+    }
+
+    /** @return HasMany<InboundStock, $this> */
+    public function inboundStocks(): HasMany
+    {
+        return $this->hasMany(InboundStock::class);
+    }
+
     /** @return HasMany<PackagingMaterial, $this> */
     public function packagingMaterials(): HasMany
     {
@@ -299,7 +319,12 @@ class Store extends Model
 
     public function missingShopifyCredentials(): bool
     {
-        return trim((string) $this->shopify_store) === '' || trim((string) $this->shopify_access_token) === '';
+        return trim((string) $this->shopify_store) === '' || (! $this->usesShopifyClientCredentials() && trim((string) $this->shopify_access_token) === '');
+    }
+
+    public function usesShopifyClientCredentials(): bool
+    {
+        return trim((string) $this->shopify_client_id) !== '' && trim((string) $this->shopify_client_secret) !== '';
     }
 
     /**
@@ -334,6 +359,7 @@ class Store extends Model
             'sku_aliases_enabled' => 'boolean',
             'movement_policy' => 'array',
             'shopify_access_token' => 'encrypted',
+            'shopify_client_secret' => 'encrypted',
             'shopify_webhook_secret' => 'encrypted',
             'shipstation_api_key' => 'encrypted',
             'shipstation_api_secret' => 'encrypted',

@@ -392,7 +392,7 @@ class ShipStationClient implements ShipStationClientContract
             'amountPaid' => (float) ($shopifyOrder['total_price'] ?? 0),
             'taxAmount' => (float) ($shopifyOrder['total_tax'] ?? 0),
             'shippingAmount' => $shippingAmount,
-            'requestedShippingService' => (string) ($shopifyOrder['shipping_lines'][0]['title'] ?? ''),
+            'requestedShippingService' => implode(', ', array_unique(array_filter(array_map(fn (mixed $line): string => (string) ($line['title'] ?? ''), $shopifyOrder['shipping_lines'] ?? [])))),
         ];
     }
 
