@@ -43,6 +43,7 @@ class RestoreBackupCommandTest extends TestCase
     public function test_it_fails_when_no_backup_archive_exists(): void
     {
         Storage::fake('backups');
+        Storage::disk('backups')->put(config('backup.backup.name').'/notes.txt', 'not an archive');
 
         $this->artisan('backup:restore', ['--force' => true])
             ->expectsOutputToContain('No backup archive is available to restore.')

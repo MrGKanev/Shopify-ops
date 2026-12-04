@@ -16,7 +16,10 @@ class VerifyLatestBackup extends Command
     {
         $disk = Storage::disk('backups');
         $folder = (string) config('backup.backup.name');
-        $path = collect($disk->allFiles($folder))->sortByDesc(fn (string $file): int => $disk->lastModified($file))->first();
+        $path = collect($disk->allFiles($folder))
+            ->filter(fn (string $file): bool => str_ends_with(strtolower($file), '.zip'))
+            ->sortByDesc(fn (string $file): int => $disk->lastModified($file))
+            ->first();
         if (! is_string($path)) {
             $this->error('No backup archive is available to verify.');
 

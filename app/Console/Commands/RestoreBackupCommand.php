@@ -50,6 +50,7 @@ class RestoreBackupCommand extends Command
         $folder = (string) config('backup.backup.name');
 
         $path = collect($disk->allFiles($folder))
+            ->filter(fn (string $file): bool => str_ends_with(strtolower($file), '.zip'))
             ->sortByDesc(fn (string $file): int => $disk->lastModified($file))
             ->first();
 

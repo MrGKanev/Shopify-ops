@@ -16,6 +16,7 @@ class VerifyLatestBackupTest extends TestCase
     public function test_it_fails_cleanly_when_no_backup_exists(): void
     {
         Storage::fake('backups');
+        Storage::disk('backups')->put(config('backup.backup.name').'/notes.txt', 'not an archive');
 
         $this->artisan('backup:verify-latest')
             ->expectsOutput('No backup archive is available to verify.')
