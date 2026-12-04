@@ -47,7 +47,7 @@ class ProcessShopifyWebhookEvent implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        WebhookEvent::whereKey($this->eventId)->update([
+        WebhookEvent::whereKey($this->eventId)->where('status', '!=', 'processed')->update([
             'status' => 'failed',
             'processed_at' => now(),
             'error_category' => $exception === null ? 'unknown' : $exception::class,

@@ -6,6 +6,8 @@ use App\Jobs\ProcessShopifyWebhookEvent;
 use App\Models\Store;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use JsonException;
+use Throwable;
 
 class ShopifyWebhookController extends Controller
 {
@@ -25,8 +27,13 @@ class ShopifyWebhookController extends Controller
         $topic = mb_strtolower(trim($request->header('X-Shopify-Topic', '')));
         abort_if($webhookId === '' || mb_strlen($webhookId) > 255 || $topic === '' || mb_strlen($topic) > 255, 400);
 
+        try {
+            $decoded = json_decode($request->getContent(), flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            abort(400);
+        }
+        abort_unless(is_object($decoded), 400);
         $payload = $request->json()->all();
-        abort_if($payload === [] && trim($request->getContent()) !== '{}', 400);
         $subjectId = $payload['id'] ?? null;
 
         $event = $store->webhookEvents()->firstOrCreate(
@@ -42,7 +49,13 @@ class ShopifyWebhookController extends Controller
             ],
         );
         if ($event->wasRecentlyCreated) {
-            ProcessShopifyWebhookEvent::dispatch($event->getKey());
+            try {
+                ProcessShopifyWebhookEvent::dispatch($event->getKey());
+            } catch (Throwable $exception) {
+                $store->webhookEvents()->whereKey($event->getKey())->where('status', 'received')->delete();
+
+                throw $exception;
+            }
         }
 
         return response()->noContent();

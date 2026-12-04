@@ -57,6 +57,9 @@ class ProcessShipStationEvent implements ShouldQueue
                         if ((int) ($resource['advancedOptions']['storeId'] ?? 0) !== (int) $store->store_number || ($resource['orderStatus'] ?? '') !== 'shipped') {
                             continue;
                         }
+                        if (! is_numeric($resource['orderId'] ?? null) || (int) $resource['orderId'] < 1) {
+                            throw new \UnexpectedValueException('ShipStation returned an invalid order identity.');
+                        }
                         $resourcesForOrder = $client->getOrderShipments((string) $resource['orderNumber'], true);
                     } else {
                         $resourcesForOrder = [$resource];
@@ -64,6 +67,9 @@ class ProcessShipStationEvent implements ShouldQueue
                     foreach ($resourcesForOrder as $shipment) {
                         if (! is_numeric($shipment['shipmentId'] ?? null) || ! is_numeric($shipment['orderId'] ?? null)) {
                             throw new \UnexpectedValueException('ShipStation returned an invalid shipment identity.');
+                        }
+                        if ($event->topic === 'ORDER_NOTIFY' && (int) $shipment['orderId'] !== (int) $resource['orderId']) {
+                            continue;
                         }
                         $events->handle($store, 'shipment_check', (string) $shipment['shipmentId'], ['order_id' => (int) $shipment['orderId'], 'shipment_id' => (int) $shipment['shipmentId']], now()->addMinutes(15));
                     }
@@ -75,6 +81,6 @@ class ProcessShipStationEvent implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        ShipStationEvent::whereKey($this->eventId)->where('status', '!=', 'skipped')->update(['status' => 'failed', 'error_category' => $exception === null ? 'unknown' : $exception::class]);
+        ShipStationEvent::whereKey($this->eventId)->whereNotIn('status', ['processed', 'skipped'])->update(['status' => 'failed', 'error_category' => $exception === null ? 'unknown' : $exception::class]);
     }
 }

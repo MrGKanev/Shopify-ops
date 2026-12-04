@@ -25,6 +25,16 @@ use Tests\TestCase;
 
 class ShipStationMonitoringTest extends TestCase
 {
+    public function test_a_late_job_failure_does_not_replace_a_processed_event_status(): void
+    {
+        $event = ShipStationEvent::factory()->create(['status' => 'processed', 'error_category' => null]);
+
+        (new ProcessShipStationEvent($event->id))->failed(new \RuntimeException('late failure'));
+
+        $this->assertSame('processed', $event->fresh()->status);
+        $this->assertNull($event->fresh()->error_category);
+    }
+
     use LazilyRefreshDatabase;
 
     public function test_monitoring_is_off_by_default_and_catch_up_does_no_work(): void
@@ -228,6 +238,29 @@ class ShipStationMonitoringTest extends TestCase
         $this->assertTrue($check->available_at->gt(now()->addMinutes(14)));
         $this->assertSame('processed', $event->fresh()->status);
         Http::assertSent(fn (Request $request): bool => $request['storeId'] === 12 && $request['includeShipmentItems'] === 'true');
+        Queue::assertPushed(ProcessShipStationEvent::class, 2);
+    }
+
+    public function test_order_notification_queues_only_shipments_for_the_confirmed_order(): void
+    {
+        $store = $this->store();
+        Queue::fake();
+        $event = app(ReceiveShipStationEvent::class)->handle($store, 'ORDER_NOTIFY', 'batch', [
+            'resource_url' => 'https://ssapi.shipstation.com/orders?storeId=12&importBatch=99',
+        ]);
+        Http::fake([
+            'https://ssapi.shipstation.com/orders*' => Http::response(['pages' => 1, 'orders' => [[...$this->order(), 'orderStatus' => 'shipped']]]),
+            'https://ssapi.shipstation.com/shipments*' => Http::response(['pages' => 1, 'shipments' => [
+                $this->shipment(),
+                ['shipmentId' => 99, 'orderId' => 444],
+            ]]),
+        ]);
+
+        app()->call([new ProcessShipStationEvent($event->id), 'handle']);
+
+        $check = $store->shipStationEvents()->where('topic', 'shipment_check')->sole();
+        $this->assertSame(['order_id' => 77, 'shipment_id' => 88], $check->payload);
+        $this->assertSame('processed', $event->fresh()->status);
         Queue::assertPushed(ProcessShipStationEvent::class, 2);
     }
 

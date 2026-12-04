@@ -2,13 +2,26 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ProcessShopifyWebhookEvent;
 use App\Models\Store;
+use App\Models\WebhookEvent;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Tests\TestCase;
 
 class ShopifyWebhookControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function test_a_late_job_failure_does_not_replace_a_successful_event_status(): void
+    {
+        $event = WebhookEvent::factory()->create(['status' => 'processed', 'error_category' => null]);
+
+        (new ProcessShopifyWebhookEvent($event->id))->failed(new \RuntimeException('late failure'));
+
+        $this->assertSame('processed', $event->fresh()->status);
+        $this->assertNull($event->fresh()->error_category);
+    }
 
     public function test_valid_signed_webhook_is_stored_once_with_encrypted_payload(): void
     {
@@ -38,6 +51,49 @@ class ShopifyWebhookControllerTest extends TestCase
         $store->update(['shopify_webhook_secret' => null]);
         $this->call('POST', route('webhooks.shopify', $store->slug), [], [], [], $this->headers($body, 'correct-secret'), $body)->assertStatus(503);
         $this->assertDatabaseCount('webhook_events', 0);
+    }
+
+    public function test_signed_payload_must_be_a_json_object(): void
+    {
+        $store = Store::factory()->create(['slug' => 'acme', 'shopify_store' => 'acme', 'shopify_webhook_secret' => 'webhook-secret']);
+
+        foreach (['"order"', '123', 'true', 'null', '[]', '{invalid'] as $body) {
+            $this->call('POST', route('webhooks.shopify', $store->slug), [], [], [], $this->headers($body, 'webhook-secret'), $body)->assertBadRequest();
+        }
+
+        $this->assertDatabaseCount('webhook_events', 0);
+    }
+
+    public function test_webhook_can_be_redelivered_when_enqueueing_fails(): void
+    {
+        $store = Store::factory()->create(['slug' => 'acme', 'shopify_store' => 'acme', 'shopify_webhook_secret' => 'webhook-secret']);
+        $body = '{"id":1234}';
+        $headers = $this->headers($body, 'webhook-secret');
+        Bus::shouldReceive('dispatch')->once()->andThrow(new \RuntimeException('queue unavailable'));
+
+        $this->call('POST', route('webhooks.shopify', $store->slug), [], [], [], $headers, $body)->assertInternalServerError();
+        $this->assertDatabaseCount('webhook_events', 0);
+
+        Bus::fake([ProcessShopifyWebhookEvent::class]);
+        $this->call('POST', route('webhooks.shopify', $store->slug), [], [], [], $headers, $body)->assertNoContent();
+
+        $this->assertDatabaseCount('webhook_events', 1);
+        Bus::assertDispatched(ProcessShopifyWebhookEvent::class, fn (ProcessShopifyWebhookEvent $job): bool => $job->eventId === $store->webhookEvents()->sole()->id);
+    }
+
+    public function test_a_synchronous_job_failure_remains_available_for_admin_retry(): void
+    {
+        $store = Store::factory()->create(['slug' => 'acme', 'shopify_store' => 'acme', 'shopify_webhook_secret' => 'webhook-secret']);
+        $body = '{"id":1234}';
+        Bus::shouldReceive('dispatch')->once()->andReturnUsing(function (ProcessShopifyWebhookEvent $job): never {
+            $job->failed(new \RuntimeException('processing failed'));
+
+            throw new \RuntimeException('processing failed');
+        });
+
+        $this->call('POST', route('webhooks.shopify', $store->slug), [], [], [], $this->headers($body, 'webhook-secret'), $body)->assertInternalServerError();
+
+        $this->assertSame('failed', $store->webhookEvents()->sole()->status);
     }
 
     /** @return array<string, string> */
