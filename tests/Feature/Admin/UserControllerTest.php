@@ -13,6 +13,18 @@ class UserControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_user_email_with_array_value_fails_validation(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $store = Store::factory()->create();
+        $admin->stores()->attach($store);
+        $input = ['name' => 'Example', 'email' => ['bad'], 'role' => UserRole::Admin->value, 'store_ids' => [$store->id], 'password' => 'secure-password', 'password_confirmation' => 'secure-password'];
+
+        $this->actingAs($admin)->post(route('admin.users.store'), $input)->assertSessionHasErrors('email');
+        $this->actingAs($admin)->put(route('admin.users.update', $admin), $input)->assertSessionHasErrors('email');
+        $this->assertSame(1, User::query()->count());
+    }
+
     public function test_administrator_can_render_user_forms_without_exposing_passwords(): void
     {
         $admin = User::factory()->admin()->create();
