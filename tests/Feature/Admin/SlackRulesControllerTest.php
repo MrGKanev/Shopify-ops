@@ -11,6 +11,16 @@ class SlackRulesControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_array_mentions_are_rejected_without_replacing_saved_rules(): void
+    {
+        [$admin, $store] = $this->makeUserAndStore(true);
+        $original = $store->slack_rules->toArray();
+
+        $this->actingAs($admin)->put('/admin/slack-rules', ['audit_min_missing' => 0, 'scan_min_rows' => 1, 'mentions' => ['invalid']])->assertSessionHasErrors('mentions');
+
+        $this->assertSame($original, $store->fresh()->slack_rules->toArray());
+    }
+
     public function test_only_admin_can_view_and_save_normalized_store_rules(): void
     {
         $this->get('/admin/slack-rules')->assertRedirect(route('login'));

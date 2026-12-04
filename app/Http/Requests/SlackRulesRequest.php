@@ -17,7 +17,11 @@ class SlackRulesRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        preg_match_all('/[UWS][A-Z0-9]{8,}/', strtoupper((string) $this->input('mentions')), $matches);
-        $this->merge(['audit_enabled' => $this->boolean('audit_enabled'), 'include_zero_audit' => $this->boolean('include_zero_audit'), 'scan_enabled' => $this->boolean('scan_enabled'), 'mentions' => implode(' ', array_unique($matches[0]))]);
+        $mentions = $this->input('mentions');
+        if (is_string($mentions)) {
+            preg_match_all('/[UWS][A-Z0-9]{8,}/', strtoupper($mentions), $matches);
+            $mentions = implode(' ', array_unique($matches[0]));
+        }
+        $this->merge(['audit_enabled' => $this->boolean('audit_enabled'), 'include_zero_audit' => $this->boolean('include_zero_audit'), 'scan_enabled' => $this->boolean('scan_enabled'), 'mentions' => $mentions]);
     }
 }

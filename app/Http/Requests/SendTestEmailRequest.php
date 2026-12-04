@@ -23,6 +23,7 @@ class SendTestEmailRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge(['email' => Str::lower($this->string('email')->trim()->toString())]);
+        $email = $this->input('email');
+        $this->merge(['email' => is_string($email) ? Str::lower(trim($email)) : $email]);
     }
 }

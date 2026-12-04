@@ -109,6 +109,14 @@ class ActionLogInstrumentationTest extends TestCase
         $this->assertLogged('save_order_note', $operator, ['shopify_id' => '123', 'note_length' => 5], $store);
     }
 
+    public function test_array_order_note_is_rejected_without_calling_shopify(): void
+    {
+        [$operator] = $this->userWithStore(true);
+        $this->mock(ShopifyOrders::class)->shouldNotReceive('updateOrderNote');
+
+        $this->actingAs($operator)->post(route('orders.note.update'), ['order_id' => '123', 'order_number' => '1001', 'note' => ['invalid']])->assertSessionHasErrors('note');
+    }
+
     public function test_switching_stores_is_logged(): void
     {
         [$user, $store] = $this->makeUserAndStore(false);

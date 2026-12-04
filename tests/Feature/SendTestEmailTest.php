@@ -35,6 +35,15 @@ class SendTestEmailTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_recipient_array_is_rejected_without_sending(): void
+    {
+        [$admin] = $this->adminWithStore();
+        Mail::fake();
+
+        $this->actingAs($admin)->post(route('admin.api-health.test-email'), ['email' => ['invalid']])->assertSessionHasErrors('email');
+        Mail::assertNothingSent();
+    }
+
     public function test_unconfigured_transport_fails_safely_without_sending(): void
     {
         [$admin] = $this->adminWithStore();

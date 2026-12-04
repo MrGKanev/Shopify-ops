@@ -23,8 +23,9 @@ class SaveOrderNoteRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $orderNumber = $this->input('order_number');
+        $note = $this->input('note');
         $this->merge([
-            'note' => trim((string) $this->input('note')),
+            'note' => is_string($note) ? trim($note) : $note,
             'order_number' => is_string($orderNumber) ? $this->stripOrderNumberHash($orderNumber) : $orderNumber,
         ]);
     }
