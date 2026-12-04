@@ -51,13 +51,13 @@ class StoreStoreRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $slug = $this->input('slug');
+        $shopifyStore = $this->input('shopify_store');
         $this->merge([
-            'slug' => Str::lower($this->string('slug')->trim()->toString()),
-            'shopify_store' => Str::of($this->string('shopify_store')->toString())
-                ->trim()
-                ->lower()
-                ->replaceEnd('.myshopify.com', '')
-                ->toString(),
+            'slug' => is_string($slug) ? Str::lower(trim($slug)) : $slug,
+            'shopify_store' => is_string($shopifyStore)
+                ? Str::of($shopifyStore)->trim()->lower()->replaceEnd('.myshopify.com', '')->toString()
+                : $shopifyStore,
         ]);
     }
 }

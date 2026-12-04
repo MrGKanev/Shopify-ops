@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\Store;
 use App\Models\User;
+use Dotenv\Dotenv;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Tests\TestCase;
@@ -80,6 +82,36 @@ class InstallApplicationControllerTest extends TestCase
         $this->assertFileDoesNotExist(app()->environmentFilePath());
     }
 
+    public function test_installation_refuses_a_selected_database_with_existing_users_even_if_store_table_is_missing(): void
+    {
+        $database = $this->environmentPath.'/existing.sqlite';
+        $pdo = new \PDO('sqlite:'.$database);
+        $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY); INSERT INTO users (id) VALUES (9);');
+        config()->set('database.connections.mysql', [
+            'driver' => 'sqlite',
+            'database' => $database,
+            'prefix' => '',
+        ]);
+
+        try {
+            $response = $this->from(route('install.create'))->post(route('install.store'), [
+                ...$this->installationPayload(),
+                'db_connection' => 'mysql',
+                'database' => $database,
+                'db_host' => 'localhost',
+                'db_port' => '3306',
+                'db_username' => 'test',
+            ]);
+
+            $response->assertRedirect(route('install.create'))->assertSessionHasErrors('installation');
+            $this->assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn());
+            $this->assertFileDoesNotExist(app()->environmentFilePath());
+        } finally {
+            config()->set('database.default', 'sqlite');
+            DB::purge('mysql');
+        }
+    }
+
     public function test_another_installation_cannot_change_configuration_while_setup_is_running(): void
     {
         $lock = fopen($this->environmentPath.'/.installation.lock', 'c');
@@ -94,6 +126,36 @@ class InstallApplicationControllerTest extends TestCase
         } finally {
             flock($lock, LOCK_UN);
             fclose($lock);
+        }
+    }
+
+    public function test_failed_installation_and_validation_do_not_flash_credentials(): void
+    {
+        $payload = array_merge($this->installationPayload(), [
+            'db_password' => 'database-secret',
+            'shipstation_api_key' => 'shipstation-key',
+            'shipstation_api_secret' => 'shipstation-secret',
+            'mail_password' => 'smtp-secret',
+            'slack_webhook_url' => 'https://hooks.slack.test/services/secret',
+            'discord_webhook_url' => 'https://discord.test/api/webhooks/secret',
+        ]);
+        $lock = fopen($this->environmentPath.'/.installation.lock', 'c');
+        $this->assertIsResource($lock);
+        $this->assertTrue(flock($lock, LOCK_EX | LOCK_NB));
+
+        try {
+            $this->from(route('install.create'))->post(route('install.store'), $payload)->assertSessionHasErrors('installation');
+            foreach (['password', 'password_confirmation', 'db_password', 'shopify_access_token', 'shipstation_api_key', 'shipstation_api_secret', 'mail_password', 'slack_webhook_url', 'discord_webhook_url'] as $field) {
+                $this->assertNull(session()->getOldInput($field));
+            }
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+
+        $this->from(route('install.create'))->post(route('install.store'), [...$payload, 'email' => 'invalid'])->assertSessionHasErrors('email');
+        foreach (['password', 'db_password', 'shopify_access_token', 'shipstation_api_key', 'shipstation_api_secret', 'mail_password', 'slack_webhook_url', 'discord_webhook_url'] as $field) {
+            $this->assertNull(session()->getOldInput($field));
         }
     }
 
@@ -178,6 +240,29 @@ class InstallApplicationControllerTest extends TestCase
         $this->assertSame(0, User::query()->count());
     }
 
+    public function test_installation_rejects_array_values_and_unknown_mail_configuration(): void
+    {
+        $this->from(route('install.create'))->post(route('install.store'), [
+            ...$this->installationPayload(),
+            'email' => ['admin@example.com'],
+            'slug' => ['store'],
+            'shopify_store' => ['example'],
+            'shipstation_api_key' => ['key'],
+            'mail_mailer' => ['smtp'],
+            'mail_encryption' => ['tls'],
+        ])->assertRedirect(route('install.create'))
+            ->assertSessionHasErrors(['email', 'slug', 'shopify_store', 'shipstation_api_key', 'mail_mailer', 'mail_encryption']);
+
+        $this->from(route('install.create'))->post(route('install.store'), [
+            ...$this->installationPayload(),
+            'mail_mailer' => 'unknown',
+            'mail_encryption' => 'unknown',
+        ])->assertSessionHasErrors(['mail_mailer', 'mail_encryption']);
+
+        $this->assertDatabaseCount('users', 0);
+        $this->assertFileDoesNotExist(app()->environmentFilePath());
+    }
+
     public function test_installer_is_not_available_after_an_account_exists(): void
     {
         User::factory()->create();
@@ -212,6 +297,26 @@ class InstallApplicationControllerTest extends TestCase
         $this->assertStringContainsString('MAIL_FROM_ADDRESS="ops@example.com"', $environment);
         $this->assertStringContainsString('SLACK_NOTIFICATION_WEBHOOK_URL=https://hooks.slack.test/services/x', $environment);
         $this->assertStringContainsString('DISCORD_NOTIFICATION_WEBHOOK_URL=https://discord.test/api/webhooks/x', $environment);
+    }
+
+    public function test_installation_preserves_special_characters_and_resets_stale_smtp_settings(): void
+    {
+        $password = 'secret${APP_NAME}$1\\suffix"quoted';
+        app(Filesystem::class)->put(app()->environmentFilePath(), "APP_NAME=Original\nMAIL_PASSWORD=old\nMAIL_SCHEME=smtps\nMAIL_URL=smtp://old.example\n");
+
+        $this->post(route('install.store'), [
+            ...$this->installationPayload(),
+            'mail_mailer' => 'smtp',
+            'mail_host' => 'smtp.example.com',
+            'mail_port' => '587',
+            'mail_password' => $password,
+            'mail_from_address' => 'ops@example.com',
+        ])->assertRedirect(route('login'));
+
+        $environment = Dotenv::parse(app(Filesystem::class)->get(app()->environmentFilePath()));
+        $this->assertSame($password, $environment['MAIL_PASSWORD']);
+        $this->assertSame('', $environment['MAIL_SCHEME']);
+        $this->assertSame('', $environment['MAIL_URL']);
     }
 
     public function test_installation_defaults_to_the_log_mailer_without_notification_settings(): void

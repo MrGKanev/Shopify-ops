@@ -11,6 +11,48 @@ class StoreControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_store_validation_does_not_flash_integration_secrets(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $store = Store::factory()->create();
+        $admin->stores()->attach($store);
+        $input = [
+            'slug' => 'example',
+            'label' => '',
+            'shopify_store' => 'example',
+            'shopify_access_token' => 'private-token',
+            'shopify_client_id' => 'client-id',
+            'shopify_client_secret' => 'client-secret',
+            'shopify_webhook_secret' => 'webhook-secret',
+            'shipstation_api_key' => 'api-key',
+            'shipstation_api_secret' => 'api-secret',
+            'shipstation_v2_api_key' => 'v2-api-key',
+            'delivery_watch_days' => 5,
+        ];
+
+        foreach (['create', 'update'] as $action) {
+            $response = $action === 'create'
+                ? $this->actingAs($admin)->post(route('admin.stores.store'), $input)
+                : $this->actingAs($admin)->put(route('admin.stores.update', $store), $input);
+            $response->assertSessionHasErrors('label');
+            foreach (['shopify_access_token', 'shopify_client_secret', 'shopify_webhook_secret', 'shipstation_api_key', 'shipstation_api_secret', 'shipstation_v2_api_key'] as $field) {
+                $response->assertSessionMissing('_old_input.'.$field);
+            }
+        }
+    }
+
+    public function test_store_identifiers_with_array_values_fail_validation(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $store = Store::factory()->create();
+        $admin->stores()->attach($store);
+        $input = ['slug' => ['bad'], 'shopify_store' => ['bad'], 'label' => 'Store', 'delivery_watch_days' => 5];
+
+        $this->actingAs($admin)->post(route('admin.stores.store'), $input)->assertSessionHasErrors(['slug', 'shopify_store']);
+        $this->actingAs($admin)->put(route('admin.stores.update', $store), $input)->assertSessionHasErrors(['slug', 'shopify_store']);
+        $this->assertSame(1, Store::query()->count());
+    }
+
     public function test_administrator_can_render_store_forms_without_exposing_credentials(): void
     {
         $admin = User::factory()->admin()->create();

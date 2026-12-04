@@ -28,11 +28,8 @@ class InitialApplicationInstaller
         }
 
         try {
-            if (! Schema::hasTable('users') || ! Schema::hasTable('stores')) {
-                return false;
-            }
-
-            return User::query()->exists() || Store::query()->exists();
+            return (Schema::hasTable('users') && User::query()->exists())
+                || (Schema::hasTable('stores') && Store::query()->exists());
         } catch (Throwable) {
             return true;
         }
@@ -67,6 +64,9 @@ class InitialApplicationInstaller
         $this->configureDatabase($data);
         $this->prepareSqliteDatabase($data);
         DB::connection()->getPdo();
+        if ($this->isInstalled()) {
+            throw new RuntimeException('The selected database is already in use.');
+        }
 
         $applicationKey = (string) config('app.key');
         if ($applicationKey === '') {
@@ -119,12 +119,14 @@ class InitialApplicationInstaller
         $currentConfiguration = $configuration;
         $currentDefaultConnection = config('database.default');
         $configuration['database'] = $data['database'];
+        if (! empty($configuration['url'])) {
+            $configuration['url'] = null;
+        }
         if ($connection !== 'sqlite') {
             $configuration['host'] = $data['db_host'];
             $configuration['port'] = $data['db_port'];
             $configuration['username'] = $data['db_username'];
             $configuration['password'] = $data['db_password'];
-            $configuration['url'] = null;
         }
 
         config()->set('database.default', $connection);
@@ -195,9 +197,8 @@ class InitialApplicationInstaller
                 'MAIL_FROM_ADDRESS' => (string) $data['mail_from_address'],
                 'MAIL_FROM_NAME' => (string) ($data['mail_from_name'] ?? $data['label']),
             ]);
-            if ($data['mail_encryption'] === 'tls') {
-                $variables['MAIL_SCHEME'] = 'smtps';
-            }
+            $variables['MAIL_SCHEME'] = $data['mail_encryption'] === 'tls' ? 'smtps' : '';
+            $variables['MAIL_URL'] = '';
         }
 
         if ($data['slack_webhook_url'] !== null) {
@@ -210,7 +211,7 @@ class InitialApplicationInstaller
         foreach ($variables as $key => $value) {
             $line = $key.'='.$this->environmentValue($value);
             $pattern = '/^'.preg_quote($key, '/').'=.*$/m';
-            $contents = preg_replace($pattern, $line, $contents, -1, $replacements) ?? $contents;
+            $contents = preg_replace_callback($pattern, fn (): string => $line, $contents, -1, $replacements) ?? $contents;
 
             if ($replacements === 0) {
                 $contents .= "\n{$line}\n";
@@ -226,6 +227,6 @@ class InitialApplicationInstaller
             return $value;
         }
 
-        return '"'.str_replace(['\\', '"'], ['\\\\', '\\"'], $value).'"';
+        return '"'.str_replace(['\\', '"', '$', "\r", "\n"], ['\\\\', '\\"', '\\$', '\\r', '\\n'], $value).'"';
     }
 }

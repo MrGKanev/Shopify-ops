@@ -88,22 +88,25 @@ class InstallApplicationRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $email = $this->input('email');
+        $slug = $this->input('slug');
+        $shopifyStore = $this->input('shopify_store');
         $this->merge([
-            'email' => Str::lower($this->string('email')->trim()->toString()),
-            'slug' => Str::lower($this->string('slug')->trim()->toString()),
-            'shopify_store' => Str::of($this->string('shopify_store')->toString())
+            'email' => is_string($email) ? Str::lower(trim($email)) : $email,
+            'slug' => is_string($slug) ? Str::lower(trim($slug)) : $slug,
+            'shopify_store' => is_string($shopifyStore) ? Str::of($shopifyStore)
                 ->trim()
                 ->lower()
                 ->replaceEnd('.myshopify.com', '')
-                ->toString(),
+                ->toString() : $shopifyStore,
             'shipstation_api_key' => $this->nullableString('shipstation_api_key'),
             'shipstation_api_secret' => $this->nullableString('shipstation_api_secret'),
             'store_number' => $this->nullableString('store_number'),
-            'mail_mailer' => $this->input('mail_mailer', 'log') === 'smtp' ? 'smtp' : 'log',
+            'mail_mailer' => $this->input('mail_mailer', 'log'),
             'mail_host' => $this->nullableString('mail_host'),
             'mail_username' => $this->nullableString('mail_username'),
             'mail_password' => $this->nullableString('mail_password'),
-            'mail_encryption' => $this->string('mail_encryption')->trim()->toString() === 'tls' ? 'tls' : '',
+            'mail_encryption' => $this->nullableString('mail_encryption'),
             'mail_from_address' => $this->nullableString('mail_from_address'),
             'mail_from_name' => $this->nullableString('mail_from_name'),
             'slack_webhook_url' => $this->nullableString('slack_webhook_url'),
@@ -111,9 +114,14 @@ class InstallApplicationRequest extends FormRequest
         ]);
     }
 
-    private function nullableString(string $key): ?string
+    private function nullableString(string $key): mixed
     {
-        $value = $this->string($key)->trim()->toString();
+        $value = $this->input($key);
+        if (! is_string($value)) {
+            return $value;
+        }
+
+        $value = trim($value);
 
         return $value === '' ? null : $value;
     }
