@@ -59,6 +59,14 @@ class OperationalIssueControllerTest extends TestCase
         $this->actingAs($viewer)->get(route('operational-issues.index'))->assertForbidden();
     }
 
+    public function test_issue_filters_reject_array_values(): void
+    {
+        [$operator] = $this->operatorWithStore();
+
+        $this->actingAs($operator)->get(route('operational-issues.index', ['status' => ['open'], 'source' => ['delivery_watch']]))
+            ->assertSessionHasErrors(['status', 'source']);
+    }
+
     public function test_operator_can_filter_owned_and_overdue_issues(): void
     {
         $this->travelTo('2026-09-26 12:00:00');

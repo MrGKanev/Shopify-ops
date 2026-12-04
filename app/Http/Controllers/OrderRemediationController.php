@@ -21,12 +21,13 @@ class OrderRemediationController extends Controller
 {
     public function create(Request $request): View
     {
+        $action = $request->validate(['action' => ['nullable', 'string']])['action'] ?? '';
         $numbers = $request->input('order_numbers', $request->input('order_number', ''));
         if (is_array($numbers)) {
             $numbers = implode("\n", array_filter($numbers, is_string(...)));
         }
 
-        return view('orders.remediation', ['actions' => BuildRemediationPlan::ACTIONS, 'numbers' => is_string($numbers) ? $numbers : '', 'selectedAction' => $request->string('action')->toString()]);
+        return view('orders.remediation', ['actions' => BuildRemediationPlan::ACTIONS, 'numbers' => is_string($numbers) ? $numbers : '', 'selectedAction' => $action]);
     }
 
     public function preview(PreviewOrderRemediationRequest $request, PrepareRemediationPreview $prepare): RedirectResponse

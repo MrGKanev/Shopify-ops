@@ -14,10 +14,11 @@ class OperationalIssueController extends Controller
     public function index(Request $request): View
     {
         $store = $this->store($request);
-        $status = $request->string('status')->toString();
+        $validated = $request->validate(['status' => ['nullable', 'string'], 'source' => ['nullable', 'string']]);
+        $status = $validated['status'] ?? '';
         $mine = $request->boolean('mine');
         $overdue = $request->boolean('overdue');
-        $source = $request->string('source')->toString();
+        $source = $validated['source'] ?? '';
         $issues = $store->operationalIssues()
             ->with('owner:id,name')
             ->when(IssueStatus::tryFrom($status) !== null, fn ($query) => $query->where('status', $status))

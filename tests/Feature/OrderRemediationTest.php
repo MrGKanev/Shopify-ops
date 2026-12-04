@@ -27,6 +27,14 @@ class OrderRemediationTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_remediation_page_rejects_array_action(): void
+    {
+        [$operator] = $this->userWithStore(true);
+
+        $this->actingAs($operator)->get(route('orders.remediation.create', ['action' => ['hold']]))
+            ->assertSessionHasErrors('action');
+    }
+
     public function test_preview_and_confirmation_are_operator_only_and_validate_input(): void
     {
         $this->get(route('orders.remediation.create'))->assertRedirect(route('login'));

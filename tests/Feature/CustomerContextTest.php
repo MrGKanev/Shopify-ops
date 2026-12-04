@@ -160,6 +160,20 @@ class CustomerContextTest extends TestCase
         $this->actingAs($operator)->post(route('print-queue.customer-context.filters.store'), ['name' => 'Bad', 'rule' => 'all', 'vip' => 5, 'milestones' => '1, x'])->assertSessionHasErrors(['milestones.0', 'milestones.1']);
     }
 
+    public function test_saved_filter_rejects_non_text_milestones_without_saving(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+
+        $this->actingAs($operator)->post(route('print-queue.customer-context.filters.store'), [
+            'name' => 'Invalid',
+            'rule' => 'all',
+            'vip' => 5,
+            'milestones' => ['3', '4'],
+        ])->assertSessionHasErrors('milestones');
+
+        $this->assertSame(0, $store->customerContextFilters()->count());
+    }
+
     public function test_saved_filter_is_stored_for_the_active_store_with_sorted_unique_milestones(): void
     {
         [$operator, $store] = $this->userWithStore(true, ['store_number' => '42']);

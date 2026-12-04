@@ -13,7 +13,14 @@ class CustomerContextFilterRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $parts = preg_split('/[\s,;]+/', (string) $this->input('milestones', ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $input = $this->input('milestones');
+        if ($input !== null && ! is_string($input)) {
+            $this->merge(['milestones' => false]);
+
+            return;
+        }
+
+        $parts = preg_split('/[\s,;]+/', $input ?? '', -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $this->merge(['milestones' => array_values(array_unique($parts))]);
     }
 
