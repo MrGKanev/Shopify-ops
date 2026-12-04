@@ -6,8 +6,10 @@ use App\Application\Notifications\ReportNotifier;
 use App\Models\Store;
 use App\Notifications\AuditFinishedNotification;
 use App\Notifications\Channels\DiscordWebhookChannel;
+use App\Notifications\ScanFinishedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\Channels\SlackWebhookChannel;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -54,6 +56,30 @@ class ReportNotifierTest extends TestCase
         $store = Store::factory()->create(['discord_rules' => ['audit_enabled' => false]]);
 
         app(ReportNotifier::class)->auditFinished($store, 'period', [['name' => '#1001', 'total' => 20.0]], self::COUNTS, 1.0);
+
+        Notification::assertNothingSent();
+    }
+
+    public function test_scan_notifications_go_only_to_the_channels_whose_threshold_is_met(): void
+    {
+        $store = Store::factory()->create([
+            'slack_rules' => ['scan_enabled' => true, 'scan_min_rows' => 5],
+            'discord_rules' => ['scan_enabled' => true, 'scan_min_rows' => 1],
+        ]);
+
+        app(ReportNotifier::class)->scanFinished($store, 'email_check', 4, 1.0);
+
+        Notification::assertSentOnDemandTimes(ScanFinishedNotification::class, 1);
+        Notification::assertSentOnDemand(ScanFinishedNotification::class, fn (ScanFinishedNotification $notification, array $channels): bool => $channels === [DiscordWebhookChannel::class]);
+    }
+
+    public function test_scheduled_report_runs_do_not_also_announce_on_chat(): void
+    {
+        $store = Store::factory()->create(['discord_rules' => ['scan_enabled' => true, 'scan_min_rows' => 1, 'audit_enabled' => true, 'audit_min_missing' => 0, 'include_zero_audit' => true]]);
+        Context::add('report_schedule_id', 1);
+
+        app(ReportNotifier::class)->scanFinished($store, 'email_check', 4, 1.0);
+        app(ReportNotifier::class)->auditFinished($store, 'period', [], self::COUNTS, 1.0);
 
         Notification::assertNothingSent();
     }

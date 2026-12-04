@@ -3,6 +3,7 @@
 namespace Tests\Feature\Console\Commands;
 
 use App\Jobs\RunAuditJob;
+use App\Models\AuditJob;
 use App\Models\Store;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -37,5 +38,17 @@ class QueueScheduledAuditsTest extends TestCase
 
         Queue::assertNothingPushed();
         $this->assertDatabaseCount('audit_jobs', 0);
+    }
+
+    public function test_a_failed_audit_for_the_same_window_may_be_queued_again(): void
+    {
+        $this->travelTo('2026-09-15 08:30:00');
+        Queue::fake([RunAuditJob::class]);
+        $store = Store::factory()->create(['scheduled_audit_enabled' => true, 'scheduled_audit_time' => '08:30']);
+        AuditJob::create(['store_id' => $store->getKey(), 'start_date' => '2026-08-16', 'end_date' => '2026-09-15', 'status' => 'failed']);
+
+        $this->artisan('reports:queue-scheduled-audits')->assertSuccessful();
+
+        Queue::assertPushed(RunAuditJob::class, 1);
     }
 }

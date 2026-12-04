@@ -52,7 +52,7 @@ class IgnoredOrderController extends Controller
 
     public function bulkStore(Request $request): RedirectResponse
     {
-        $validated = $request->validate(['order_numbers' => ['required', 'array', 'max:500'], 'reason' => ['nullable', 'string', 'max:255']]);
+        $validated = $request->validate(['order_numbers' => ['required', 'array', 'max:500'], 'order_numbers.*' => ['nullable', 'string', 'max:255'], 'reason' => ['nullable', 'string', 'max:255']]);
         $reason = trim((string) ($validated['reason'] ?? ''));
         $store = $this->resolveStore($request);
         $entries = $this->buildBulkEntries($validated['order_numbers'], $reason);

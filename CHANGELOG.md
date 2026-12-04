@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Versions match the git 
 
 ## [Unreleased]
 
+- **Missing package dimensions** (print queue): a read-only list of the store's open ShipStation orders (awaiting shipment or on hold) whose length, width or height is not entered, zero or unreadable, naming each one. If the orders cannot be read completely, no list is shown. It does not block label creation. Not yet verified against a live account.
+
 - Inventory Forecast can suggest order quantities from supplier, SKU and inbound stock settings (Settings → Replenishment, with CSV import for SKUs).
 
 ### Added
@@ -19,6 +21,13 @@ All notable changes to this project are documented here. Versions match the git 
 - **Pre-shipment drift check**: operators can mark a difference as reviewed. It stays out of "Orders that need review" until the difference changes; unknown results cannot be marked. Run `php artisan migrate` when deploying.
 - The drift check can continue past the oldest 50 open orders, one batch of 50 at a time.
 - **Authorization Exposure** report (Fulfillment): a read-only worklist of payment authorizations that expired or near the expiry Shopify records on the transaction, fulfilled orders without a successful capture and outstanding amounts with no capturable authorization. Renewals and partial captures are accounted for, currencies stay separate, unknown data shows as unverified, and manual payments, payment terms and gift cards are not blanket-flagged. Verified findings appear in issue triage; CSV export included. Nothing is captured, cancelled or held. Optional `read_payment_terms` Shopify scope.
+
+### Fixed
+
+- A broken ShipStation response to the date-range, awaiting-shipment and active order reads (Run Audit and other reports) is now an error instead of fewer or no orders.
+- A second run of `reports:email-digest` on the same day no longer sends a store's digest again. Run `php artisan migrate` when deploying.
+- A direct push to ShipStation that is answered without an order ID is now recorded as failed and reported to the operator, not as a success.
+- Bulk ignore rejects malformed order numbers with a validation error instead of failing with a server error.
 
 ## [3.1.0] - 2026-10-28
 

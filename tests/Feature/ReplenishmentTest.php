@@ -197,4 +197,43 @@ class ReplenishmentTest extends TestCase
 
         return [$user, $store];
     }
+
+    public function test_inbound_stock_is_counted_up_to_and_including_the_arrival_deadline_across_a_month_end(): void
+    {
+        $settings = ['lead_time_days' => 5, 'safety_days' => 2, 'cover_days' => 23, 'minimum_quantity' => null, 'case_pack' => null];
+        $inbound = array_map(fn (string $date, int $quantity): array => ['quantity' => $quantity, 'expected_on' => $date], ['2027-02-24', '2027-02-25', '2027-03-04', '2027-03-05'], [1, 2, 4, 8]);
+
+        $result = (new ReplenishmentCalculator)->calculate(31, 0, $settings, $inbound, '2027-02-25');
+
+        $this->assertSame(['needed' => 31, 'inbound_counted' => 6, 'inbound_later' => 8, 'inbound_overdue' => 1, 'quantity' => 25], $result);
+    }
+
+    public function test_csv_import_accepts_a_byte_order_mark_from_spreadsheet_exports(): void
+    {
+        [$admin, $store] = $this->admin();
+        Supplier::factory()->for($store)->create(['name' => 'Acme', 'name_key' => 'acme']);
+        $file = UploadedFile::fake()->createWithContent('items.csv', "\xEF\xBB\xBFsku,supplier,minimum_quantity,case_pack,lead_time_days,safety_days,cover_days\nA,Acme,,,,,");
+
+        $this->actingAs($admin)->post(route('admin.replenishment.items.import'), ['file' => $file])->assertSessionHasNoErrors();
+
+        $this->assertSame('A', $store->replenishmentItems()->sole()->sku);
+    }
+
+    #[DataProvider('unusableFiles')]
+    public function test_an_unusable_csv_file_is_refused(string $content): void
+    {
+        [$admin, $store] = $this->admin();
+        Supplier::factory()->for($store)->create(['name' => 'Acme', 'name_key' => 'acme']);
+
+        $this->actingAs($admin)->post(route('admin.replenishment.items.import'), ['file' => UploadedFile::fake()->createWithContent('items.csv', $content)])->assertSessionHasErrors('file');
+
+        $this->assertSame(0, $store->replenishmentItems()->count());
+    }
+
+    public static function unusableFiles(): array
+    {
+        $header = "sku,supplier,minimum_quantity,case_pack,lead_time_days,safety_days,cover_days\n";
+
+        return ['header only' => [$header], 'wrong columns' => ["sku,supplier\nA,Acme"], 'not UTF-8' => [$header."\xC0\xE0,Acme,,,,,"]];
+    }
 }

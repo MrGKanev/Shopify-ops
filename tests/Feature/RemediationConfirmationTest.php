@@ -1,0 +1,97 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Application\Orders\BuildRemediationPlan;
+use App\Application\Orders\ExecuteRemediation;
+use App\Domain\Orders\RemediationUnavailable;
+use App\Jobs\ExecuteOrderRemediation;
+use App\Models\RemediationRun;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ShipStationFixtures;
+use Tests\TestCase;
+
+class RemediationConfirmationTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+
+    /** @param list<array<string, mixed>> $steps */
+    private function approvedRun(array $steps, array $attributes = []): RemediationRun
+    {
+        $plan = ['fingerprint' => 'approved', 'options' => [], 'steps' => $steps];
+        $plans = Mockery::mock(BuildRemediationPlan::class);
+        $plans->shouldReceive('preview')->andReturn($plan);
+        $this->app->instance(BuildRemediationPlan::class, $plans);
+        [$operator, $store] = $this->userWithStore(true);
+
+        return RemediationRun::factory()->for($store)->for($operator, 'user')->create($attributes + ['status' => 'queued', 'plan' => $plan]);
+    }
+
+    /** @return array<string, array{array<string, mixed>, string, array<string, mixed>}> */
+    public static function unconfirmedWrites(): array
+    {
+        return [
+            'hold not applied' => [['type' => 'ss_hold', 'order_id' => 7, 'hold_until' => '2026-11-01'], 'holdOrder', ['orderStatus' => 'awaiting_shipment']],
+            'release not applied' => [['type' => 'ss_restore', 'order_id' => 7], 'restoreOrder', ['orderStatus' => 'on_hold']],
+            'tag not applied' => [['type' => 'ss_tag', 'order_id' => 7, 'tag_id' => 3], 'addOrderTag', ['tagIds' => [9]]],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $step
+     * @param  array<string, mixed>  $readBack
+     */
+    #[DataProvider('unconfirmedWrites')]
+    public function test_a_write_the_read_back_does_not_confirm_stops_the_remaining_steps(array $step, string $write, array $readBack): void
+    {
+        $run = $this->approvedRun([$step, ['type' => 'ss_refresh', 'store_id' => 42]]);
+        $client = ShipStationFixtures::bindClient();
+        $client->shouldReceive($write)->once();
+        $client->shouldReceive('getOrder')->once()->andReturn($readBack);
+        $client->shouldNotReceive('refreshStore');
+
+        try {
+            app(ExecuteRemediation::class)->handle($run);
+            $this->fail('An unconfirmed write was accepted.');
+        } catch (RemediationUnavailable) {
+            $this->assertSame(0, (int) $run->fresh()->completed_steps);
+        }
+    }
+
+    public function test_an_update_answered_with_another_order_is_not_accepted(): void
+    {
+        $run = $this->approvedRun([['type' => 'ss_update', 'payload' => ['orderId' => 7, 'orderKey' => 'k', 'orderStatus' => 'awaiting_shipment']]]);
+        $client = ShipStationFixtures::bindClient();
+        $client->shouldReceive('updateOrder')->once()->andReturn(['orderId' => 8]);
+        $client->shouldNotReceive('getOrder');
+
+        $this->expectException(RemediationUnavailable::class);
+
+        app(ExecuteRemediation::class)->handle($run);
+    }
+
+    public function test_an_expired_approval_writes_nothing(): void
+    {
+        $run = $this->approvedRun([['type' => 'ss_refresh', 'store_id' => 42]], ['expires_at' => now()->subSecond()]);
+        ShipStationFixtures::bindClient()->shouldNotReceive('refreshStore');
+
+        $this->expectException(RemediationUnavailable::class);
+
+        app(ExecuteRemediation::class)->handle($run);
+    }
+
+    public function test_a_failed_run_is_not_written_again_when_the_job_is_redelivered(): void
+    {
+        $run = $this->approvedRun([['type' => 'ss_hold', 'order_id' => 7, 'hold_until' => '2026-11-01']]);
+        $client = ShipStationFixtures::bindClient();
+        $client->shouldReceive('holdOrder')->once();
+        $client->shouldReceive('getOrder')->once()->andReturn(['orderStatus' => 'awaiting_shipment']);
+
+        app()->call([new ExecuteOrderRemediation($run->id), 'handle']);
+        app()->call([new ExecuteOrderRemediation($run->id), 'handle']);
+
+        $this->assertSame('failed', $run->fresh()->status);
+    }
+}

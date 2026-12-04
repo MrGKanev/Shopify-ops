@@ -67,4 +67,13 @@ class IgnoredOrderControllerTest extends TestCase
         $response->assertViewHas('recurrenceCounts', fn ($counts) => $counts['1234'] === 3);
         $response->assertSeeText('Hot');
     }
+
+    public function test_bulk_ignore_rejects_nested_values_instead_of_crashing(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+
+        $this->actingAs($operator)->post('/ignored-orders/bulk', ['order_numbers' => [['1001']]])->assertSessionHasErrors('order_numbers.0');
+
+        $this->assertSame(0, $store->ignoredOrders()->count());
+    }
 }

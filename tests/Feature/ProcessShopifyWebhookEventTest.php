@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\IssueStatus;
 use App\Jobs\ProcessShopifyWebhookEvent;
 use App\Models\Store;
 use App\Models\WebhookEvent;
@@ -45,5 +46,17 @@ class ProcessShopifyWebhookEventTest extends TestCase
         (new ProcessShopifyWebhookEvent($event->getKey()))->failed(new RuntimeException('private details'));
 
         $this->assertDatabaseHas('webhook_events', ['id' => $event->getKey(), 'status' => 'failed', 'error_category' => RuntimeException::class]);
+    }
+
+    public function test_a_redelivered_job_does_not_count_the_event_again_or_reopen_a_resolved_issue(): void
+    {
+        $event = WebhookEvent::factory()->create(['topic' => 'refunds/create', 'subject_id' => '1001']);
+        ProcessShopifyWebhookEvent::dispatchSync($event->getKey());
+        $issue = $event->store->operationalIssues()->sole();
+        $issue->update(['status' => IssueStatus::Resolved]);
+
+        ProcessShopifyWebhookEvent::dispatchSync($event->getKey());
+
+        $this->assertSame([IssueStatus::Resolved, 1], [$issue->refresh()->status, $issue->occurrences]);
     }
 }

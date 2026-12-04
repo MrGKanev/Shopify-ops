@@ -2828,5 +2828,19 @@
     "Not counted: :later arriving later, :overdue overdue": "Не се броят: :later пристигащи по-късно, :overdue просрочени",
     "Several variants share this SKU": "Няколко варианта ползват това SKU",
     "Sales data is incomplete": "Данните за продажби са непълни",
-    "No supplier settings": "Няма настройки за доставчик"
+    "No supplier settings": "Няма настройки за доставчик",
+    "Length": "Дължина",
+    "Width": "Ширина",
+    "Height": "Височина",
+    "not entered": "не е въведена",
+    "zero": "нула",
+    "unreadable value": "нечетима стойност",
+    "Missing package dimensions": "Липсващи размери на пакета",
+    "Open ShipStation orders without a usable length, width or height. Read-only; it does not stop label creation.": "Отворени поръчки в ShipStation без използваема дължина, ширина или височина. Само за четене; не спира създаването на етикети.",
+    "Checks all orders awaiting shipment or on hold at the moment of the run. Orders awaiting payment are not checked. Labels can still be created in ShipStation without dimensions.": "Проверяват се всички поръчки, чакащи изпращане или задържани, към момента на изпълнението. Поръчките, чакащи плащане, не се проверяват. В ShipStation все пак може да се създаде етикет без размери.",
+    "The open orders could not be read completely, so no list is shown. This does not mean that all orders have dimensions. Try again later.": "Отворените поръчки не можаха да бъдат прочетени докрай, затова списък не се показва. Това не означава, че всички поръчки имат размери. Опитайте по-късно.",
+    "ShipStation returned no open orders, so nothing was checked.": "ShipStation не върна отворени поръчки, затова нищо не е проверено.",
+    "Checked :checked open orders; :count with missing dimensions. Read at :time.": "Проверени отворени поръчки: :checked; с липсващи размери: :count. Прочетено в :time.",
+    "All checked orders have length, width and height above zero.": "Всички проверени поръчки имат дължина, ширина и височина над нула.",
+    "Problem": "Проблем"
 }

@@ -32,6 +32,7 @@
                 <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('print-queue.customer-context') }}">{{ __('Customer context') }}</a>
                 <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('print-queue.consolidation') }}">{{ __('Consolidation review') }}</a>
                 <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('print-queue.drift-audit') }}">{{ __('Drift check') }}</a>
+                <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('print-queue.dimensions') }}">{{ __('Missing package dimensions') }}</a>
                 <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('operational-fields.index') }}">{{ __('Operational fields') }}</a>
                 @if ($items->isNotEmpty())
                     <form method="POST" action="{{ route('print-queue.clear') }}">
