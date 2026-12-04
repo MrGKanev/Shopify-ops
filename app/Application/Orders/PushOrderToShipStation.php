@@ -3,6 +3,7 @@
 namespace App\Application\Orders;
 
 use App\Domain\Reports\AddressCheckAnalyzer;
+use App\Integrations\Exceptions\UnexpectedResponse;
 use App\Integrations\ShipStation\ShipStationClientContract;
 use App\Integrations\ShipStation\ShipStationClientFactory;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
@@ -63,16 +64,19 @@ class PushOrderToShipStation
             $client = $this->client($store);
             $payload = $client->buildOrderPayload($order);
             $created = $client->createOrder($order);
+            if (ShipStationIdentifier::positiveInt($created['orderId'] ?? null) === null) {
+                throw new UnexpectedResponse('ShipStation did not confirm the created order. Check ShipStation before pushing again.');
+            }
         } catch (Throwable $exception) {
             $this->recordPush->failed($store, $orderNumber, (string) ($order['id'] ?? ''), $exception);
 
             throw $exception;
         }
 
-        $ssOrderId = $created['orderId'] ?? null;
+        $ssOrderId = $created['orderId'];
         $createdOrderNumber = (string) ($created['orderNumber'] ?? $orderNumber);
 
-        $this->recordPush->handle($store, $createdOrderNumber, (string) ($order['id'] ?? ''), is_int($ssOrderId) || is_string($ssOrderId) ? $ssOrderId : null, $payload);
+        $this->recordPush->handle($store, $createdOrderNumber, (string) ($order['id'] ?? ''), $ssOrderId, $payload);
 
         return [
             'order_number' => $createdOrderNumber,
@@ -95,9 +99,19 @@ class PushOrderToShipStation
     /** @return array<string, mixed> */
     private function findOrder(Store $store, string $orderNumber): array
     {
-        $orders = $this->shopify->findByOrderNumber($store, $orderNumber);
+        $number = ltrim(trim($orderNumber), '#');
+        $orders = array_values(array_filter($this->shopify->findByOrderNumber($store, $orderNumber),
+            fn (array $order): bool => ltrim((string) ($order['name'] ?? ''), '#') === $number
+                || (string) ($order['order_number'] ?? '') === $number));
 
-        return $orders[0] ?? throw new RuntimeException("Order {$orderNumber} not found in Shopify.");
+        if ($orders === []) {
+            throw new RuntimeException("Order {$orderNumber} not found in Shopify.");
+        }
+        if (count($orders) !== 1 || empty($orders[0]['id'])) {
+            throw new RuntimeException('Exactly one matching Shopify order is required.');
+        }
+
+        return $orders[0];
     }
 
     private function client(Store $store): ShipStationClientContract

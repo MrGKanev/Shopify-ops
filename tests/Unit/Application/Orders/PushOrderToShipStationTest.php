@@ -6,6 +6,7 @@ use App\Application\Orders\PushOrderToShipStation;
 use App\Application\Orders\RecordPush;
 use App\Application\Orders\ShippingAddressNeedsReview;
 use App\Domain\Orders\ShipStationRelevantFingerprint;
+use App\Integrations\Exceptions\UnexpectedResponse;
 use App\Integrations\ShipStation\ShipStationClientFactory;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\Models\Store;
@@ -49,6 +50,61 @@ class PushOrderToShipStationTest extends TestCase
         $this->expectExceptionMessage('Order 999 not found in Shopify.');
 
         (new PushOrderToShipStation($shopify, app(ShipStationClientFactory::class), $recordPush))->preview($store, '999');
+    }
+
+    public function test_push_uses_the_exact_order_instead_of_the_first_search_result(): void
+    {
+        $store = Store::factory()->create();
+        $order = $this->order();
+        $shopify = Mockery::mock(ShopifyOrders::class);
+        $shopify->shouldReceive('findByOrderNumber')->once()->with($store, '1001')->andReturn([
+            [...$order, 'id' => 2, 'name' => '#10010'],
+            $order,
+        ]);
+        $client = ShipStationFixtures::bindClient(1, $store);
+        $client->shouldReceive('buildOrderPayload')->once()->with($order)->andReturn([]);
+        $client->shouldReceive('createOrder')->once()->with($order)->andReturn(['orderId' => 555]);
+
+        $result = (new PushOrderToShipStation($shopify, app(ShipStationClientFactory::class), app(RecordPush::class)))->handle($store, '1001');
+
+        $this->assertSame(555, $result['ss_order_id']);
+        $this->assertDatabaseHas('push_logs', ['store_id' => $store->id, 'shopify_id' => '1', 'status' => 'success']);
+    }
+
+    public function test_ambiguous_shopify_orders_are_not_pushed(): void
+    {
+        $store = Store::factory()->create();
+        $order = $this->order();
+        $shopify = Mockery::mock(ShopifyOrders::class);
+        $shopify->shouldReceive('findByOrderNumber')->once()->andReturn([$order, [...$order, 'id' => 2]]);
+        $factory = Mockery::mock(ShipStationClientFactory::class);
+        $factory->shouldNotReceive('forStore');
+
+        try {
+            (new PushOrderToShipStation($shopify, $factory, app(RecordPush::class)))->handle($store, '1001');
+            $this->fail('An ambiguous order must not be sent.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Exactly one matching Shopify order is required.', $exception->getMessage());
+        }
+        $this->assertDatabaseHas('push_logs', ['store_id' => $store->id, 'status' => 'failed']);
+        $this->assertDatabaseMissing('push_logs', ['store_id' => $store->id, 'status' => 'success']);
+    }
+
+    public function test_a_nonmatching_search_result_is_not_pushed(): void
+    {
+        $store = Store::factory()->create();
+        $shopify = Mockery::mock(ShopifyOrders::class);
+        $shopify->shouldReceive('findByOrderNumber')->once()->andReturn([[...$this->order(), 'name' => '#10010']]);
+        $factory = Mockery::mock(ShipStationClientFactory::class);
+        $factory->shouldNotReceive('forStore');
+
+        try {
+            (new PushOrderToShipStation($shopify, $factory, app(RecordPush::class)))->handle($store, '1001');
+            $this->fail('A nonmatching order must not be sent.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Order 1001 not found in Shopify.', $exception->getMessage());
+        }
+        $this->assertDatabaseMissing('push_logs', ['store_id' => $store->id, 'status' => 'success']);
     }
 
     public function test_preview_throws_when_shipstation_is_not_configured(): void
@@ -169,5 +225,22 @@ class PushOrderToShipStationTest extends TestCase
     private function order(array $address = []): array
     {
         return ['id' => 1, 'name' => '#1001', 'shipping_address' => [...['first_name' => 'Jane', 'last_name' => 'Doe', 'address1' => '123 Main Street', 'city' => 'Boston', 'province_code' => 'MA', 'zip' => '02101', 'country_code' => 'US', 'phone' => '617-555-0100'], ...$address]];
+    }
+
+    public function test_a_response_without_an_order_id_is_recorded_as_a_failed_push(): void
+    {
+        $store = Store::factory()->create();
+        $shopify = Mockery::mock(ShopifyOrders::class);
+        $shopify->shouldReceive('findByOrderNumber')->once()->andReturn([$this->order()]);
+        $client = ShipStationFixtures::bindClient(1);
+        $client->shouldReceive('buildOrderPayload')->andReturn([]);
+        $client->shouldReceive('createOrder')->once()->andReturn([]);
+
+        try {
+            (new PushOrderToShipStation($shopify, app(ShipStationClientFactory::class), app(RecordPush::class)))->handle($store, '1001');
+            $this->fail('An unconfirmed push was reported as successful.');
+        } catch (UnexpectedResponse) {
+            $this->assertSame('failed', $store->pushLogs()->sole()->status);
+        }
     }
 }

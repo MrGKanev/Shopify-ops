@@ -160,7 +160,8 @@ class ShopifyClient
 
     public function updateOrderNote(string $orderId, string $note): void
     {
-        $result = $this->graphql(ShopifyQueries::get('UpdateOrderNote'), ['id' => $this->orderGid($orderId), 'note' => $note]);
+        $gid = $this->orderGid($orderId);
+        $result = $this->graphql(ShopifyQueries::get('UpdateOrderNote'), ['id' => $gid, 'note' => $note]);
         $userErrors = $result['data']['orderUpdate']['userErrors'] ?? null;
 
         if (! is_array($userErrors)) {
@@ -173,6 +174,11 @@ class ShopifyClient
                 $userErrors,
             );
             throw new ShopifyGraphqlException([], 'Shopify orderUpdate error: '.implode('; ', $messages));
+        }
+        $updated = $result['data']['orderUpdate']['order'] ?? null;
+        if (! is_array($updated) || ($updated['id'] ?? null) !== $gid || ! array_key_exists('note', $updated)
+            || ($updated['note'] !== $note && ! ($note === '' && $updated['note'] === null))) {
+            throw new ShopifyGraphqlException([], 'Shopify did not confirm the requested order note. Review the order before retrying.');
         }
     }
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Integrations\Shopify;
 
+use App\Integrations\Exceptions\IntegrationException;
 use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -11,6 +12,38 @@ use Tests\TestCase;
 
 class ShopifyOrderNoteClientTest extends TestCase
 {
+    public function test_update_order_note_is_not_retried_after_a_server_failure(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([], 503)]);
+
+        try {
+            $this->client()->updateOrderNote($this->store(), '1', 'Fragile');
+            $this->fail('A failed note update must not be reported as saved.');
+        } catch (IntegrationException) {
+            Http::assertSentCount(1);
+        }
+    }
+
+    public function test_update_order_note_rejects_an_unconfirmed_or_different_order(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            ->push(['data' => ['orderUpdate' => ['order' => null, 'userErrors' => []]]])
+            ->push(['data' => ['orderUpdate' => ['order' => ['id' => 'gid://shopify/Order/2', 'note' => 'Fragile'], 'userErrors' => []]]])
+            ->push(['data' => ['orderUpdate' => ['order' => ['id' => 'gid://shopify/Order/1', 'note' => 'Old'], 'userErrors' => []]]])]);
+
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            try {
+                $this->client()->updateOrderNote($this->store(), '1', 'Fragile');
+                $this->fail('An unconfirmed note must not be reported as saved.');
+            } catch (ShopifyGraphqlException $exception) {
+                $this->assertSame('Shopify did not confirm the requested order note. Review the order before retrying.', $exception->getMessage());
+            }
+        }
+        Http::assertSentCount(3);
+    }
+
     use BuildsShopifyAdminClient;
 
     public function test_update_order_note_sends_the_order_gid_and_note(): void

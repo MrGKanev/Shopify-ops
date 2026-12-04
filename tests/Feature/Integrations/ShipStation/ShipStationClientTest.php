@@ -10,6 +10,7 @@ use App\Models\Store;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ShipStationClientTest extends TestCase
@@ -627,6 +628,35 @@ class ShipStationClientTest extends TestCase
         }
 
         Http::assertSentCount(1);
+    }
+
+    /** @param list<mixed> $arguments */
+    #[DataProvider('writeOperations')]
+    public function test_shipstation_write_is_not_retried_after_a_server_error(string $path, string $method, array $arguments): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['https://ssapi.shipstation.com'.$path => Http::response('unavailable', 503)]);
+
+        try {
+            $this->client()->{$method}(...$arguments);
+            $this->fail('The failed write must be reported.');
+        } catch (IntegrationException) {
+            Http::assertSentCount(1);
+        }
+    }
+
+    /** @return array<string, array{string, string, list<mixed>}> */
+    public static function writeOperations(): array
+    {
+        return [
+            'update order' => ['/orders/createorder', 'updateOrder', [['orderId' => 1]]],
+            'hold' => ['/orders/holduntil', 'holdOrder', [1, '2026-12-10']],
+            'release' => ['/orders/restorefromhold', 'restoreOrder', [1]],
+            'tag' => ['/orders/addtag', 'addOrderTag', [1, 2]],
+            'refresh' => ['/stores/refreshstore*', 'refreshStore', [1]],
+            'subscribe' => ['/webhooks/subscribe', 'subscribeWebhook', ['https://example.test/hook', 'SHIP_NOTIFY', 1]],
+            'unsubscribe' => ['/webhooks/1', 'unsubscribeWebhook', [1]],
+        ];
     }
 
     private function client(): ShipStationClient
