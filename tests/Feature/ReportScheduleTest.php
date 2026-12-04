@@ -20,6 +20,38 @@ class ReportScheduleTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    /** @param array<string, mixed> $overrides */
+    #[DataProvider('invalidScheduleFields')]
+    public function test_schedule_rejects_invalid_fields_without_creating_a_schedule(array $overrides, string $field, string $message): void
+    {
+        [$admin] = $this->admin();
+
+        $this->actingAs($admin)->post(route('admin.report-schedules.store'), $this->input($overrides))
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertDatabaseCount('report_schedules', 0);
+    }
+
+    /** @return array<string, array{array<string, mixed>, string, string}> */
+    public static function invalidScheduleFields(): array
+    {
+        return [
+            'name required' => [['name' => ''], 'name', 'The name field is required.'],
+            'source must be positive' => [['source_run_id' => 0], 'source_run_id', 'The source run id field must be at least 1.'],
+            'unknown tool' => [['tool' => 'anything'], 'tool', 'The selected tool is invalid.'],
+            'unknown frequency' => [['frequency' => 'hourly'], 'frequency', 'The selected frequency is invalid.'],
+            'time format' => [['time' => '25:30'], 'time', 'The time field must match the format H:i.'],
+            'timezone' => [['timezone' => 'Invalid/Zone'], 'timezone', 'The timezone field must be a valid timezone.'],
+            'weekday' => [['weekday' => 7], 'weekday', 'The weekday field must be between 0 and 6.'],
+            'month day' => [['month_day' => 29], 'month_day', 'The month day field must be between 1 and 28.'],
+            'lookback days' => [['lookback_days' => 366], 'lookback_days', 'The lookback days field must be between 1 and 365.'],
+            'end offset' => [['end_offset_days' => -1], 'end_offset_days', 'The end offset days field must be between 0 and 30.'],
+            'notification threshold' => [['notification_threshold' => 0], 'notification_threshold', 'The notification threshold field must be between 1 and 100000.'],
+            'recipient required' => [['notification_enabled' => true], 'notification_email', 'The notification email field is required.'],
+            'recipient format' => [['notification_enabled' => true, 'notification_email' => 'bad'], 'notification_email', 'The notification email field must be a valid email address.'],
+        ];
+    }
+
     public function test_only_administrators_can_manage_schedules(): void
     {
         $this->get('/admin/report-schedules')->assertRedirect(route('login'));
