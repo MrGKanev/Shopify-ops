@@ -7,8 +7,10 @@ use App\Models\User;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use PDO;
 use RuntimeException;
 use Tests\TestCase;
 use ZipArchive;
@@ -16,6 +18,99 @@ use ZipArchive;
 class RestoreBackupArchiveTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function test_failed_sqlite_restore_preserves_the_existing_database_file(): void
+    {
+        Storage::fake('backups');
+        $database = Storage::disk('backups')->path('existing.sqlite');
+        $original = new PDO('sqlite:'.$database);
+        $original->exec("CREATE TABLE original (value TEXT); INSERT INTO original VALUES ('preserved');");
+        $original = null;
+        $path = $this->createZip('invalid-sql.zip', ['db-dumps/sqlite.sql' => 'CREATE TABLE replacement (value TEXT); INVALID SQL;']);
+        $previousConnection = config('database.default');
+        config(['database.default' => 'restore_test', 'database.connections.restore_test' => ['driver' => 'sqlite', 'database' => $database, 'prefix' => '']]);
+
+        try {
+            try {
+                app(RestoreBackupArchive::class)->handle($path);
+                $this->fail('Invalid SQL should fail before replacing the current database.');
+            } catch (\PDOException) {
+                $original = new PDO('sqlite:'.$database);
+                $this->assertSame('preserved', $original->query('SELECT value FROM original')->fetchColumn());
+                $this->assertSame(0, (int) $original->query("SELECT count(*) FROM sqlite_master WHERE name = 'replacement'")->fetchColumn());
+            }
+        } finally {
+            config(['database.default' => $previousConnection]);
+            DB::purge('restore_test');
+        }
+    }
+
+    public function test_valid_sqlite_dump_replaces_the_existing_database_file(): void
+    {
+        Storage::fake('backups');
+        $database = Storage::disk('backups')->path('existing.sqlite');
+        $original = new PDO('sqlite:'.$database);
+        $original->exec('CREATE TABLE original (value TEXT);');
+        $original = null;
+        $path = $this->createZip('valid-sql.zip', ['db-dumps/sqlite.sql' => "PRAGMA journal_mode=WAL; CREATE TABLE replacement (value TEXT); INSERT INTO replacement VALUES ('restored');"]);
+        $previousConnection = config('database.default');
+        config(['database.default' => 'restore_test', 'database.connections.restore_test' => ['driver' => 'sqlite', 'database' => $database, 'prefix' => '']]);
+
+        try {
+            app(RestoreBackupArchive::class)->handle($path);
+
+            $restored = new PDO('sqlite:'.$database);
+            $this->assertSame('restored', $restored->query('SELECT value FROM replacement')->fetchColumn());
+            $this->assertSame(0, (int) $restored->query("SELECT count(*) FROM sqlite_master WHERE name = 'original'")->fetchColumn());
+        } finally {
+            config(['database.default' => $previousConnection]);
+            DB::purge('restore_test');
+        }
+    }
+
+    public function test_sqlite_restore_rejects_an_uncommitted_dump_and_an_active_journal(): void
+    {
+        Storage::fake('backups');
+        $database = Storage::disk('backups')->path('existing.sqlite');
+        $original = new PDO('sqlite:'.$database);
+        $original->exec("CREATE TABLE original (value TEXT); INSERT INTO original VALUES ('preserved');");
+        $original = null;
+        $uncommitted = $this->createZip('uncommitted.zip', ['db-dumps/sqlite.sql' => 'BEGIN; CREATE TABLE replacement (value TEXT);']);
+        $empty = $this->createZip('empty.zip', ['db-dumps/sqlite.sql' => 'BEGIN; COMMIT;']);
+        $valid = $this->createZip('valid-journal.zip', ['db-dumps/sqlite.sql' => 'CREATE TABLE replacement (value TEXT);']);
+        $previousConnection = config('database.default');
+        config(['database.default' => 'restore_test', 'database.connections.restore_test' => ['driver' => 'sqlite', 'database' => $database, 'prefix' => '']]);
+
+        try {
+            try {
+                app(RestoreBackupArchive::class)->handle($uncommitted);
+                $this->fail('An uncommitted dump must not replace the database.');
+            } catch (RuntimeException $exception) {
+                $this->assertSame('The SQLite dump left a transaction open.', $exception->getMessage());
+            }
+
+            try {
+                app(RestoreBackupArchive::class)->handle($empty);
+                $this->fail('A dump without tables must not replace the database.');
+            } catch (RuntimeException $exception) {
+                $this->assertSame('The SQLite dump did not restore any tables.', $exception->getMessage());
+            }
+
+            file_put_contents($database.'-journal', 'active');
+            try {
+                app(RestoreBackupArchive::class)->handle($valid);
+                $this->fail('A database with an active journal must not be replaced.');
+            } catch (RuntimeException $exception) {
+                $this->assertStringContainsString('active journal files', $exception->getMessage());
+            }
+            unlink($database.'-journal');
+            $original = new PDO('sqlite:'.$database);
+            $this->assertSame('preserved', $original->query('SELECT value FROM original')->fetchColumn());
+        } finally {
+            config(['database.default' => $previousConnection]);
+            DB::purge('restore_test');
+        }
+    }
 
     public function test_encrypted_full_backup_restores_database_and_files(): void
     {

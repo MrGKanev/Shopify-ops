@@ -185,15 +185,62 @@ class RestoreBackupArchive
             return;
         }
 
-        DB::purge($connectionName);
         File::ensureDirectoryExists(dirname($database));
-        File::put($database, '');
+        $stagedDatabase = tempnam(dirname($database), '.restore-');
+        if ($stagedDatabase === false) {
+            throw new RuntimeException('A temporary SQLite database could not be created.');
+        }
 
-        $pdo = new PDO('sqlite:'.$database);
-        $pdo->exec('PRAGMA foreign_keys = OFF;');
-        $pdo->exec($sql);
+        try {
+            $pdo = new PDO('sqlite:'.$stagedDatabase);
+            $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $pdo->exec('PRAGMA foreign_keys = OFF;');
+            $pdo->exec($sql);
+            if ($pdo->inTransaction()) {
+                throw new RuntimeException('The SQLite dump left a transaction open.');
+            }
+            $integrity = $pdo->query('PRAGMA integrity_check');
+            if ($integrity === false || $integrity->fetchColumn() !== 'ok') {
+                throw new RuntimeException('The restored SQLite database failed its integrity check.');
+            }
+            $tables = $pdo->query("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
+            if ($tables === false || (int) $tables->fetchColumn() === 0) {
+                throw new RuntimeException('The SQLite dump did not restore any tables.');
+            }
+            $integrity = null;
+            $tables = null;
+            $pdo = null;
+            if (is_file($stagedDatabase.'-wal') || is_file($stagedDatabase.'-journal')) {
+                throw new RuntimeException('The restored SQLite database still has active journal files.');
+            }
 
-        DB::purge($connectionName);
+            if (is_file($database)) {
+                $permissions = fileperms($database);
+                if ($permissions === false || ! chmod($stagedDatabase, $permissions & 0777)) {
+                    throw new RuntimeException('The restored SQLite database permissions could not be set.');
+                }
+            }
+
+            DB::purge($connectionName);
+            if (is_file($database.'-wal') || is_file($database.'-journal')) {
+                throw new RuntimeException('The SQLite database has active journal files. Stop other processes before restoring.');
+            }
+            if (! rename($stagedDatabase, $database)) {
+                throw new RuntimeException('The restored SQLite database could not replace the current database.');
+            }
+        } finally {
+            $integrity = null;
+            $tables = null;
+            $pdo = null;
+            foreach (['-wal', '-shm', '-journal'] as $suffix) {
+                if (is_file($stagedDatabase.$suffix)) {
+                    unlink($stagedDatabase.$suffix);
+                }
+            }
+            if (is_file($stagedDatabase)) {
+                unlink($stagedDatabase);
+            }
+        }
     }
 
     /** @param array<string,mixed> $connection */
