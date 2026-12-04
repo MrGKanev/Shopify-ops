@@ -16,6 +16,16 @@ class ShippingBillingTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_billing_rejects_an_array_start_date_without_a_server_error(): void
+    {
+        [$operator] = $this->userWithStore(true);
+
+        $this->actingAs($operator)->get('/shipping-billing?start_date[]=bad&end_date=2026-01-02')
+            ->assertSessionHasErrors('start_date');
+        $this->get('/shipping-billing/export?start_date[]=bad&end_date=2026-01-02')
+            ->assertSessionHasErrors('start_date');
+    }
+
     public function test_billing_form_rejects_invalid_metadata_and_uploads(): void
     {
         [$operator] = $this->userWithStore(true);

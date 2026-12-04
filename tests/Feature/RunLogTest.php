@@ -16,6 +16,13 @@ class RunLogTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_search_rejects_an_array_query(): void
+    {
+        [$user] = $this->userWithStore();
+
+        $this->actingAs($user)->get('/run-logs?q[]=bad')->assertSessionHasErrors('q');
+    }
+
     public function test_recorder_preserves_history_and_page_is_store_scoped(): void
     {
         $store = Store::factory()->create();

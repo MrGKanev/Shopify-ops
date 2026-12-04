@@ -15,6 +15,11 @@ class PasswordResetControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_reset_form_rejects_an_array_email(): void
+    {
+        $this->get('/reset-password/test-token?email[]=bad')->assertSessionHasErrors('email');
+    }
+
     public function test_guest_can_request_a_password_reset_link(): void
     {
         Notification::fake();

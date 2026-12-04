@@ -14,8 +14,9 @@ class RunLogController extends Controller
         $filters = $request->validate([
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'q' => ['nullable', 'string', 'max:255'],
         ]);
-        $q = trim((string) $request->string('q'));
+        $q = trim($filters['q'] ?? '');
         $query = $store->runLogs()->latest();
         if ($q !== '') {
             $query->where(fn ($sub) => $sub->where('tool', 'like', "%{$q}%")->orWhere('status', $q)->orWhere('error', 'like', "%{$q}%"));

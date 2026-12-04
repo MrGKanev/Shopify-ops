@@ -13,6 +13,13 @@ class PushLogTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_search_rejects_an_array_query(): void
+    {
+        [$user] = $this->userWithStore();
+
+        $this->actingAs($user)->get('/push-logs?q[]=bad')->assertSessionHasErrors('q');
+    }
+
     public function test_recorder_appends_and_page_is_newest_first_and_store_scoped(): void
     {
         $firstStore = Store::factory()->create();

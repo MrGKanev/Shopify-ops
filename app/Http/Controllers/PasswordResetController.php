@@ -34,8 +34,9 @@ class PasswordResetController extends Controller
     public function edit(Request $request, string $token): View
     {
         $this->ensurePasswordLoginEnabled();
+        $input = $request->validate(['email' => ['nullable', 'string', 'max:255']]);
 
-        return view('auth.reset-password', ['email' => (string) $request->string('email'), 'token' => $token]);
+        return view('auth.reset-password', ['email' => $input['email'] ?? '', 'token' => $token]);
     }
 
     public function update(Request $request): RedirectResponse

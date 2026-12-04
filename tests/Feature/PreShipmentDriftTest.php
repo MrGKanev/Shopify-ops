@@ -19,6 +19,15 @@ class PreShipmentDriftTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_drift_query_rejects_malformed_state_and_page_without_calling_the_integrations(): void
+    {
+        [$operator] = $this->userWithStore(true);
+        Http::preventStrayRequests();
+
+        $this->actingAs($operator)->get('/print-queue/drift-audit?state[]=bad&page[]=1')
+            ->assertSessionHasErrors(['state', 'page']);
+    }
+
     /** @param list<array<string, mixed>> $lines */
     private function fulfillmentOrder(string $status, array $lines, bool $moreLines = false): array
     {
