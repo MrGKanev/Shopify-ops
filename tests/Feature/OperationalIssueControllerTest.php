@@ -23,7 +23,7 @@ class OperationalIssueControllerTest extends TestCase
             ->assertOk()
             ->assertSeeText('Missing order #1001');
 
-        $this->actingAs($operator)->put(route('operational-issues.update', $issue), [
+        $this->actingAs($operator)->put(route('operational-issues.update', $issue), ['expected_revision' => $issue->fresh()->revision(),
             'status' => 'in_progress',
             'priority' => 'high',
             'owner_user_id' => $operator->getKey(),
@@ -44,7 +44,7 @@ class OperationalIssueControllerTest extends TestCase
             ->assertSeeText('2026-10-01')
             ->assertSeeText('Waiting for carrier confirmation.');
 
-        $this->actingAs($operator)->put(route('operational-issues.update', $otherIssue), [
+        $this->actingAs($operator)->put(route('operational-issues.update', $otherIssue), ['expected_revision' => $otherIssue->revision(),
             'status' => 'resolved',
             'priority' => 'normal',
         ])->assertNotFound();

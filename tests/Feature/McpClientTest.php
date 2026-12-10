@@ -1,0 +1,244 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Integrations\Mcp\RemoteMcpClient;
+use App\Models\McpConnection;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Laravel\Mcp\Client\Exceptions\OAuthException;
+use Laravel\Mcp\Client\OAuth\OAuthClient;
+use Laravel\Mcp\Client\OAuth\TokenSet;
+use Laravel\Mcp\Client\Primitives\Tool;
+use Laravel\Mcp\WebClient;
+use Mockery;
+use Tests\TestCase;
+
+class McpClientTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+
+    public function test_catalog_tools_require_an_exact_one_time_preview_before_execution(): void
+    {
+        [$operator, $store] = $this->userWithStore(true, ['shopify_store' => 'example']);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
+        $this->fakeCatalog();
+        $this->actingAs($operator)->get(route('mcp-client.show', $connection))->assertOk()->assertSeeText('Search catalog')->assertDontSeeText('Update cart');
+        $response = $this->post(route('mcp-client.preview', $connection), ['tool' => 'search_catalog', 'arguments' => '{"query":"shirt"}']);
+        $response->assertOk()->assertSeeText('Confirm tool execution');
+        $preview = $response->viewData('preview');
+        Http::assertNotSent(fn (Request $request): bool => $request['method'] === 'tools/call');
+        $this->post(route('mcp-client.call', $connection), ['preview_id' => $preview['id'], 'confirm' => 1])->assertOk()->assertSeeText('Catalog result');
+        $this->post(route('mcp-client.call', $connection), ['preview_id' => $preview['id'], 'confirm' => 1])->assertForbidden();
+        $calls = Http::recorded(fn (Request $request): bool => $request['method'] === 'tools/call');
+        $this->assertCount(1, $calls);
+        $this->assertSame(['query' => 'shirt', 'meta' => ['ucp-agent' => ['profile' => 'https://ops.example.org/mcp/agent-profile.json']]], $calls->first()[0]['params']['arguments']);
+        $this->post(route('mcp-client.preview', $connection), ['tool' => 'update_cart', 'arguments' => '{}'])->assertSessionHasErrors('tool');
+    }
+
+    public function test_connections_are_personal_and_store_scoped_and_external_writes_require_admin(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $other = McpConnection::factory()->create();
+        $this->actingAs($operator)->get(route('mcp-client.show', $other))->assertNotFound();
+        $this->delete(route('mcp-client.destroy', $other))->assertNotFound();
+        $this->post(route('mcp-client.store'), ['provider' => 'klaviyo', 'allow_writes' => 1])->assertForbidden();
+        $this->post(route('mcp-client.store'), ['provider' => 'http://127.0.0.1', 'allow_writes' => 0])->assertSessionHasErrors('provider');
+        $this->post(route('mcp-client.store'), ['provider' => 'klaviyo', 'allow_writes' => 0, 'account' => 'our-store'])->assertSessionHasNoErrors();
+        $connection = $store->mcpConnections()->firstOrFail();
+        $this->assertSame($operator->id, $connection->user_id);
+        $this->assertStringContainsString('read-only=true', $connection->endpoint());
+        $this->assertStringContainsString('company=our-store', $connection->endpoint());
+        $this->assertStringStartsWith('https://mcp.klaviyo.com/mcp?', $connection->endpoint());
+        [$viewer] = $this->userWithStore();
+        $this->actingAs($viewer)->get(route('mcp-settings.index'))->assertForbidden();
+    }
+
+    public function test_klaviyo_oauth_saves_encrypted_credentials_and_binds_the_callback_to_the_user_and_store(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create();
+        $oauth = Mockery::mock(OAuthClient::class);
+        $oauth->shouldReceive('exchangeCallback')->once()->andReturn(new TokenSet('private-access-token', 'private-refresh-token', now()->addHour()->timestamp));
+        $web = Mockery::mock(WebClient::class);
+        $web->shouldReceive('oAuthClient')->once()->andReturn($oauth);
+        $service = Mockery::mock(RemoteMcpClient::class)->makePartial();
+        $service->shouldReceive('authorizationClient')->once()->andReturn($web);
+        $this->app->instance(RemoteMcpClient::class, $service);
+        $this->actingAs($operator)->withSession(['mcp_oauth_binding' => ['connection' => $connection->id, 'user' => $operator->id, 'store' => $store->id, 'endpoint' => $connection->endpoint(), 'until' => now()->addMinutes(10)->timestamp]])
+            ->get(route('mcp-client.callback', $connection))->assertRedirect(route('mcp-client.show', $connection));
+        $this->assertSame('private-access-token', $connection->fresh()->credentials['access_token']);
+        $this->assertStringNotContainsString('private-access-token', $connection->fresh()->getRawOriginal('credentials'));
+        $this->assertArrayNotHasKey('credentials', $connection->fresh()->toArray());
+        $this->get(route('mcp-client.callback', $connection))->assertForbidden();
+        $this->get(route('mcp-settings.index'))->assertDontSee('private-access-token');
+    }
+
+    public function test_changed_connection_invalidates_tool_preview_and_bad_json_is_refused(): void
+    {
+        [$operator, $store] = $this->userWithStore(true, ['shopify_store' => 'example']);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
+        $this->fakeCatalog();
+        $this->actingAs($operator)->post(route('mcp-client.preview', $connection), ['tool' => 'search_catalog', 'arguments' => '[]'])->assertSessionHasErrors('arguments');
+        $response = $this->post(route('mcp-client.preview', $connection), ['tool' => 'search_catalog', 'arguments' => '{}']);
+        $preview = $response->viewData('preview');
+        $connection->update(['credentials' => ['changed' => true]]);
+        $this->post(route('mcp-client.call', $connection), ['preview_id' => $preview['id'], 'confirm' => 1])->assertSessionHasErrors('mcp');
+        Http::assertNotSent(fn (Request $request): bool => $request['method'] === 'tools/call');
+    }
+
+    public function test_expired_oauth_tokens_are_refreshed_and_the_new_token_is_used(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['credentials' => [
+            'access_token' => 'old-access', 'refresh_token' => 'old-refresh', 'expires_at' => now()->subMinute()->timestamp,
+        ]]);
+        $oauth = Mockery::mock(OAuthClient::class);
+        $oauth->shouldReceive('refreshCredentials')->once()->with('old-refresh', null, null, null)
+            ->andReturn(new TokenSet('renewed-access', 'renewed-refresh', now()->addHour()->timestamp));
+        $web = Mockery::mock(WebClient::class);
+        $web->shouldReceive('oAuthClient')->once()->andReturn($oauth);
+        $service = Mockery::mock(RemoteMcpClient::class)->makePartial();
+        $service->shouldReceive('authorizationClient')->once()->andReturn($web);
+        $client = $service->client($connection);
+
+        $this->assertSame('renewed-access', $connection->fresh()->credentials['access_token']);
+        $this->assertSame('renewed-refresh', $connection->fresh()->credentials['refresh_token']);
+        $this->assertSame('renewed-access', $client->__serialize()['transport']['token']);
+    }
+
+    public function test_remote_failures_are_reported_without_exposing_credentials(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['credentials' => ['access_token' => 'super-private']]);
+        Http::fake(['https://mcp.klaviyo.com/*' => Http::response('', 503)]);
+        $this->actingAs($operator)->get(route('mcp-client.show', $connection))->assertOk()->assertSeeText('Tools could not be loaded.')->assertDontSee('super-private');
+    }
+
+    public function test_catalog_profile_is_public_and_invalid_profile_urls_and_metadata_are_refused(): void
+    {
+        $this->get(route('mcp.agent-profile'))->assertOk()->assertJsonPath('ucp.version', '2026-08-25')
+            ->assertJsonFragment(['dev.ucp.shopping.catalog.search' => [['version' => '2026-08-25']]]);
+        [$operator, $store] = $this->userWithStore(true);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
+        config(['app.url' => 'http://localhost']);
+        $this->actingAs($operator)->post(route('mcp-client.preview', $connection), ['tool' => 'search_catalog', 'arguments' => '{}'])->assertSessionHasErrors('mcp');
+        config(['app.url' => 'https://ops.example.org']);
+        $this->post(route('mcp-client.preview', $connection), ['tool' => 'search_catalog', 'arguments' => '{"meta":"invalid"}'])->assertSessionHasErrors('arguments');
+        Http::assertNothingSent();
+    }
+
+    public function test_read_only_connections_refuse_write_tools_even_if_the_provider_lists_them(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['allow_writes' => false]);
+        $tools = collect([
+            'read_campaigns' => Tool::from(null, ['name' => 'read_campaigns', 'annotations' => ['readOnlyHint' => true]]),
+            'send_campaign' => Tool::from(null, ['name' => 'send_campaign', 'annotations' => ['readOnlyHint' => false]]),
+        ]);
+        $web = Mockery::mock(WebClient::class);
+        $web->shouldReceive('tools')->twice()->with(200)->andReturn($tools);
+        $web->shouldNotReceive('callTool');
+        $this->mock(RemoteMcpClient::class, function ($mock) use ($web): void {
+            $mock->shouldReceive('client')->twice()->andReturn($web);
+            $mock->shouldReceive('arguments')->once()->andReturn([]);
+        });
+
+        $this->actingAs($operator)->get(route('mcp-client.show', $connection))->assertSeeText('read_campaigns')->assertDontSeeText('send_campaign');
+        $this->post(route('mcp-client.preview', $connection), ['tool' => 'send_campaign', 'arguments' => '{}'])->assertSessionHasErrors('tool');
+    }
+
+    public function test_reconnecting_does_not_inherit_the_previous_accounts_refresh_token(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['credentials' => [
+            'access_token' => 'old-access', 'refresh_token' => 'old-account-refresh', 'client_id' => 'old-client', 'scope' => 'old-scope',
+        ]]);
+
+        app(RemoteMcpClient::class)->saveToken($connection, new TokenSet('new-account-access'));
+
+        $credentials = $connection->fresh()->credentials;
+        $this->assertSame('new-account-access', $credentials['access_token']);
+        $this->assertNull($credentials['refresh_token']);
+        $this->assertNull($credentials['client_id']);
+        $this->assertNull($credentials['scope']);
+    }
+
+    public function test_refreshing_can_preserve_a_refresh_token_that_was_not_rotated(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['credentials' => [
+            'access_token' => 'expired', 'refresh_token' => 'still-valid-refresh', 'client_id' => 'registered-client',
+        ]]);
+
+        app(RemoteMcpClient::class)->saveToken($connection, new TokenSet('renewed-access'), refreshing: true);
+
+        $this->assertSame('still-valid-refresh', $connection->fresh()->credentials['refresh_token']);
+        $this->assertSame('registered-client', $connection->fresh()->credentials['client_id']);
+    }
+
+    public function test_clients_use_current_connection_settings_after_loading_credentials(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['account' => 'old-account']);
+        $connection->fresh()->update(['account' => 'new-account', 'credentials' => ['access_token' => 'new-access']]);
+
+        $client = app(RemoteMcpClient::class)->client($connection);
+
+        $transport = $client->__serialize()['transport'];
+        $this->assertStringContainsString('company=new-account', $transport['url']);
+        $this->assertSame('new-access', $transport['token']);
+    }
+
+    public function test_a_delayed_refresh_cannot_replace_a_newer_authorization(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['credentials' => ['access_token' => 'old-access', 'refresh_token' => 'old-refresh']]);
+        $connection->fresh()->update(['credentials' => ['access_token' => 'new-login', 'refresh_token' => 'new-refresh']]);
+        $this->expectException(OAuthException::class);
+
+        try {
+            app(RemoteMcpClient::class)->saveToken($connection, new TokenSet('delayed-access'), refreshing: true);
+        } finally {
+            $this->assertSame('new-login', $connection->fresh()->credentials['access_token']);
+        }
+    }
+
+    public function test_oauth_tokens_are_not_saved_after_the_connection_settings_change(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['account' => 'old-account']);
+        $connection->fresh()->update(['account' => 'different-account']);
+        $this->expectException(OAuthException::class);
+
+        try {
+            app(RemoteMcpClient::class)->saveToken($connection, new TokenSet('old-account-token'));
+        } finally {
+            $this->assertNull($connection->fresh()->credentials);
+        }
+    }
+
+    private function fakeCatalog(): void
+    {
+        config(['app.url' => 'https://ops.example.org']);
+        Http::fake(['https://example.myshopify.com/api/ucp/mcp' => function (Request $request) {
+            $this->assertSame('https://ops.example.org/mcp/agent-profile.json', $request['params']['arguments']['meta']['ucp-agent']['profile']);
+            $id = $request['id'] ?? null;
+            $result = match ($request['method']) {
+                'initialize' => ['protocolVersion' => '2025-11-25', 'capabilities' => ['tools' => new \stdClass], 'serverInfo' => ['name' => 'Catalog', 'version' => '1.0']],
+                'tools/list' => ['tools' => [
+                    ['name' => 'search_catalog', 'title' => 'Search catalog', 'inputSchema' => ['type' => 'object', 'properties' => ['query' => ['type' => 'string']]]],
+                    ['name' => 'update_cart', 'title' => 'Update cart', 'inputSchema' => ['type' => 'object']],
+                ]],
+                'tools/call' => ['content' => [['type' => 'text', 'text' => 'Catalog result']], 'isError' => false],
+                default => null,
+            };
+            if ($request['method'] === 'notifications/initialized') {
+                return Http::response('', 202);
+            }
+
+            return Http::response($result === null ? ['jsonrpc' => '2.0', 'id' => $id, 'error' => ['code' => -32601, 'message' => 'Method not found']] : ['jsonrpc' => '2.0', 'id' => $id, 'result' => $result]);
+        }]);
+    }
+}

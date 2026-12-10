@@ -25,6 +25,9 @@ class AddSecurityHeaders
         $response->headers->set('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet, noimageindex');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+        if ($request->is('mcp/*')) {
+            $response->headers->set('Cache-Control', 'no-store, private');
+        }
         if ($request->isSecure() && config('security.hsts')) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         }

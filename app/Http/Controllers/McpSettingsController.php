@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+
+class McpSettingsController extends Controller
+{
+    public function profile(): JsonResponse
+    {
+        return response()->json(['ucp' => ['version' => '2026-08-25', 'capabilities' => [
+            'dev.ucp.shopping.catalog.search' => [['version' => '2026-08-25']],
+            'dev.ucp.shopping.catalog.lookup' => [['version' => '2026-08-25']],
+            'dev.shopify.catalog' => [['version' => '2026-08-25', 'extends' => ['dev.ucp.shopping.catalog.lookup', 'dev.ucp.shopping.catalog.search']]],
+        ]]]);
+    }
+
+    public function index(Request $request): View
+    {
+        $store = $this->resolveStore($request);
+
+        return view('mcp.settings', [
+            'tokens' => $store->mcpAccessTokens()->where('user_id', $this->authenticatedUser($request)->id)->latest('id')->get(),
+            'connections' => $store->mcpConnections()->where('user_id', $this->authenticatedUser($request)->id)->orderBy('provider')->get(),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $input = $request->validate(['name' => ['required', 'string', 'max:100'], 'can_write' => ['required', 'boolean'], 'expires_days' => ['required', 'integer', 'between:1,90']]);
+        $store = $this->resolveStore($request);
+        $plain = 'ops_'.Str::random(64);
+        $token = $store->mcpAccessTokens()->create([
+            'user_id' => $this->authenticatedUser($request)->id, 'name' => $input['name'], 'can_write' => $input['can_write'],
+            'token_hash' => hash('sha256', $plain), 'expires_at' => now()->addDays($input['expires_days']),
+        ]);
+        activity('operator-actions')->causedBy($request->user())->performedOn($token)->log('create_mcp_token');
+
+        return back()->with('mcp_plain_token', $plain)->with('status', __('MCP token created. Copy it now; it will not be shown again.'));
+    }
+
+    public function destroy(Request $request, int $token): RedirectResponse
+    {
+        $model = $this->resolveStore($request)->mcpAccessTokens()->where('user_id', $this->authenticatedUser($request)->id)->findOrFail($token);
+        activity('operator-actions')->causedBy($request->user())->performedOn($model)->log('revoke_mcp_token');
+        $model->delete();
+
+        return back()->with('status', __('MCP token revoked.'));
+    }
+}

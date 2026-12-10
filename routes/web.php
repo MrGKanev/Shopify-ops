@@ -35,11 +35,15 @@ use App\Http\Controllers\GoogleAuthenticationController;
 use App\Http\Controllers\IgnoredOrderController;
 use App\Http\Controllers\ImportFreshnessController;
 use App\Http\Controllers\InstallApplicationController;
+use App\Http\Controllers\IssueWorkflowController;
 use App\Http\Controllers\JobQueueController;
+use App\Http\Controllers\McpClientController;
+use App\Http\Controllers\McpSettingsController;
 use App\Http\Controllers\MetafieldController;
 use App\Http\Controllers\MetricsController;
 use App\Http\Controllers\OperationalFieldController;
 use App\Http\Controllers\OperationalIssueController;
+use App\Http\Controllers\OperationsReviewController;
 use App\Http\Controllers\OrderBatchLookupController;
 use App\Http\Controllers\OrderComparisonController;
 use App\Http\Controllers\OrderConsolidationController;
@@ -52,6 +56,7 @@ use App\Http\Controllers\OrderTrackingController;
 use App\Http\Controllers\PackageDimensionsController;
 use App\Http\Controllers\PackagingMaterialController;
 use App\Http\Controllers\PackagingReportController;
+use App\Http\Controllers\PackingSessionController;
 use App\Http\Controllers\PackingSlipController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\PickListController;
@@ -73,6 +78,7 @@ use App\Http\Controllers\TwoFactorSettingsController;
 use App\Http\Middleware\EnsureInstallationAuthorized;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/mcp/agent-profile.json', [McpSettingsController::class, 'profile'])->name('mcp.agent-profile');
 Route::redirect('/', '/dashboard');
 Route::get('/ready', ReadinessController::class)->name('ready');
 Route::get('/status', StatusController::class)->name('status');
@@ -148,6 +154,28 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/push-logs', PushLogController::class)->name('push-logs.index');
         Route::get('/issues/import-freshness', [ImportFreshnessController::class, 'show'])->middleware(['can:run-audits', 'throttle:packing-slip'])->name('operational-issues.import-freshness');
         Route::put('/issues/import-freshness', [ImportFreshnessController::class, 'updateGrace'])->middleware('can:run-audits')->name('operational-issues.import-freshness.update');
+        Route::middleware('can:run-audits')->group(function (): void {
+            Route::get('/mcp/settings', [McpSettingsController::class, 'index'])->name('mcp-settings.index');
+            Route::post('/mcp/tokens', [McpSettingsController::class, 'store'])->name('mcp-settings.tokens.store');
+            Route::delete('/mcp/tokens/{token}', [McpSettingsController::class, 'destroy'])->whereNumber('token')->name('mcp-settings.tokens.destroy');
+            Route::post('/mcp/connections', [McpClientController::class, 'store'])->name('mcp-client.store');
+            Route::get('/mcp/connections/{connection}', [McpClientController::class, 'show'])->whereNumber('connection')->name('mcp-client.show');
+            Route::post('/mcp/connections/{connection}/connect', [McpClientController::class, 'connect'])->whereNumber('connection')->middleware('throttle:10,1')->name('mcp-client.connect');
+            Route::get('/mcp/connections/{connection}/callback', [McpClientController::class, 'callback'])->whereNumber('connection')->name('mcp-client.callback');
+            Route::post('/mcp/connections/{connection}/preview', [McpClientController::class, 'preview'])->whereNumber('connection')->middleware('throttle:30,1')->name('mcp-client.preview');
+            Route::post('/mcp/connections/{connection}/call', [McpClientController::class, 'call'])->whereNumber('connection')->middleware('throttle:30,1')->name('mcp-client.call');
+            Route::delete('/mcp/connections/{connection}', [McpClientController::class, 'destroy'])->whereNumber('connection')->name('mcp-client.destroy');
+            Route::get('/operations/review', OperationsReviewController::class)->name('operations.review');
+            Route::get('/packing', [PackingSessionController::class, 'index'])->name('packing.index');
+            Route::post('/packing', [PackingSessionController::class, 'store'])->middleware('throttle:packing-slip')->name('packing.store');
+            Route::get('/packing/{session}', [PackingSessionController::class, 'show'])->whereNumber('session')->name('packing.show');
+            Route::post('/packing/{session}/scans', [PackingSessionController::class, 'scan'])->whereNumber('session')->name('packing.scan');
+            Route::post('/packing/{session}/verify', [PackingSessionController::class, 'verify'])->whereNumber('session')->middleware('throttle:packing-slip')->name('packing.verify');
+            Route::get('/issues/{issue}', [OperationalIssueController::class, 'show'])->whereNumber('issue')->name('operational-issues.show');
+            Route::put('/issues/{issue}/work-card', [OperationalIssueController::class, 'workCard'])->whereNumber('issue')->name('operational-issues.work-card');
+            Route::post('/issues/{issue}/comments', [OperationalIssueController::class, 'comment'])->whereNumber('issue')->middleware('throttle:120,1')->name('operational-issues.comments');
+            Route::post('/issues/alerts/{alert}/read', [OperationalIssueController::class, 'readAlert'])->whereUuid('alert')->name('operational-issues.alerts.read');
+        });
         Route::get('/issues', [OperationalIssueController::class, 'index'])->middleware('can:run-audits')->name('operational-issues.index');
         Route::put('/issues/{issue}', [OperationalIssueController::class, 'update'])->whereNumber('issue')->middleware('can:run-audits')->name('operational-issues.update');
         Route::get('/run-logs', RunLogController::class)->name('run-logs.index');
@@ -247,6 +275,9 @@ Route::middleware('auth')->group(function (): void {
             ->name('admin.')
             ->middleware('can:manage-administration')
             ->group(function (): void {
+                Route::get('/issue-workflows', [IssueWorkflowController::class, 'index'])->name('issue-workflows.index');
+                Route::post('/issue-workflows', [IssueWorkflowController::class, 'store'])->name('issue-workflows.store');
+                Route::delete('/issue-workflows/{rule}', [IssueWorkflowController::class, 'destroy'])->whereNumber('rule')->name('issue-workflows.destroy');
                 Route::get('/api-health', [ApiHealthController::class, 'show'])->name('api-health');
                 Route::get('/settings', SettingsController::class)->name('settings');
                 Route::get('/sku-aliases', [SkuAliasController::class, 'edit'])->name('sku-aliases.edit');

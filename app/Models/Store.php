@@ -255,6 +255,36 @@ class Store extends Model
         return $this->hasMany(PrintQueueItem::class);
     }
 
+    /** @return HasMany<McpAccessToken, $this> */
+    public function mcpAccessTokens(): HasMany
+    {
+        return $this->hasMany(McpAccessToken::class);
+    }
+
+    /** @return HasMany<McpConnection, $this> */
+    public function mcpConnections(): HasMany
+    {
+        return $this->hasMany(McpConnection::class);
+    }
+
+    /** @return HasMany<IssueWorkflowRule, $this> */
+    public function issueWorkflowRules(): HasMany
+    {
+        return $this->hasMany(IssueWorkflowRule::class);
+    }
+
+    /** @return HasMany<IssueEntry, $this> */
+    public function issueEntries(): HasMany
+    {
+        return $this->hasMany(IssueEntry::class);
+    }
+
+    /** @return HasMany<PackingSession, $this> */
+    public function packingSessions(): HasMany
+    {
+        return $this->hasMany(PackingSession::class);
+    }
+
     /** @return HasMany<OperationalIssue, $this> */
     public function operationalIssues(): HasMany
     {

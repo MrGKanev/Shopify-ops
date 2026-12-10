@@ -16,6 +16,7 @@ class UpdateOperationalIssueRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'expected_revision' => ['required', 'string', 'size:64'],
             'status' => ['required', Rule::enum(IssueStatus::class)],
             'priority' => ['required', Rule::enum(IssuePriority::class)],
             'owner_user_id' => ['nullable', 'integer'],

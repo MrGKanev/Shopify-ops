@@ -1,0 +1,111 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Integrations\Shopify\Contracts\ShopifyTransport;
+use App\Models\PackingSession;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class PackingSessionTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+
+    public function test_order_scanning_rejects_wrong_and_excess_items_and_requires_all_units(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $this->mock(ShopifyTransport::class)->shouldReceive('graphql')->times(3)->andReturn($this->order());
+        $this->actingAs($operator)->post(route('packing.store'), ['order_number' => '#1001'])->assertRedirect();
+        $session = $store->packingSessions()->firstOrFail();
+        $this->get(route('packing.show', $session))->assertSeeText('000123');
+        $this->post(route('packing.scan', $session), ['generation' => 1, 'code' => 'WRONG', 'token' => (string) Str::uuid()])->assertSessionHasErrors('code');
+        $this->assertSame(0, $session->fresh()->lines[0]['scanned']);
+        $token = (string) Str::uuid();
+        $this->post(route('packing.scan', $session), ['generation' => 1, 'code' => '000123', 'token' => $token])->assertSessionHasNoErrors();
+        $this->post(route('packing.scan', $session), ['generation' => 1, 'code' => '000123', 'token' => $token])->assertSessionHasNoErrors();
+        $this->assertSame(1, $session->fresh()->lines[0]['scanned']);
+        $this->post(route('packing.verify', $session), ['generation' => 1])->assertSessionHasErrors('packing');
+        $this->post(route('packing.scan', $session), ['generation' => 1, 'code' => 'TEE', 'token' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $this->post(route('packing.scan', $session), ['generation' => 1, 'code' => 'TEE', 'token' => (string) Str::uuid()])->assertSessionHasErrors('code');
+        $this->post(route('packing.verify', $session), ['generation' => 1])->assertSessionHasNoErrors();
+        $this->assertSame('verified', $session->fresh()->status);
+        $this->assertNotNull($session->fresh()->verified_at);
+        $this->post(route('packing.scan', $session), ['generation' => 1, 'code' => 'TEE', 'token' => (string) Str::uuid()])->assertSessionHasErrors('code');
+    }
+
+    public function test_changed_order_cannot_be_verified_and_restart_clears_previous_scans(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $changed = $this->order();
+        $changed['data']['orders']['nodes'][0]['updatedAt'] = '2026-10-28T13:00:00Z';
+        $this->mock(ShopifyTransport::class)->shouldReceive('graphql')->times(3)->andReturn($this->order(), $changed, $changed);
+        $this->actingAs($operator)->post(route('packing.store'), ['order_number' => '1001']);
+        $session = $store->packingSessions()->firstOrFail();
+        $this->post(route('packing.scan', $session), ['generation' => 1, 'code' => 'TEE', 'token' => (string) Str::uuid()]);
+        $this->post(route('packing.verify', $session), ['generation' => 1])->assertSessionHasErrors('packing');
+        $this->post(route('packing.store'), ['order_number' => '1001', 'restart' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(0, $session->fresh()->lines[0]['scanned']);
+        $this->assertSame(1, $store->packingSessions()->count());
+    }
+
+    public function test_ambiguous_barcodes_incomplete_sources_and_cancelled_orders_are_refused(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $ambiguous = $this->order();
+        $line = $ambiguous['data']['orders']['nodes'][0]['lineItems']['nodes'][0];
+        $line['variant']['id'] = 'gid://shopify/ProductVariant/2';
+        $ambiguous['data']['orders']['nodes'][0]['lineItems']['nodes'][] = $line;
+        $incomplete = $this->order();
+        $incomplete['data']['orders']['nodes'][0]['lineItems']['pageInfo']['hasNextPage'] = true;
+        $cancelled = $this->order();
+        $cancelled['data']['orders']['nodes'][0]['cancelledAt'] = '2026-10-28T12:00:00Z';
+        $this->mock(ShopifyTransport::class)->shouldReceive('graphql')->times(3)->andReturn($ambiguous, $incomplete, $cancelled);
+        foreach (range(1, 3) as $attempt) {
+            $this->actingAs($operator)->post(route('packing.store'), ['order_number' => '1001'])->assertSessionHasErrors('packing');
+        }
+        $this->assertSame(0, $store->packingSessions()->count());
+    }
+
+    public function test_packing_is_store_scoped_and_unavailable_to_viewers(): void
+    {
+        [$operator] = $this->userWithStore(true);
+        $other = PackingSession::factory()->create();
+        $this->actingAs($operator)->get(route('packing.show', $other))->assertNotFound();
+        $this->post(route('packing.scan', $other), ['generation' => 1, 'code' => 'TEE', 'token' => (string) Str::uuid()])->assertNotFound();
+        [$viewer] = $this->userWithStore();
+        $this->actingAs($viewer)->get(route('packing.index'))->assertForbidden();
+        $this->post(route('packing.store'), ['order_number' => '1001'])->assertForbidden();
+    }
+
+    public function test_scans_and_verification_from_before_a_restart_cannot_affect_the_new_session(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $this->mock(ShopifyTransport::class)->shouldReceive('graphql')->times(2)->andReturn($this->order());
+        $this->actingAs($operator)->post(route('packing.store'), ['order_number' => '1001']);
+        $session = $store->packingSessions()->firstOrFail();
+        $oldScan = ['code' => 'TEE', 'token' => (string) Str::uuid(), 'generation' => 1];
+        $this->post(route('packing.scan', $session), $oldScan)->assertSessionHasNoErrors();
+        $this->post(route('packing.store'), ['order_number' => '1001', 'restart' => 1])->assertSessionHasNoErrors();
+
+        $this->post(route('packing.scan', $session), $oldScan)->assertSessionHasErrors('packing');
+        $this->post(route('packing.verify', $session), ['generation' => 1])->assertSessionHasErrors('packing');
+
+        $this->assertSame(0, $session->fresh()->lines[0]['scanned']);
+        $this->assertNull($session->fresh()->verified_at);
+        $this->post(route('packing.scan', $session), ['code' => 'TEE', 'token' => (string) Str::uuid(), 'generation' => 2])->assertSessionHasNoErrors();
+        $this->assertSame(1, $session->fresh()->lines[0]['scanned']);
+    }
+
+    /** @return array<string, mixed> */
+    private function order(): array
+    {
+        return ['data' => ['orders' => ['pageInfo' => ['hasNextPage' => false], 'nodes' => [[
+            'id' => 'gid://shopify/Order/1001', 'name' => '#1001', 'updatedAt' => '2026-10-28T12:00:00Z', 'cancelledAt' => null, 'test' => false,
+            'lineItems' => ['pageInfo' => ['hasNextPage' => false], 'nodes' => [
+                ['id' => 'gid://shopify/LineItem/1', 'name' => 'Tee', 'sku' => 'TEE', 'requiresShipping' => true, 'unfulfilledQuantity' => 2, 'variant' => ['id' => 'gid://shopify/ProductVariant/1', 'barcode' => '000123']],
+                ['id' => 'gid://shopify/LineItem/2', 'name' => 'Digital', 'sku' => '', 'requiresShipping' => false, 'unfulfilledQuantity' => 1],
+            ]],
+        ]]]]];
+    }
+}

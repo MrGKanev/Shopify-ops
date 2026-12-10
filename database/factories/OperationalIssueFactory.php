@@ -30,6 +30,7 @@ class OperationalIssueFactory extends Factory
             'priority' => 'normal',
             'occurrences' => 1,
             'first_seen_at' => now(),
+            'opened_at' => now(),
             'last_seen_at' => now(),
             'resolved_at' => null,
             'due_date' => null,

@@ -75,7 +75,7 @@ class ShipmentMovementTest extends TestCase
         $this->travelBack();
         $this->travelTo('2026-10-24 12:00:00 UTC');
         $issue = $store->operationalIssues()->where('source_tool', 'shipment_movement')->sole();
-        $this->put(route('operational-issues.update', $issue), ['status' => 'in_progress', 'priority' => 'high', 'owner_user_id' => $operator->id, 'due_date' => '2026-11-01', 'resolution_note' => 'Check carrier policy'])->assertRedirect();
+        $this->put(route('operational-issues.update', $issue), ['expected_revision' => $issue->revision(), 'status' => 'in_progress', 'priority' => 'high', 'owner_user_id' => $operator->id, 'due_date' => '2026-11-01', 'resolution_note' => 'Check carrier policy'])->assertRedirect()->assertSessionHasNoErrors();
 
         app(RunShipmentMovementReport::class)->handle($store, '1001', 48, 72);
         $this->assertSame(IssueStatus::InProgress, $issue->fresh()->status);

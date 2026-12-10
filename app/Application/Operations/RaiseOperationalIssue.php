@@ -6,7 +6,10 @@ use App\IssuePriority;
 use App\IssueStatus;
 use App\Models\OperationalIssue;
 use App\Models\Store;
+use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Creates, refreshes, reopens, and auto-resolves store-scoped operational issues.
@@ -32,26 +35,38 @@ class RaiseOperationalIssue
      */
     public function handle(Store $store, array $attributes, bool $reopenIgnored = true, bool $countOncePerDay = false): OperationalIssue
     {
-        $issue = $store->operationalIssues()->firstOrNew(['fingerprint' => $attributes['fingerprint']]);
-        $reopenedStatuses = $reopenIgnored ? [IssueStatus::Resolved, IssueStatus::Ignored] : [IssueStatus::Resolved];
-        $isNewOccurrence = ! $issue->exists || ! $countOncePerDay || $issue->last_seen_at->lt(now()->subDay());
-
-        $issue->fill([
-            ...$attributes,
-            'status' => ! $issue->exists || in_array($issue->status, $reopenedStatuses, true) ? IssueStatus::Open : $issue->status,
-            'occurrences' => $issue->exists ? $issue->occurrences + (int) $isNewOccurrence : 1,
-            'first_seen_at' => $issue->first_seen_at ?? now(),
-            'last_seen_at' => now(),
-            'resolved_at' => null,
-        ]);
-
         try {
-            $issue->save();
+            return DB::transaction(function () use ($store, $attributes, $reopenIgnored, $countOncePerDay): OperationalIssue {
+                $issue = $store->operationalIssues()->lockForUpdate()->firstOrNew(['fingerprint' => $attributes['fingerprint']]);
+                $reopenedStatuses = $reopenIgnored ? [IssueStatus::Resolved, IssueStatus::Ignored] : [IssueStatus::Resolved];
+                $isNew = ! $issue->exists;
+                $reopened = ! $isNew && in_array($issue->status, $reopenedStatuses, true);
+                $isNewOccurrence = $isNew || ! $countOncePerDay || $issue->last_seen_at->lt(now()->subDay());
+                $issue->fill([
+                    ...$attributes,
+                    'priority' => $issue->escalated_at && ! $reopened ? IssuePriority::Urgent : $attributes['priority'],
+                    'status' => $isNew || $reopened ? IssueStatus::Open : $issue->status,
+                    'occurrences' => $isNew ? 1 : $issue->occurrences + (int) $isNewOccurrence,
+                    'first_seen_at' => $issue->first_seen_at ?? now(),
+                    'last_seen_at' => now(),
+                ]);
+                if ($isNew || $reopened) {
+                    $issue->fill(['opened_at' => now(), 'resolved_at' => null, 'escalated_at' => null, 'reminder_at' => null]);
+                    if ($reopened) {
+                        $issue->fill(['due_date' => null, 'waiting_reason' => null, 'checklist' => array_map(fn (array $item): array => ['text' => $item['text'], 'done' => false], $issue->checklist ?? [])]);
+                    }
+                }
+                $issue->save();
+                if ($isNew || $reopened) {
+                    $issue->recordEntry($isNew ? 'opened' : 'reopened');
+                    app(ApplyIssueWorkflow::class)->assign($issue);
+                }
+
+                return $issue;
+            });
         } catch (UniqueConstraintViolationException) {
             return $this->handle($store, $attributes, $reopenIgnored, $countOncePerDay);
         }
-
-        return $issue;
     }
 
     /**
@@ -61,17 +76,73 @@ class RaiseOperationalIssue
      */
     public function resolveStale(Store $store, string $sourceTool, array $activeFingerprints): int
     {
-        return $store->operationalIssues()
+        $count = 0;
+        $store->operationalIssues()
             ->where('source_tool', $sourceTool)
             ->whereIn('status', IssueStatus::active())
             ->when($activeFingerprints !== [], fn ($query) => $query->whereNotIn('fingerprint', $activeFingerprints))
-            ->update(['status' => IssueStatus::Resolved, 'resolved_at' => now()]);
+            ->chunkById(100, function ($issues) use (&$count): void {
+                foreach ($issues as $issue) {
+                    $this->resolve($issue);
+                    $count++;
+                }
+            });
+
+        return $count;
+    }
+
+    /** @param array<string, mixed> $attributes */
+    public function update(OperationalIssue $issue, array $attributes, ?User $author = null, ?string $expectedRevision = null): OperationalIssue
+    {
+        return DB::transaction(function () use ($issue, $attributes, $author, $expectedRevision): OperationalIssue {
+            $issue = OperationalIssue::query()->lockForUpdate()->findOrFail($issue->id);
+            if ($expectedRevision !== null && $issue->revision() !== $expectedRevision) {
+                throw ValidationException::withMessages(['expected_revision' => __('This case changed. Reload it before saving.')]);
+            }
+            $previous = $issue->status;
+            $issue->fill($attributes);
+            $transition = $previous !== $issue->status;
+            $reopened = $transition && ! $previous->isActive() && $issue->status->isActive();
+            if ($transition) {
+                $issue->resolved_at = $issue->status === IssueStatus::Resolved ? now() : null;
+                if ($reopened) {
+                    $issue->opened_at = now();
+                    $issue->escalated_at = null;
+                    if (! array_key_exists('due_date', $attributes)) {
+                        $issue->due_date = null;
+                    }
+                }
+            }
+            if (! $issue->status->isActive()) {
+                $issue->reminder_at = null;
+            }
+            $changes = array_intersect_key($issue->getDirty(), array_flip(['status', 'priority', 'owner_user_id', 'due_date', 'resolution_note', 'waiting_reason', 'reminder_at', 'checklist']));
+            $issue->save();
+            if ($changes !== []) {
+                $kind = $transition && $issue->status === IssueStatus::Resolved ? 'resolved' : ($transition && ! $previous->isActive() && $issue->status->isActive() ? 'reopened' : 'updated');
+                $issue->recordEntry($kind, [
+                    'author_user_id' => $author?->id,
+                    'body' => $kind === 'resolved' || array_key_exists('resolution_note', $changes) ? $issue->resolution_note : null,
+                    'metadata' => ['changes' => array_intersect_key($issue->attributesToArray(), $changes), 'previous_status' => $previous->value],
+                    'duration_seconds' => $kind === 'resolved' && $issue->opened_at !== null ? max(0, (int) $issue->opened_at->diffInSeconds(now())) : null,
+                ]);
+            }
+
+            if ($reopened) {
+                app(ApplyIssueWorkflow::class)->assign($issue);
+            }
+
+            return $issue;
+        });
     }
 
     public function resolve(OperationalIssue $issue): void
     {
-        if ($issue->status->isActive()) {
-            $issue->update(['status' => IssueStatus::Resolved, 'resolved_at' => now(), 'last_seen_at' => now()]);
-        }
+        DB::transaction(function () use ($issue): void {
+            $issue = OperationalIssue::query()->lockForUpdate()->findOrFail($issue->id);
+            if ($issue->status->isActive()) {
+                $this->update($issue, ['status' => IssueStatus::Resolved]);
+            }
+        });
     }
 }

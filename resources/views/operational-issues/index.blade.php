@@ -3,11 +3,19 @@
 @section('content')
     <div class="flex flex-col gap-6">
         <x-page-header eyebrow="Operations" title="{{ __('Issue triage') }}" :subtitle="__(':count open or in-progress issues for :store', ['count' => $openCount, 'store' => $activeStore->label])">
+            <x-button size="sm" variant="ghost" :href="route('operations.review')">{{ __('Operations results') }}</x-button>
+            @can('manage-administration')<x-button size="sm" variant="ghost" :href="route('admin.issue-workflows.index')">{{ __('Workflow rules') }}</x-button>@endcan
             <x-button size="sm" variant="ghost" :href="route('orders.remediation.create')">{{ __('Fix orders') }}</x-button>
             <x-button size="sm" variant="ghost" :href="route('operational-issues.import-freshness')">{{ __('Import freshness') }}</x-button>
             <x-button size="sm" :href="route('reports.run-audit')">{{ __('Run audit') }}</x-button>
         </x-page-header>
 
+        @if ($errors->any())<x-alert tone="error">{{ $errors->first() }}</x-alert>@endif
+        @if ($alerts->isNotEmpty())
+            <x-card><h2 class="font-semibold">{{ __('Your notifications') }}</h2><ul class="mt-3 flex flex-col gap-3">
+                @foreach ($alerts as $alert)<li class="flex flex-wrap items-center justify-between gap-3"><a class="font-medium text-indigo-600 underline dark:text-indigo-400" href="{{ route('operational-issues.show', $alert->data['issue_id']) }}">{{ __($alert->data['reason']) }} · {{ $alert->data['title'] }}</a><form method="POST" action="{{ route('operational-issues.alerts.read', $alert->id) }}">@csrf<x-button size="sm" type="submit" variant="ghost">{{ __('Mark read') }}</x-button></form></li>@endforeach
+            </ul></x-card>
+        @endif
         <div class="flex flex-wrap gap-2">
             @foreach (['' => 'All', 'open' => 'Open', 'in_progress' => 'In progress', 'resolved' => 'Resolved', 'ignored' => 'Ignored'] as $value => $label)
                 @php($filters = array_filter(['status' => $value ?: null, 'mine' => $mine ? 1 : null, 'overdue' => $overdue ? 1 : null, 'source' => $source ?: null]))
@@ -23,7 +31,7 @@
         <x-data-table :headers="['Issue', 'Priority', 'Owner', 'Due', 'Seen', 'Status', 'Action']">
             @forelse ($issues as $issue)
                 <tr id="issue-{{ $issue->id }}">
-                    <td class="px-4 py-3"><div class="font-semibold">{{ \App\Support\UiFormat::text($issue->title) }}</div><div class="text-xs text-slate-500 dark:text-slate-400">{{ $issue->source_tool }} · {{ trans_choice('{1} :count occurrence|[2,*] :count occurrences', $issue->occurrences) }}</div>@if ($issue->reference && in_array($issue->source_tool, ['run_audit', 'shopify_webhook'], true))<a class="mt-1 inline-flex text-xs font-medium text-indigo-600 dark:text-indigo-400" href="{{ route('orders.timeline', ['order_number' => $issue->reference]) }}">{{ __('Open order timeline ·') }} {{ $issue->reference }}</a>@elseif (data_get($issue->payload, 'order_number'))<a class="mt-1 inline-flex text-xs font-medium text-indigo-600 dark:text-indigo-400" href="{{ route('orders.timeline', ['order_number' => data_get($issue->payload, 'order_number')]) }}">{{ __('Open order timeline ·') }} {{ data_get($issue->payload, 'order_number') }}</a>@endif
+                    <td class="px-4 py-3"><a class="font-semibold text-indigo-600 underline dark:text-indigo-400" href="{{ route('operational-issues.show', $issue) }}">{{ \App\Support\UiFormat::text($issue->title) }}</a><div class="text-xs text-slate-500 dark:text-slate-400">{{ $issue->source_tool }} · {{ trans_choice('{1} :count occurrence|[2,*] :count occurrences', $issue->occurrences) }}</div>@if ($issue->reference && in_array($issue->source_tool, ['run_audit', 'shopify_webhook'], true))<a class="mt-1 inline-flex text-xs font-medium text-indigo-600 dark:text-indigo-400" href="{{ route('orders.timeline', ['order_number' => $issue->reference]) }}">{{ __('Open order timeline ·') }} {{ $issue->reference }}</a>@elseif (data_get($issue->payload, 'order_number'))<a class="mt-1 inline-flex text-xs font-medium text-indigo-600 dark:text-indigo-400" href="{{ route('orders.timeline', ['order_number' => data_get($issue->payload, 'order_number')]) }}">{{ __('Open order timeline ·') }} {{ data_get($issue->payload, 'order_number') }}</a>@endif
                         @if ($issue->source_tool === 'return_exceptions')
                             <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">{{ __(data_get($issue->payload, 'next_action', '')) }} · {{ \App\Support\UiFormat::date(data_get($issue->payload, 'due_at'), true) }}</p>
                             <x-button class="mt-2" size="sm" variant="ghost" :href="route('reports.return-rma.result', ['start_date' => data_get($issue->payload, 'start_date'), 'end_date' => data_get($issue->payload, 'end_date')]).'#return-'.basename($issue->reference).'-'.data_get($issue->payload, 'kind')">{{ __('Open return exception') }}</x-button>
@@ -74,6 +82,7 @@
                         @endif
                         <form class="flex min-w-64 flex-col gap-2" method="POST" action="{{ route('operational-issues.update', $issue) }}">
                             @csrf @method('PUT')
+                            <input type="hidden" name="expected_revision" value="{{ $issue->revision() }}">
                             <div class="flex flex-wrap gap-2">
                             <select class="rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900" name="status">
                                 @foreach (\App\IssueStatus::cases() as $issueStatus)<option value="{{ $issueStatus->value }}" @selected($issue->status === $issueStatus)>{{ __($issueStatus->label()) }}</option>@endforeach
