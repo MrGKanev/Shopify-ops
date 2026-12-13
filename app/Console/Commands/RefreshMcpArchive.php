@@ -4,14 +4,13 @@ namespace App\Console\Commands;
 
 use App\Integrations\Mcp\ArchiveCatalogSearch;
 use App\Integrations\Mcp\ArchiveKlaviyoResult;
+use App\Integrations\Mcp\ArchiveRefreshState;
 use App\Integrations\Mcp\RemoteMcpClient;
 use App\Models\McpCatalogObservation;
 use App\Models\McpConnection;
 use App\Models\McpKlaviyoObservation;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Console\Isolatable;
-use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Laravel\Mcp\Client\Primitives\Tool;
 use RuntimeException;
@@ -23,7 +22,7 @@ class RefreshMcpArchive extends Command implements Isolatable
 
     protected $description = 'Refresh approved read-only MCP archive profiles and manage local retention';
 
-    public function handle(RemoteMcpClient $clients, ArchiveCatalogSearch $catalog, ArchiveKlaviyoResult $klaviyo): int
+    public function handle(RemoteMcpClient $clients, ArchiveCatalogSearch $catalog, ArchiveKlaviyoResult $klaviyo, ArchiveRefreshState $states): int
     {
         if ($this->option('reindex')) {
             McpCatalogObservation::query()->lazyById()->each($catalog->indexVariants(...));
@@ -70,10 +69,7 @@ class RefreshMcpArchive extends Command implements Isolatable
             $shop = (string) $connection?->store?->shopify_store;
             $authorization = $connection?->credentials['authorization_id'] ?? null;
             $isCatalog = $connection?->provider === 'shopify_catalog';
-            $allowed = $isCatalog
-                ? $target === $shop && $catalog->enabled($shop) && in_array($name, ArchiveCatalogSearch::TOOLS, true)
-                : $connection?->provider === 'klaviyo' && is_string($authorization) && $target === $connection->account && in_array($name, ['get_campaign_report', 'get_flow_report'], true);
-            if (! $allowed || $connection === null || $connection->user === null || ! $connection->user->can('run-audits')
+            if ($connection === null || ! $states->allows($connection, $shop, $target, $name) || $connection->user === null || ! $connection->user->can('run-audits')
                 || ! $connection->user->stores()->whereKey($connection->store_id)->exists()) {
                 $this->error("MCP connection {$connectionId} is unavailable for this refresh.");
                 $failed = true;
@@ -81,11 +77,10 @@ class RefreshMcpArchive extends Command implements Isolatable
                 continue;
             }
 
-            $key = 'mcp-archive:'.hash('sha256', json_encode([$connectionId, $shop, $authorization, $name, $arguments], JSON_THROW_ON_ERROR));
-            $cache = Cache::store('database');
-            $state = $cache->get($key, []);
+            $key = $states->key($connection, $shop, $name, $arguments);
+            $state = $states->get($key);
             if ($this->option('status')) {
-                $this->line("{$connectionId} {$name}: ".json_encode(Arr::only($state, ['status', 'last_success_at', 'last_attempt_at']), JSON_THROW_ON_ERROR));
+                $this->line("{$connectionId} {$name}: ".json_encode($states->summary($state), JSON_THROW_ON_ERROR));
 
                 continue;
             }
@@ -131,6 +126,7 @@ class RefreshMcpArchive extends Command implements Isolatable
                     $state['status'] = 'partial';
                     $state['next_at'] = now()->addHour()->timestamp;
                 } else {
+                    $state['last_completed_pages'] = ($state['pages'] ?? 0) + 1;
                     unset($state['cursor'], $state['pages']);
                     $state['status'] = 'complete';
                     $state['last_success_at'] = now()->toIso8601String();
@@ -146,7 +142,7 @@ class RefreshMcpArchive extends Command implements Isolatable
                 Log::warning('MCP archive refresh failed.', ['connection_id' => $connectionId, 'tool' => $name, 'exception_type' => $exception::class]);
                 $failed = true;
             }
-            $cache->put($key, $state, now()->addDays(60));
+            $states->save($key, $state);
             $this->line("{$connectionId} {$name}: {$state['status']}");
         }
 

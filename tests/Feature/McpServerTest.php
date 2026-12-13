@@ -127,6 +127,39 @@ class McpServerTest extends TestCase
         $this->assertSame([], $call(['observed_since' => today()->toDateString()]));
     }
 
+    public function test_order_timeline_merges_sources_paginates_globally_and_reports_local_freshness(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_timeline')]);
+        $issue = OperationalIssue::factory()->for($store)->create([
+            'reference' => '#1001', 'first_seen_at' => now()->subDays(3), 'last_seen_at' => now()->subDays(2),
+        ]);
+        OrderObservation::factory()->for($store)->create(['first_observed_at' => now()->subDays(4), 'observed_at' => now()]);
+        OrderObservation::factory()->create(['source' => 'foreign_source']);
+        $store->pushLogs()->create(['order_number' => '1001', 'shopify_id' => '1001', 'shipstation_order_id' => '2001',
+            'pushed_at' => now()->subDay(), 'status' => 'success']);
+        IssueEntry::factory()->for($issue, 'issue')->count(30)->create(['kind' => 'comment', 'body' => 'Private note']);
+        $call = function (int $page): array {
+            $response = $this->withToken('ops_timeline')->postJson('/mcp/ops', [
+                'jsonrpc' => '2.0', 'id' => $page, 'method' => 'tools/call',
+                'params' => ['name' => 'order-timeline-tool', 'arguments' => ['order_number' => '#1001', 'page' => $page]],
+            ])->assertOk()->assertJsonPath('result.isError', false)->assertDontSee('Private note')->assertDontSee('foreign_source');
+
+            return json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+        };
+
+        $first = $call(1);
+        $second = $call(2);
+        $this->assertSame(array_fill(0, 30, 'case_entry'), array_column($first['events'], 'source'));
+        $this->assertTrue($first['has_more']);
+        $this->assertSame(['shipstation_push', 'case', 'shopify'], array_column($second['events'], 'source'));
+        $this->assertFalse($second['has_more']);
+        $freshness = array_column($first['freshness'], null, 'source');
+        $this->assertSame(now()->toDateTimeString(), $freshness['shopify']['latest_observed_at']);
+        $this->assertSame('no_local_record', $freshness['shipment_movement']['status']);
+        $this->assertSame($first['freshness'], $second['freshness']);
+    }
+
     public function test_write_tool_previews_then_confirms_and_refuses_stale_or_cross_store_cases(): void
     {
         [$operator, $store] = $this->userWithStore(true);

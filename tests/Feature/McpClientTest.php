@@ -163,6 +163,17 @@ class McpClientTest extends TestCase
     {
         [$operator, $store] = $this->userWithStore(true, ['shopify_store' => 'example']);
         $connection = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_refresh')]);
+        [$otherOperator, $otherStore] = $this->userWithStore(true, ['shopify_store' => 'another']);
+        McpAccessToken::factory()->for($otherStore)->for($otherOperator)->create(['token_hash' => hash('sha256', 'ops_other_refresh')]);
+        $status = function (string $token): array {
+            $response = $this->withToken($token)->postJson('/mcp/ops', [
+                'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+                'params' => ['name' => 'archive-refresh-status-tool', 'arguments' => []],
+            ])->assertOk()->assertJsonPath('result.isError', false)->assertDontSee('page-two');
+
+            return json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR)['profiles'];
+        };
         config([
             'services.shopify.catalog_archive_stores' => 'example',
             'mcp-archive.refresh_profiles' => [[
@@ -173,6 +184,9 @@ class McpClientTest extends TestCase
         $this->fakeCatalog([['id' => 'gid://shopify/Product/101']], ['has_next_page' => true, 'cursor' => 'page-two']);
         $this->artisan('mcp:refresh-archive')->expectsOutput("{$connection->id} search_catalog: partial")->assertSuccessful();
         $this->assertDatabaseCount('mcp_catalog_observations', 1);
+        $this->assertSame('partial', $status('ops_refresh')[0]['status']);
+        $this->assertTrue($status('ops_refresh')[0]['has_pending_page']);
+        $this->assertSame([], $status('ops_other_refresh'));
 
         $this->travel(1)->hour();
         Http::swap(new Factory);
@@ -187,6 +201,10 @@ class McpClientTest extends TestCase
         Http::assertSent(fn (Request $request): bool => $request['method'] === 'tools/call'
             && $request['params']['arguments']['catalog']['pagination']['cursor'] === 'page-two');
         $this->assertDatabaseCount('mcp_catalog_observations', 2);
+        $profile = $status('ops_refresh')[0];
+        $this->assertSame('complete', $profile['status']);
+        $this->assertSame(2, $profile['last_completed_pages']);
+        $this->assertFalse($profile['has_pending_page']);
 
         $this->travel(366)->days();
         $this->artisan('mcp:refresh-archive --prune')->assertSuccessful();
