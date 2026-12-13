@@ -42,12 +42,17 @@ class ArchiveCatalogSearch
         $scopeHash = hash('sha256', json_encode([$tool, Arr::except($arguments, ['meta'])], JSON_THROW_ON_ERROR));
         $now = now();
 
+        $seen = [];
         foreach (array_slice($products, 0, 250) as $product) {
             $id = data_get($product, 'id');
             if (! is_array($product) || ! is_string($id) || ! preg_match('~\Agid://shopify/Product/[0-9]{1,32}\z~', $id)) {
                 continue;
             }
 
+            if (isset($seen[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
             $variants = is_array($product['variants'] ?? null) ? $product['variants'] : [];
             $summary = [
                 'title' => is_string($product['title'] ?? null) ? mb_substr($product['title'], 0, 255) : null,
@@ -63,6 +68,14 @@ class ArchiveCatalogSearch
                 'version_hash' => hash('sha256', json_encode($summary, JSON_THROW_ON_ERROR)),
             ];
             DB::transaction(function () use ($identity, $summary, $now): void {
+                McpConnection::query()->lockForUpdate()->findOrFail($identity['mcp_connection_id']);
+                $scope = Arr::except($identity, ['version_hash']);
+                $latest = McpCatalogObservation::query()->where($scope)->latest('observed_at')->latest('id')->first();
+                $currentId = DB::table('mcp_catalog_transitions')->where($scope)->latest('id')->value('after_id');
+                $current = $currentId === null ? $latest : McpCatalogObservation::query()->whereKey($currentId)->first();
+                if ($latest !== null && $latest->observed_at->gt($now)) {
+                    return;
+                }
                 $observation = McpCatalogObservation::query()->firstOrCreate($identity, [
                     'summary' => $summary, 'first_observed_at' => $now, 'observed_at' => $now,
                 ]);
@@ -70,7 +83,12 @@ class ArchiveCatalogSearch
                     McpCatalogObservation::query()->whereKey($observation->id)->where('observed_at', '<', $now)->update(['observed_at' => $now]);
                 }
                 $this->indexVariants($observation);
-            });
+                if ($current !== null && $current->id !== $observation->id) {
+                    DB::table('mcp_catalog_transitions')->insert([
+                        ...$scope, 'before_id' => $current->id, 'after_id' => $observation->id, 'observed_at' => $now,
+                    ]);
+                }
+            }, 3);
         }
     }
 

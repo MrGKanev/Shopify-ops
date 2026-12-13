@@ -5,10 +5,12 @@ namespace App\Integrations\Mcp;
 use App\Models\IssueEntry;
 use App\Models\McpAccessToken;
 use App\Models\McpCatalogObservation;
+use App\Models\ShipmentMovementObservation;
 use App\Models\Store;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
@@ -25,6 +27,8 @@ class LocalChangesTool extends Tool
             'since' => ['nullable', 'date_format:Y-m-d'],
             'until' => ['nullable', 'date_format:Y-m-d'],
             'catalog_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'catalog_transition_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'shipment_transition_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'shipment_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
         ]);
         $store = request()->attributes->get('activeStore');
@@ -47,6 +51,10 @@ class LocalChangesTool extends Tool
             'window' => ['start_inclusive' => $since->toIso8601String(), 'end_exclusive' => $until->toIso8601String()],
             'coverage' => 'local_records_only',
             'catalog' => ['archive_enabled' => $catalogEnabled, ...$catalogChanges],
+            'catalog_transitions' => $catalogEnabled
+                ? $this->catalogTransitions($store, $token, $since, $until, $input['catalog_transition_page'] ?? 1)
+                : ['page' => $input['catalog_transition_page'] ?? 1, 'has_more' => false, 'changes' => []],
+            'shipment_transitions' => $this->shipmentTransitions($store, $since, $until, $input['shipment_transition_page'] ?? 1),
             'shipments' => $this->shipmentChanges($store, $since, $until, $input['shipment_page'] ?? 1),
         ]);
     }
@@ -80,18 +88,7 @@ class LocalChangesTool extends Tool
                 continue;
             }
 
-            $previousVariants = array_column($baseline->summary['variants'] ?? [], null, 'id');
-            $variants = [];
-            foreach ($observation->summary['variants'] ?? [] as $variant) {
-                $previous = $previousVariants[$variant['id']] ?? null;
-                if ($previous === null) {
-                    continue;
-                }
-                $delta = $this->variantChanges($previous, $variant);
-                if ($delta !== []) {
-                    $variants[] = ['variant_id' => $variant['id'], 'sku' => $variant['sku'] ?? null, 'fields' => $delta];
-                }
-            }
+            $variants = $this->changedVariants($baseline, $observation);
             if ($variants !== []) {
                 $changes[] = [
                     'product_id' => $observation->product_id,
@@ -106,6 +103,79 @@ class LocalChangesTool extends Tool
         }
 
         return ['page' => $page, 'has_more' => $observations->hasMorePages(), 'observations_examined' => count($observations->items()), 'changes' => $changes];
+    }
+
+    /** @return array{page:int,has_more:bool,changes:list<array<string,mixed>>} */
+    private function catalogTransitions(Store $store, McpAccessToken $token, Carbon $since, Carbon $until, int $page): array
+    {
+        $connections = $store->mcpConnections()->where('user_id', $token->user_id)->where('provider', 'shopify_catalog')->select('id');
+        $events = DB::table('mcp_catalog_transitions')->whereIn('mcp_connection_id', $connections)->where('shop', $store->shopify_store)
+            ->where('observed_at', '>=', $since)->where('observed_at', '<', $until)
+            ->latest('observed_at')->latest('id')->simplePaginate(15, page: $page);
+        $items = array_map(fn (object $event): array => (array) $event, $events->items());
+        $versions = McpCatalogObservation::query()
+            ->whereKey(array_merge(array_column($items, 'before_id'), array_column($items, 'after_id')))->get()->keyBy('id');
+        $changes = [];
+        foreach ($items as $item) {
+            $before = $versions->get($item['before_id']);
+            $after = $versions->get($item['after_id']);
+            if ($before === null || $after === null) {
+                continue;
+            }
+
+            $variants = $this->changedVariants($before, $after);
+            if ($variants !== []) {
+                $changes[] = ['product_id' => $item['product_id'], 'scope_hash' => $item['scope_hash'],
+                    'observed_at' => $item['observed_at'], 'before_observation_id' => $before->id, 'after_observation_id' => $after->id,
+                    'context' => $after->summary['context'] ?? [], 'variants' => $variants];
+            }
+        }
+
+        return ['page' => $page, 'has_more' => $events->hasMorePages(), 'changes' => $changes];
+    }
+
+    /** @return array{page:int,has_more:bool,changes:list<array<string,mixed>>} */
+    private function shipmentTransitions(Store $store, Carbon $since, Carbon $until, int $page): array
+    {
+        $events = DB::table('shipment_movement_transitions as transitions')
+            ->leftJoin('operational_issues as issues', function ($join): void {
+                $join->on('issues.store_id', '=', 'transitions.store_id')
+                    ->on('issues.fingerprint', '=', 'transitions.case_fingerprint')
+                    ->where('issues.source_tool', 'shipment_movement');
+            })
+            ->where('transitions.store_id', $store->id)
+            ->where('transitions.account_fingerprint', ShipmentMovementObservation::accountFingerprint($store))
+            ->where('transitions.observed_at', '>=', $since)->where('transitions.observed_at', '<', $until)
+            ->latest('transitions.observed_at')->latest('transitions.id')
+            ->simplePaginate(25, ['transitions.shipment_id', 'transitions.order_number', 'transitions.observed_at',
+                'transitions.previous_classification', 'transitions.classification', 'issues.id as case_id'], page: $page);
+        $changes = [];
+        foreach ($events->items() as $item) {
+            $row = (array) $item;
+            $row['path'] = $row['case_id'] === null ? null : route('operational-issues.show', $row['case_id'], absolute: false);
+            $changes[] = $row;
+        }
+
+        return ['page' => $page, 'has_more' => $events->hasMorePages(), 'changes' => $changes];
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function changedVariants(McpCatalogObservation $baseline, McpCatalogObservation $observation): array
+    {
+        $previousVariants = array_column($baseline->summary['variants'] ?? [], null, 'id');
+        $variants = [];
+        foreach ($observation->summary['variants'] ?? [] as $variant) {
+            $previous = $previousVariants[$variant['id']] ?? null;
+            if ($previous === null) {
+                continue;
+            }
+            $delta = $this->variantChanges($previous, $variant);
+            if ($delta !== []) {
+                $variants[] = ['variant_id' => $variant['id'], 'sku' => $variant['sku'] ?? null, 'fields' => $delta];
+            }
+        }
+
+        return $variants;
     }
 
     /**
@@ -166,6 +236,8 @@ class LocalChangesTool extends Tool
             'since' => $schema->string()->description('Inclusive start date in YYYY-MM-DD format.'),
             'until' => $schema->string()->description('Inclusive end date in YYYY-MM-DD format.'),
             'catalog_page' => $schema->integer()->min(1)->max(10000),
+            'catalog_transition_page' => $schema->integer()->min(1)->max(10000),
+            'shipment_transition_page' => $schema->integer()->min(1)->max(10000),
             'shipment_page' => $schema->integer()->min(1)->max(10000),
         ];
     }

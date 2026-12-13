@@ -75,19 +75,37 @@ class CheckShipmentMovements
             }
             foreach ($rows as $row) {
                 $observation = $store->shipmentMovementObservations()->firstOrCreate(['identity' => $row['identity']], ['account_fingerprint' => ShipmentMovementObservation::accountFingerprint($store), 'shipment_id' => $row['shipment_id'], 'order_number' => $row['order_number'], 'carrier' => $row['carrier'], 'tracking_number' => $row['tracking_number'], 'classification' => $row['classification'], 'checked_at' => $row['captured_at']]);
+                $isFirstObservation = $observation->wasRecentlyCreated;
                 $observation = $store->shipmentMovementObservations()->whereKey($observation->id)->lockForUpdate()->firstOrFail();
                 if ($observation->checked_at->gt(CarbonImmutable::parse($row['captured_at']))) {
                     continue;
                 }
+                $progress = $row['last_progress_at'] === null ? null : CarbonImmutable::parse($row['last_progress_at'])->utc();
+                if ($progress !== null && $observation->last_progress_at !== null && $progress->lt($observation->last_progress_at)) {
+                    continue;
+                }
+                $previousClassification = $isFirstObservation ? null : $observation->classification;
                 $acceptance = $row['carrier_acceptance_at'] === null ? null : CarbonImmutable::parse($row['carrier_acceptance_at'])->utc();
                 if ($acceptance !== null && ($observation->carrier_acceptance_at === null || $acceptance->lt($observation->carrier_acceptance_at))) {
                     $observation->carrier_acceptance_at = $acceptance;
                 }
                 $observation->fill(['classification' => $row['classification'], 'checked_at' => $row['captured_at']]);
-                if ($row['last_progress_at'] !== null && $row['classification'] !== 'movement_unknown') {
-                    $observation->last_progress_at = CarbonImmutable::parse($row['last_progress_at'])->utc();
+                if ($progress !== null && $row['classification'] !== 'movement_unknown') {
+                    $observation->last_progress_at = $progress;
                 }
                 $observation->save();
+                if ($previousClassification !== $row['classification']) {
+                    DB::table('shipment_movement_transitions')->insert([
+                        'store_id' => $store->id,
+                        'account_fingerprint' => $observation->account_fingerprint,
+                        'case_fingerprint' => $row['fingerprint'],
+                        'shipment_id' => $row['shipment_id'],
+                        'order_number' => $row['order_number'],
+                        'previous_classification' => $previousClassification,
+                        'classification' => $row['classification'],
+                        'observed_at' => CarbonImmutable::parse($row['captured_at'])->utc(),
+                    ]);
+                }
                 if ($row['actionable']) {
                     $this->issues->handle($store, ['source_tool' => 'shipment_movement', 'fingerprint' => $row['fingerprint'], 'reference' => $row['order_number'], 'title' => 'Shipment movement needs review', 'priority' => in_array($row['classification'], ['carrier_exception', 'delivery_attempt'], true) ? 'high' : 'normal', 'payload' => $row], reopenIgnored: false, countOncePerDay: true);
                 } elseif ($row['resolves']) {

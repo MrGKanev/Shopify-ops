@@ -128,6 +128,32 @@ class McpClientTest extends TestCase
         $this->assertSame([], $result['observations']);
     }
 
+    public function test_catalog_archive_records_reversion_and_ignores_a_repeated_observation(): void
+    {
+        [$operator, $store] = $this->userWithStore(true, ['shopify_store' => 'example']);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_transitions')]);
+        config(['services.shopify.catalog_archive_stores' => 'example']);
+        $archive = app(ArchiveCatalogSearch::class);
+        foreach ([1000, 1200, 1000, 1000] as $price) {
+            $archive->handle($connection, 'search_catalog', [], new ToolResult([], false, ['products' => [[
+                'id' => 'gid://shopify/Product/101',
+                'variants' => [['id' => 'gid://shopify/ProductVariant/201', 'price' => ['currency' => 'USD', 'amount' => $price]]],
+            ]]]));
+        }
+
+        $this->assertDatabaseCount('mcp_catalog_observations', 2);
+        $this->assertDatabaseCount('mcp_catalog_transitions', 2);
+        $response = $this->withToken('ops_transitions')->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => ['name' => 'local-changes-tool', 'arguments' => []],
+        ])->assertOk()->assertJsonPath('result.isError', false);
+        $data = json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+        $deltas = array_map(fn (array $change): array => $change['variants'][0]['fields']['price'], $data['catalog_transitions']['changes']);
+        $this->assertSame([1200, 1000], array_column($deltas, 'before_minor'));
+        $this->assertSame([1000, 1200], array_column($deltas, 'after_minor'));
+    }
+
     public function test_klaviyo_aggregates_are_versioned_and_previous_authorizations_are_inaccessible(): void
     {
         [$operator, $store] = $this->userWithStore(true);

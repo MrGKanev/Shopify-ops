@@ -18,7 +18,7 @@ use Spatie\Activitylog\Models\Activity;
 #[IsReadOnly]
 class OrderTimelineTool extends Tool
 {
-    private const SOURCES = ['shopify', 'shipstation_push', 'shipment_movement', 'packing', 'case', 'case_entry'];
+    private const SOURCES = ['shopify', 'shipstation_push', 'shipment_movement', 'shipment_transition', 'packing', 'case', 'case_entry'];
 
     protected string $description = 'Read a unified newest-first timeline and source freshness for an exact order from the token store. Uses only recorded evidence; missing rows do not confirm absence upstream.';
 
@@ -74,6 +74,9 @@ class OrderTimelineTool extends Tool
             ->selectRaw('? AS source, id AS record_id, id AS subject_id, pushed_at AS event_at, pushed_at AS observed_at, status AS kind', ['shipstation_push']);
         $shipments = ShipmentMovementObservation::query()->where('store_id', $store->id)->whereIn('order_number', $names)->whereNotNull('checked_at')->toBase()
             ->selectRaw('? AS source, id AS record_id, id AS subject_id, checked_at AS event_at, checked_at AS observed_at, classification AS kind', ['shipment_movement']);
+        $movementTransitions = DB::table('shipment_movement_transitions')->where('store_id', $store->id)
+            ->where('account_fingerprint', ShipmentMovementObservation::accountFingerprint($store))->whereIn('order_number', $names)
+            ->selectRaw('? AS source, id AS record_id, id AS subject_id, observed_at AS event_at, observed_at, classification AS kind', ['shipment_transition']);
         $sessions = $store->packingSessions()->whereIn('order_number', $names);
         $packing = Activity::query()->where('log_name', 'operator-actions')
             ->where('subject_type', $sessions->getRelated()->getMorphClass())
@@ -86,7 +89,7 @@ class OrderTimelineTool extends Tool
             ->whereIn('operational_issue_id', $issues->select('id'))->toBase()
             ->selectRaw('? AS source, id AS record_id, operational_issue_id AS subject_id, created_at AS event_at, created_at AS observed_at, kind', ['case_entry']);
 
-        return $shopify->unionAll($pushes)->unionAll($shipments)->unionAll($packing)->unionAll($cases)->unionAll($entries);
+        return $shopify->unionAll($pushes)->unionAll($shipments)->unionAll($movementTransitions)->unionAll($packing)->unionAll($cases)->unionAll($entries);
     }
 
     /** @return array<string, mixed> */

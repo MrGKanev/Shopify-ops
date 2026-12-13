@@ -21,5 +21,6 @@
 
 ## Running it
 
+- [Local MCP data roadmap](mcp-local-data-roadmap.md) · data sources, archival policy and implementation stages
 - [Operations](operations.md) — queues, scheduled tasks, health, backups, dev checks
 - [Architecture](architecture.md) — project structure
