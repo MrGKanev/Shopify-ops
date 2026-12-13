@@ -6,6 +6,7 @@ use App\Integrations\Shopify\Contracts\ShopifyTransport;
 use App\Models\PackingSession;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Str;
+use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
 
 class PackingSessionTest extends TestCase
@@ -47,6 +48,10 @@ class PackingSessionTest extends TestCase
         $this->post(route('packing.store'), ['order_number' => '1001', 'restart' => 1])->assertSessionHasNoErrors();
         $this->assertSame(0, $session->fresh()->lines[0]['scanned']);
         $this->assertSame(1, $store->packingSessions()->count());
+        $archived = Activity::query()->forSubject($session)->where('description', 'restart_packing_session')->sole();
+        $this->assertSame(1, $archived->getProperty('generation'));
+        $this->assertSame(1, $archived->getProperty('lines.0.scanned'));
+
     }
 
     public function test_ambiguous_barcodes_incomplete_sources_and_cancelled_orders_are_refused(): void

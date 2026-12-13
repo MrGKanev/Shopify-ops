@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Application\Operations\DetectOrderWebhookIssues;
 use App\Application\Operations\RaiseOperationalIssue;
+use App\Application\Orders\RecordOrderObservation;
 use App\Models\WebhookEvent;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -22,12 +23,13 @@ class ProcessShopifyWebhookEvent implements ShouldQueue
 
     public function __construct(public int $eventId) {}
 
-    public function handle(RaiseOperationalIssue $issues, DetectOrderWebhookIssues $orderIssues): void
+    public function handle(RaiseOperationalIssue $issues, DetectOrderWebhookIssues $orderIssues, RecordOrderObservation $observations): void
     {
         $event = WebhookEvent::query()->with('store')->findOrFail($this->eventId);
         if ($event->status === 'processed') {
             return;
         }
+        $observations->webhook($event);
         $orderIssues->handle($event);
         $issue = $this->issueAttributes($event);
         $store = $event->store;

@@ -2,9 +2,12 @@
 
 namespace App\Integrations\Shopify;
 
+use App\Application\Orders\RecordOrderObservation;
 use App\Integrations\Shopify\Contracts\ShopifyAdminGateway;
 use App\Models\Store;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class ShopifyAdminClient implements ShopifyAdminGateway
 {
@@ -12,7 +15,10 @@ class ShopifyAdminClient implements ShopifyAdminGateway
 
     public const API_VERSION = ShopifyGraphqlTransport::API_VERSION;
 
-    public function __construct(private readonly ShopifyClientFactory $factory) {}
+    public function __construct(
+        private readonly ShopifyClientFactory $factory,
+        private readonly RecordOrderObservation $observations,
+    ) {}
 
     public function healthCheck(Store $store): array
     {
@@ -26,7 +32,21 @@ class ShopifyAdminClient implements ShopifyAdminGateway
 
     public function findByOrderNumbers(Store $store, array $orderNumbers): array
     {
-        return $this->factory->forStore($store)->findByOrderNumbers($orderNumbers);
+        $ordersByNumber = $this->factory->forStore($store)->findByOrderNumbers($orderNumbers);
+        if ($store->exists) {
+            $observedAt = now();
+            try {
+                foreach ($ordersByNumber as $orders) {
+                    foreach ($orders as $order) {
+                        $this->observations->handle($store->id, $order, 'shopify_batch_lookup', $observedAt);
+                    }
+                }
+            } catch (Throwable $exception) {
+                Log::warning('Shopify batch observations could not be saved.', ['store_id' => $store->id, 'exception_type' => $exception::class]);
+            }
+        }
+
+        return $ordersByNumber;
     }
 
     public function getOrderEvents(Store $store, string $orderId): array

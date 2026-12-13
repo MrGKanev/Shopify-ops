@@ -2,6 +2,7 @@
 
 namespace App\Application\Operations;
 
+use App\Application\Orders\RecordOrderObservation;
 use App\Models\LoginAttempt;
 use App\Models\NotificationDelivery;
 use App\Models\ReportRun;
@@ -18,6 +19,8 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class PruneOperationalData
 {
+    public function __construct(private readonly RecordOrderObservation $observations) {}
+
     /**
      * @param  array{webhook_payload_days: int, login_attempt_days: int, notification_delivery_days: int, run_log_days: int, report_run_days: int}  $retentionDays
      * @return array{webhook_payloads: int, login_attempts: int, notification_deliveries: int, run_logs: int, report_runs: int}
@@ -41,6 +44,10 @@ class PruneOperationalData
 
         if ($dryRun) {
             return array_map(fn (Builder $query): int => $query->count(), $queries);
+        }
+
+        foreach ((clone $queries['webhook_payloads'])->where('topic', 'like', 'orders/%')->lazyById() as $event) {
+            $this->observations->webhook($event);
         }
 
         return [

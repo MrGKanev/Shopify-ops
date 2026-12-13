@@ -2,8 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Integrations\Shopify\Contracts\ShopifyOrders;
+use App\Models\IssueEntry;
 use App\Models\McpAccessToken;
 use App\Models\OperationalIssue;
+use App\Models\OrderObservation;
+use App\Models\PackingSession;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\TestCase;
 
@@ -23,6 +27,104 @@ class McpServerTest extends TestCase
         $response->assertOk()->assertSee('My case')->assertDontSee('Other store secret');
         $this->assertNotNull($token->fresh()->last_used_at);
         $this->assertSame(0, $issue->entries()->count());
+    }
+
+    public function test_order_operations_only_returns_matching_evidence_from_the_token_store(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_order')]);
+        $issue = OperationalIssue::factory()->for($store)->create(['reference' => '#1001', 'title' => 'Matching audit case']);
+        $shipmentIssue = OperationalIssue::factory()->for($store)->create([
+            'source_tool' => 'shipstation_sync',
+            'payload' => ['order_number' => '1001', 'findings' => ['Tracking mismatch'], 'tracking_number' => 'private-tracking'],
+        ]);
+        OperationalIssue::factory()->create(['title' => 'Foreign case', 'payload' => ['order_number' => '1001']]);
+        OperationalIssue::factory()->for($store)->create(['title' => 'Similar order case', 'payload' => ['order_number' => '10012']]);
+        $packing = PackingSession::factory()->for($store)->create(['order_number' => '1001', 'scan_tokens' => ['dedupe-token' => 'TEE']]);
+        $other = PackingSession::factory()->create(['order_number' => '#1001']);
+        activity('operator-actions')->performedOn($packing)->withProperties(['generation' => 1])->log('restart_packing_session');
+        activity('operator-actions')->performedOn($other)->withProperties(['secret' => 'Foreign packing event'])->log('restart_packing_session');
+
+        $this->withToken('ops_order')->postJson('/mcp/ops', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])
+            ->assertOk()->assertSee('order-operations-tool');
+        $response = $this->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call',
+            'params' => ['name' => 'order-operations-tool', 'arguments' => ['order_number' => '#1001']],
+        ])->assertOk()->assertJsonPath('result.isError', false);
+        $evidence = json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame([$shipmentIssue->id, $issue->id], array_column($evidence['issues'], 'id'));
+        $this->assertSame(['findings' => ['Tracking mismatch']], $evidence['issues'][0]['evidence']);
+        $this->assertArrayNotHasKey('payload', $evidence['issues'][0]);
+        $this->assertSame(route('operational-issues.show', $issue, absolute: false), $evidence['issues'][1]['path']);
+        $this->assertSame([$packing->order_gid], array_column($evidence['packing_sessions'], 'order_gid'));
+        $this->assertSame([$packing->id], array_column($evidence['packing_history'], 'subject_id'));
+        $this->assertArrayNotHasKey('scan_tokens', $evidence['packing_sessions'][0]);
+    }
+
+    public function test_issue_tool_filters_overdue_cases_and_reads_older_entries(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_cases')]);
+        $issue = OperationalIssue::factory()->for($store)->create(['title' => 'Past due case', 'due_date' => today()->subDay()]);
+        OperationalIssue::factory()->for($store)->create(['title' => 'Due today case', 'due_date' => today()]);
+        OperationalIssue::factory()->for($store)->create(['title' => 'Closed case', 'status' => 'resolved', 'due_date' => today()->subDay()]);
+        IssueEntry::factory()->for($issue, 'issue')->create(['body' => 'First comment']);
+        IssueEntry::factory()->for($issue, 'issue')->count(30)->create(['body' => 'Recent comment']);
+        $call = fn (array $arguments) => $this->withToken('ops_cases')->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => ['name' => 'issue-tools', 'arguments' => $arguments],
+        ]);
+
+        $call(['overdue' => true])->assertOk()->assertSee('Past due case')->assertDontSee('Due today case')->assertDontSee('Closed case');
+        $call(['issue_id' => $issue->id])->assertOk()->assertSee('Recent comment')->assertDontSee('First comment');
+        $call(['issue_id' => $issue->id, 'page' => 2])->assertOk()->assertSee('First comment')->assertDontSee('Recent comment');
+    }
+
+    public function test_live_lookup_saves_a_reusable_order_observation_and_local_lookup_skips_shopify(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_lookup')]);
+        OrderObservation::factory()->create(['summary' => ['financial_status' => 'Foreign status']]);
+        $this->mock(ShopifyOrders::class)->shouldReceive('findByOrderNumber')->once()->withArgs(
+            fn ($lookupStore, string $number): bool => $lookupStore->is($store) && $number === '1001',
+        )->andReturn([['id' => '1001', 'name' => '#1001', 'financial_status' => 'paid']]);
+
+        $call = fn (bool $localOnly) => $this->withToken('ops_lookup')->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => ['name' => 'order-lookup-tool', 'arguments' => ['order_number' => '#1001', 'local_only' => $localOnly]],
+        ]);
+
+        $call(true)->assertOk()->assertDontSee('Foreign status');
+        $call(false)->assertOk()->assertSee('paid');
+        $call(true)->assertOk()->assertSee('paid')->assertSee('shopify_lookup')->assertDontSee('Foreign status');
+        $this->assertSame(1, OrderObservation::query()->where('store_id', $store->id)->count());
+    }
+
+    public function test_local_orders_returns_latest_observation_per_order_and_filters_inside_the_token_store(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_archive')]);
+        OrderObservation::factory()->for($store)->create(['observed_at' => today()->subDays(2)]);
+        OrderObservation::factory()->for($store)->create([
+            'observed_at' => today()->subDay(),
+            'summary' => ['financial_status' => 'refunded'],
+        ]);
+        OrderObservation::factory()->for($store)->create(['shopify_id' => '2002', 'order_number' => '2002', 'observed_at' => today()->subDays(2)]);
+        OrderObservation::factory()->create(['order_number' => 'foreign-order']);
+
+        $call = function (array $arguments): array {
+            $response = $this->withToken('ops_archive')->postJson('/mcp/ops', [
+                'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+                'params' => ['name' => 'local-orders-tool', 'arguments' => $arguments],
+            ])->assertOk()->assertJsonPath('result.isError', false);
+
+            return json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR)['orders'];
+        };
+
+        $this->assertSame(['1001', '2002'], array_column($call([]), 'order_number'));
+        $this->assertSame(['refunded'], array_column($call(['order_number' => '#1001', 'observed_since' => today()->subDay()->toDateString()]), 'financial_status'));
+        $this->assertSame(['2002'], array_column($call(['shopify_id' => '2002']), 'order_number'));
+        $this->assertSame([], $call(['observed_since' => today()->toDateString()]));
     }
 
     public function test_write_tool_previews_then_confirms_and_refuses_stale_or_cross_store_cases(): void

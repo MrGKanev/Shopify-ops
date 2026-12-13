@@ -8,7 +8,6 @@ Every added feature must retain direct community-source links, its observed dema
 
 | ID | New work | Demand signal | Priority |
 | --- | --- | --- | --- |
-| 18 | Missing package dimensions before label creation | [2 votes / 4 replies](https://community.shipstation.com/ideas/feature-request-add-package-dimensions-as-automation-rule-criteria-require-dimensions-before-label-creation-5914) | P3 / weak demand |
 | 4 | Independent receipt/restock reconciliation discovery | Repeated merchant requests through post #32 in April 2026 | P2 / independent evidence required |
 
 ## Repository coverage review — 2026-10-24
@@ -17,15 +16,8 @@ Reviewed routes, controllers, domain logic, Shopify queries, models/migrations, 
 
 | ID | Already implemented here | Actual remaining scope / disposition |
 | --- | --- | --- |
-| 18 | Package weight comparison and the print queue exist. | No missing-dimension worklist. |
 | 4 | [ShopifyReturns](app/Integrations/Shopify/ShopifyReturns.php) already fetches reverse lines, dispositions, quantities and locations; [ReturnExceptionAnalyzer](app/Domain/Reports/ReturnExceptionAnalyzer.php) checks approvals, received/unprocessed quantities and unfinished exchanges. | Discovery only: establish independent receipt evidence plus refund/restock joins. Current RESTOCKED dispositions count as receipt evidence, so they cannot independently prove a premature restock. Do not rebuild receipt collection or deadline checks. |
 
-
-## 18. Missing package dimensions before labels
-
-- [ ] Validate need, then list open ShipStation orders with missing or zero dimensions in the print queue.
-  - Demand: [Package dimensions as automation criteria](https://community.shipstation.com/ideas/feature-request-add-package-dimensions-as-automation-rule-criteria-require-dimensions-before-label-creation-5914), 2 votes / 4 replies, Under Review.
-  - Native check: confirm current automation criteria and required-field settings. This app cannot block label creation.
 
 ## 4. Independent receipt/restock reconciliation discovery
 
@@ -37,7 +29,7 @@ Deferred (2026-12-04): there is no independent receipt source yet. Revisit when 
   - The refund normalizers currently omit restock type/location details, while the return collector already fetches dispositions/locations. Verify the missing join and independent evidence rather than recollecting existing data. Missing evidence means “unverified”, not proof of error. Keep cancellation/unfulfilled restocks distinct from physical returns.
   - Done when findings link source events and staff can record a reviewed disposition. Start read-only; inventory corrections require a separately reviewed workflow.
 
-#4 and #18 need validated demand first.
+#4 needs validated demand first.
 
 Out of scope: customer-facing portals and other customer-facing pages. This is an internal operations app.
 
@@ -46,18 +38,19 @@ Out of scope: customer-facing portals and other customer-facing pages. This is a
 The review had no coverage tool; it went by test references and manual reading.
 
 - [ ] Validation tests per Form Request: added targeted boundary and malformed-input tests across reports, settings, orders, claims, billing and inventory; individual rules and combinations are not yet exhaustively covered.
-- [x] Review health checks (`app/Application/Health`) for failure paths.
-- [x] Review backup, restore and verify commands. SQLite restore must run with other database processes stopped; a later file-write failure can still leave a partially restored backup.
-- [x] Review the installer (`InitialApplicationInstaller`, `ops:install`, `/install`).
-- [x] Review middleware (active store, installation authorization, session revocation, security headers).
-- [x] Deepen tests for sales reconciliation, authorization exposure and customs declared value; live integration verification remains open below.
-- [x] ShipStation reads reject missing lists or page counts for order lookup, order shipments, and unscoped shipment and voided-shipment reads; live API verification remains open.
 - [ ] Recover report digest claims after a process stops between claiming a day and dispatching its job, without duplicating partially queued notifications.
+  - Replace the single `stores.report_digest_sent_on` claim with durable per-store, per-day execution state and a unique constraint. Preserve the existing daily suppression behavior during migration.
+  - Persist the work to be dispatched together with the claim in one database transaction (transactional outbox); retry pending work with a scheduled recovery process. A process stopping before dispatch must leave recoverable work, including any operational report inputs and run identity.
+  - Track each recipient separately with a stable store/day/recipient identity and the exact sections to send. Make concurrent dispatch and retries idempotent, including when some recipients have already been queued. Preserve the current behavior that a day with no matching recipients can be retried later.
+  - Define how enqueueing and the durable state become consistent for every supported queue driver. An outbox alone does not make a database write and a Redis/SQS enqueue atomic; use an atomic same-database queue transaction or an explicitly designed idempotent consumer and reconciliation strategy. Never automatically resend an outcome whose enqueue or delivery is ambiguous without a documented duplicate-versus-missed-delivery policy.
+  - Cover crashes before and after the claim, report creation, dispatch, and each recipient enqueue; test simultaneous command runs, partial recipient failure, retries, empty digests, day rollover, and database and Redis queue behavior. Verify that recovery does not regenerate an already completed operational report or duplicate notifications.
+  - Document that acceptance into a queue and actual email delivery are different: exactly-once delivery cannot be guaranteed across an external mail provider without a provider-supported idempotency mechanism. Expose ambiguous and failed states for operator review rather than silently marking them successful.
 
 ## Open verification and follow-ups
 
 Built features are recorded in [CHANGELOG.md](CHANGELOG.md). Still open:
 
+- Missing package dimensions ([demand](https://community.shipstation.com/ideas/feature-request-add-package-dimensions-as-automation-rule-criteria-require-dimensions-before-label-creation-5914)): verify on a live account how unset dimensions are returned (the API documentation does not say). ShipStation's native automation and required-field settings were not checked. Orders awaiting payment are not read.
 - Sales to Payments Reconciliation ([demand](https://community.shopify.com/c/accounting-and-taxes/anyone-else-notice-that-the-new-returns-system-breaks-all-of/m-p/2497084)): verify on a live store (sale-record signs, store-credit and gift-card gateways, ledger date filter, permissions, query cost). No date-range or bulk run, saved review state, or Order Contribution costs and labels; disputes or adjustments dated outside the payment windows can be missed.
 - Authorization Exposure ([demand](https://community.shopify.com/t/hold-fulfillment-orders-when-a-payment-authorization-expires/584668)): verify on a live store. Shopify returns authorization expiry only to Plus stores; no scheduled runs or alerts; pending and partially refunded orders are not read; orders older than 60 days need `read_all_orders`.
 - Packaging materials ([demand](https://community.shipstation.com/ideas/add-inventory-tracking-for-packaging-materials-4540/index2.html)): no package-to-material recipes or shipment-derived usage estimates.

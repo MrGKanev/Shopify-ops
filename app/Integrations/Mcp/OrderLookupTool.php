@@ -3,6 +3,8 @@
 namespace App\Integrations\Mcp;
 
 use App\Application\Orders\LoadOrderForRemediation;
+use App\Application\Orders\RecordOrderObservation;
+use App\Models\OrderObservation;
 use App\Models\Store;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
@@ -16,15 +18,25 @@ use Throwable;
 #[IsReadOnly]
 class OrderLookupTool extends Tool
 {
-    protected string $description = 'Read a Shopify order summary from the token store. Returns statuses and line items; makes no external changes.';
+    protected string $description = 'Read a Shopify order summary from the token store. Set local_only=true to read the latest saved observation without contacting Shopify. Live results are saved locally.';
 
-    public function handle(Request $request, LoadOrderForRemediation $orders): Response
+    public function handle(Request $request, LoadOrderForRemediation $orders, RecordOrderObservation $observations): Response
     {
-        $input = $request->validate(['order_number' => ['required', 'string', 'max:100']]);
+        $input = $request->validate(['order_number' => ['required', 'string', 'max:100'], 'local_only' => ['nullable', 'boolean']]);
         $store = request()->attributes->get('activeStore');
         abort_unless($store instanceof Store, 401);
+        if ($input['local_only'] ?? false) {
+            $number = ltrim(trim($input['order_number']), '#');
+            $observation = OrderObservation::query()->where('store_id', $store->id)->where('order_number', $number)
+                ->latest('observed_at')->latest('id')->first(['shopify_id', 'source', 'first_observed_at', 'observed_at', 'summary']);
+
+            return Response::json(['order_number' => $number, 'observation' => $observation]);
+        }
+
         try {
             $order = $orders->shopify($store, $input['order_number']);
+
+            $observations->handle($store->id, $order, 'shopify_lookup', now());
 
             return Response::json(Arr::only($order, ['id', 'name', 'order_number', 'financial_status', 'fulfillment_status', 'cancelled_at', 'line_items', 'updated_at']));
         } catch (Throwable $exception) {
@@ -37,6 +49,6 @@ class OrderLookupTool extends Tool
     /** @return array<string, mixed> */
     public function schema(JsonSchema $schema): array
     {
-        return ['order_number' => $schema->string()->required()];
+        return ['order_number' => $schema->string()->required(), 'local_only' => $schema->boolean()];
     }
 }

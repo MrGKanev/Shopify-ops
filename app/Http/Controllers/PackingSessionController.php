@@ -28,8 +28,14 @@ class PackingSessionController extends Controller
             $session = DB::transaction(function () use ($store, $snapshot, $request) {
                 $session = $store->packingSessions()->lockForUpdate()->firstOrNew(['order_gid' => $snapshot['order_gid']]);
                 if (! $session->exists || $request->boolean('restart')) {
+                    if ($session->exists) {
+                        activity('operator-actions')->causedBy($request->user())->performedOn($session)
+                            ->withProperties($session->only(['order_number', 'generation', 'status', 'lines', 'verified_at']))
+                            ->log('restart_packing_session');
+                    }
                     $session->fill([...$snapshot, 'created_by' => $this->authenticatedUser($request)->id, 'scan_tokens' => [], 'status' => 'packing', 'verified_at' => null, 'generation' => $session->exists ? $session->generation + 1 : 1])->save();
-                    activity('operator-actions')->causedBy($request->user())->performedOn($session)->log('start_packing_session');
+                    activity('operator-actions')->causedBy($request->user())->performedOn($session)
+                        ->withProperties($session->only(['order_number', 'generation']))->log('start_packing_session');
                 } elseif ($session->fingerprint !== $snapshot['fingerprint']) {
                     throw ValidationException::withMessages(['packing' => __('The order changed. Select restart to clear scans and load its current items.')]);
                 }
@@ -78,7 +84,8 @@ class PackingSessionController extends Controller
             }
             if ($model->status !== 'verified') {
                 $model->update(['status' => 'verified', 'verified_at' => now()]);
-                activity('operator-actions')->causedBy($request->user())->performedOn($model)->withProperties(['order_number' => $model->order_number])->log('verify_packing_session');
+                activity('operator-actions')->causedBy($request->user())->performedOn($model)
+                    ->withProperties($model->only(['order_number', 'generation', 'verified_at']))->log('verify_packing_session');
             }
         });
 

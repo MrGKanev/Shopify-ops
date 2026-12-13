@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\IssueStatus;
 use App\Jobs\ProcessShopifyWebhookEvent;
+use App\Models\OrderObservation;
 use App\Models\Store;
 use App\Models\WebhookEvent;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -37,6 +38,24 @@ class ProcessShopifyWebhookEventTest extends TestCase
 
         $this->assertSame('processed', $event->fresh()->status);
         $this->assertDatabaseCount('operational_issues', 0);
+    }
+
+    public function test_order_history_survives_webhook_pruning_and_backfill_is_idempotent(): void
+    {
+        $event = WebhookEvent::factory()->create(['topic' => 'orders/updated', 'payload' => [
+            'id' => 1001, 'name' => '#1001', 'financial_status' => 'paid', 'email' => 'private@example.test',
+            'line_items' => [['sku' => 'TEE', 'quantity' => 2, 'properties' => [['value' => 'private']]]],
+        ]]);
+        $this->artisan('ops:backfill-order-observations')->expectsOutput('Saved 1 order observations.')->assertSuccessful();
+        ProcessShopifyWebhookEvent::dispatchSync($event->id);
+        $event->update(['payload' => [], 'payload_pruned_at' => now()]);
+        $this->artisan('ops:backfill-order-observations')->expectsOutput('Saved 0 order observations.')->assertSuccessful();
+
+        $observation = OrderObservation::query()->sole();
+        $this->assertSame($event->store_id, $observation->store_id);
+        $this->assertSame('1001', $observation->order_number);
+        $this->assertSame(['name' => '#1001', 'financial_status' => 'paid', 'line_items' => [['sku' => 'TEE', 'quantity' => 2]]], $observation->summary);
+        $this->assertStringNotContainsString('paid', $observation->getRawOriginal('summary'));
     }
 
     public function test_terminal_failure_records_only_the_exception_category(): void

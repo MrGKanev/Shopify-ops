@@ -3,6 +3,8 @@
 namespace Tests\Feature\Integrations\Shopify;
 
 use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
+use App\Models\OrderObservation;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
@@ -11,7 +13,7 @@ use Tests\TestCase;
 
 class ShopifyOrderLookupClientTest extends TestCase
 {
-    use BuildsShopifyAdminClient;
+    use BuildsShopifyAdminClient, LazilyRefreshDatabase;
 
     public function test_finds_an_order_number_and_returns_the_legacy_order_shape(): void
     {
@@ -136,10 +138,20 @@ class ShopifyOrderLookupClientTest extends TestCase
             ]),
         ]);
 
+        $store = $this->store();
+        $store->save();
         $result = $this->client()->findByOrderNumbers(
-            $this->store(),
+            $store,
             ['#1001', '1001', ' #1002 ', ''],
         );
+
+        $observation = OrderObservation::query()->sole();
+        $this->assertSame($store->id, $observation->store_id);
+        $this->assertSame('shopify_batch_lookup', $observation->source);
+        $this->assertSame('1001', $observation->order_number);
+        $this->assertArrayNotHasKey('email', $observation->summary);
+        $this->assertArrayNotHasKey('shipping_address', $observation->summary);
+        Http::assertSentCount(1);
 
         $this->assertSame([1001, 1002], array_keys($result));
         $this->assertSame('#1001', $result['1001'][0]['name']);

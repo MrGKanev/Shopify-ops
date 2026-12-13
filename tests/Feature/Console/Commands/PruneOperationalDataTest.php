@@ -4,6 +4,7 @@ namespace Tests\Feature\Console\Commands;
 
 use App\Models\LoginAttempt;
 use App\Models\NotificationDelivery;
+use App\Models\OrderObservation;
 use App\Models\ReportRun;
 use App\Models\RunLog;
 use App\Models\Store;
@@ -27,7 +28,7 @@ class PruneOperationalDataTest extends TestCase
     public function test_it_clears_old_webhook_payloads_and_deletes_old_history(): void
     {
         $store = Store::factory()->create();
-        $oldEvent = WebhookEvent::factory()->for($store)->create(['occurred_at' => now()->subDays(31), 'payload' => ['email' => 'buyer@example.com']]);
+        $oldEvent = WebhookEvent::factory()->for($store)->create(['occurred_at' => now()->subDays(31), 'payload' => ['id' => 1001, 'name' => '#1001', 'email' => 'buyer@example.com']]);
         $recentEvent = WebhookEvent::factory()->for($store)->create(['occurred_at' => now()->subDays(5), 'payload' => ['email' => 'recent@example.com']]);
         $oldAttempt = $this->loginAttempt('10.0.0.1', now()->subDays(91));
         $bannedAttempt = $this->loginAttempt('10.0.0.2', now()->subDays(91), bannedUntil: now()->addDay());
@@ -43,6 +44,7 @@ class PruneOperationalDataTest extends TestCase
 
         $this->assertSame([], $oldEvent->fresh()->payload);
         $this->assertNotNull($oldEvent->fresh()->payload_pruned_at);
+        $this->assertSame(['name' => '#1001'], OrderObservation::query()->sole()->summary);
         $this->assertSame(['email' => 'recent@example.com'], $recentEvent->fresh()->payload);
         $this->assertNull($oldAttempt->fresh());
         $this->assertNotNull($bannedAttempt->fresh());
