@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Integrations\Mcp\ArchiveCatalogSearch;
 use App\Integrations\Mcp\ArchiveKlaviyoResult;
+use App\Integrations\Mcp\ArchiveRefreshState;
 use App\Integrations\Mcp\RemoteMcpClient;
 use App\Models\McpAccessToken;
 use App\Models\McpCatalogObservation;
@@ -13,6 +14,7 @@ use App\Models\OrderObservation;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Laravel\Mcp\Client\Exceptions\OAuthException;
 use Laravel\Mcp\Client\OAuth\OAuthClient;
@@ -128,6 +130,32 @@ class McpClientTest extends TestCase
         $this->assertSame([], $result['observations']);
     }
 
+    public function test_catalog_archive_records_reversion_and_ignores_a_repeated_observation(): void
+    {
+        [$operator, $store] = $this->userWithStore(true, ['shopify_store' => 'example']);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_transitions')]);
+        config(['services.shopify.catalog_archive_stores' => 'example']);
+        $archive = app(ArchiveCatalogSearch::class);
+        foreach ([1000, 1200, 1000, 1000] as $price) {
+            $archive->handle($connection, 'search_catalog', [], new ToolResult([], false, ['products' => [[
+                'id' => 'gid://shopify/Product/101',
+                'variants' => [['id' => 'gid://shopify/ProductVariant/201', 'price' => ['currency' => 'USD', 'amount' => $price]]],
+            ]]]));
+        }
+
+        $this->assertDatabaseCount('mcp_catalog_observations', 2);
+        $this->assertDatabaseCount('mcp_catalog_transitions', 2);
+        $response = $this->withToken('ops_transitions')->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => ['name' => 'local-changes-tool', 'arguments' => []],
+        ])->assertOk()->assertJsonPath('result.isError', false);
+        $data = json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+        $deltas = array_map(fn (array $change): array => $change['variants'][0]['fields']['price'], $data['catalog_transitions']['changes']);
+        $this->assertSame([1200, 1000], array_column($deltas, 'before_minor'));
+        $this->assertSame([1000, 1200], array_column($deltas, 'after_minor'));
+    }
+
     public function test_klaviyo_aggregates_are_versioned_and_previous_authorizations_are_inaccessible(): void
     {
         [$operator, $store] = $this->userWithStore(true);
@@ -159,10 +187,54 @@ class McpClientTest extends TestCase
         $this->postJson('/mcp/ops', $message)->assertOk()->assertDontSee('campaign-one');
     }
 
+    public function test_refresh_archive_rolls_back_page_and_checkpoint_together_and_reclaims_expired_attempts(): void
+    {
+        [$operator, $store] = $this->userWithStore(true, ['shopify_store' => 'example']);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
+        $states = app(ArchiveRefreshState::class);
+        $key = $states->key($connection, 'example', 'search_catalog', []);
+        Cache::store('database')->put($key, ['cursor' => 'legacy-cursor', 'pages' => 1], 60);
+        $attempt = $states->claim($connection, $key);
+        $this->assertSame('legacy-cursor', $attempt['state']['cursor']);
+        $this->assertNull($states->claim($connection, $key));
+        try {
+            $states->finish($connection, $key, $attempt['id'], ['status' => 'complete'], 1, function () use ($connection): int {
+                McpCatalogObservation::factory()->create(['mcp_connection_id' => $connection->id]);
+                throw new \RuntimeException('simulated interruption during commit');
+            });
+            $this->fail('The archive transaction should fail.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('simulated interruption during commit', $exception->getMessage());
+        }
+        $this->assertDatabaseCount('mcp_catalog_observations', 0);
+        $this->assertSame('running', $states->get($key)['status']);
+        $this->assertSame('legacy-cursor', $states->get($key)['cursor']);
+        Cache::store('database')->forget($key);
+
+        $this->travel(11)->minutes();
+        $this->assertSame('stale', $states->get($key)['status']);
+        $retry = $states->claim($connection, $key);
+        $this->assertSame('legacy-cursor', $retry['state']['cursor']);
+        $this->assertSame(['running', 'stale'], array_column($states->recentAttempts($key), 'status'));
+        $this->expectExceptionMessage('MCP archive run no longer holds the checkpoint lease.');
+        $states->finish($connection, $key, $attempt['id'], ['status' => 'complete'], 1);
+    }
+
     public function test_scheduled_catalog_refresh_resumes_one_page_at_a_time_after_a_failure(): void
     {
         [$operator, $store] = $this->userWithStore(true, ['shopify_store' => 'example']);
         $connection = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_refresh')]);
+        [$otherOperator, $otherStore] = $this->userWithStore(true, ['shopify_store' => 'another']);
+        McpAccessToken::factory()->for($otherStore)->for($otherOperator)->create(['token_hash' => hash('sha256', 'ops_other_refresh')]);
+        $status = function (string $token): array {
+            $response = $this->withToken($token)->postJson('/mcp/ops', [
+                'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+                'params' => ['name' => 'archive-refresh-status-tool', 'arguments' => []],
+            ])->assertOk()->assertJsonPath('result.isError', false)->assertDontSee('page-two');
+
+            return json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR)['profiles'];
+        };
         config([
             'services.shopify.catalog_archive_stores' => 'example',
             'mcp-archive.refresh_profiles' => [[
@@ -173,6 +245,9 @@ class McpClientTest extends TestCase
         $this->fakeCatalog([['id' => 'gid://shopify/Product/101']], ['has_next_page' => true, 'cursor' => 'page-two']);
         $this->artisan('mcp:refresh-archive')->expectsOutput("{$connection->id} search_catalog: partial")->assertSuccessful();
         $this->assertDatabaseCount('mcp_catalog_observations', 1);
+        $this->assertSame('partial', $status('ops_refresh')[0]['status']);
+        $this->assertTrue($status('ops_refresh')[0]['has_pending_page']);
+        $this->assertSame([], $status('ops_other_refresh'));
 
         $this->travel(1)->hour();
         Http::swap(new Factory);
@@ -187,6 +262,21 @@ class McpClientTest extends TestCase
         Http::assertSent(fn (Request $request): bool => $request['method'] === 'tools/call'
             && $request['params']['arguments']['catalog']['pagination']['cursor'] === 'page-two');
         $this->assertDatabaseCount('mcp_catalog_observations', 2);
+        $profile = $status('ops_refresh')[0];
+        $this->assertSame('complete', $profile['status']);
+        $this->assertSame(2, $profile['last_completed_pages']);
+        $this->assertSame(2, $profile['last_completed_rows']);
+        $this->assertSame(2, $profile['last_completed_archived_rows']);
+        $this->assertSame(['complete', 'failed', 'partial'], array_column($profile['recent_attempts'], 'status'));
+        $this->assertFalse($profile['has_pending_page']);
+
+        Http::swap(new Factory);
+        $this->fakeCatalog([['id' => 'gid://shopify/Product/103']], ['has_next_page' => true]);
+        $this->artisan('mcp:refresh-archive --backfill=0')->expectsOutput("{$connection->id} search_catalog: failed")->assertFailed();
+        $this->assertDatabaseCount('mcp_catalog_observations', 2);
+        $afterFailure = $status('ops_refresh')[0];
+        $this->assertSame('invalid_cursor', $afterFailure['last_failure_category']);
+        $this->assertSame($profile['last_success_at'], $afterFailure['last_success_at']);
 
         $this->travel(366)->days();
         $this->artisan('mcp:refresh-archive --prune')->assertSuccessful();

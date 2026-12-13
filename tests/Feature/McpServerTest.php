@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\Models\IssueEntry;
 use App\Models\McpAccessToken;
+use App\Models\McpCatalogObservation;
+use App\Models\McpConnection;
 use App\Models\OperationalIssue;
 use App\Models\OrderObservation;
 use App\Models\PackingSession;
@@ -125,6 +127,88 @@ class McpServerTest extends TestCase
         $this->assertSame(['refunded'], array_column($call(['order_number' => '#1001', 'observed_since' => today()->subDay()->toDateString()]), 'financial_status'));
         $this->assertSame(['2002'], array_column($call(['shopify_id' => '2002']), 'order_number'));
         $this->assertSame([], $call(['observed_since' => today()->toDateString()]));
+    }
+
+    public function test_order_timeline_merges_sources_paginates_globally_and_reports_local_freshness(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_timeline')]);
+        $issue = OperationalIssue::factory()->for($store)->create([
+            'reference' => '#1001', 'first_seen_at' => now()->subDays(3), 'last_seen_at' => now()->subDays(2),
+        ]);
+        OrderObservation::factory()->for($store)->create(['first_observed_at' => now()->subDays(4), 'observed_at' => now()]);
+        OrderObservation::factory()->create(['source' => 'foreign_source']);
+        $store->pushLogs()->create(['order_number' => '1001', 'shopify_id' => '1001', 'shipstation_order_id' => '2001',
+            'pushed_at' => now()->subDay(), 'status' => 'success']);
+        IssueEntry::factory()->for($issue, 'issue')->count(30)->create(['kind' => 'comment', 'body' => 'Private note']);
+        $call = function (int $page): array {
+            $response = $this->withToken('ops_timeline')->postJson('/mcp/ops', [
+                'jsonrpc' => '2.0', 'id' => $page, 'method' => 'tools/call',
+                'params' => ['name' => 'order-timeline-tool', 'arguments' => ['order_number' => '#1001', 'page' => $page]],
+            ])->assertOk()->assertJsonPath('result.isError', false)->assertDontSee('Private note')->assertDontSee('foreign_source');
+
+            return json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+        };
+
+        $first = $call(1);
+        $second = $call(2);
+        $this->assertSame(array_fill(0, 30, 'case_entry'), array_column($first['events'], 'source'));
+        $this->assertTrue($first['has_more']);
+        $this->assertSame(['shipstation_push', 'case', 'shopify'], array_column($second['events'], 'source'));
+        $this->assertFalse($second['has_more']);
+        $freshness = array_column($first['freshness'], null, 'source');
+        $this->assertSame(now()->toDateTimeString(), $freshness['shopify']['latest_observed_at']);
+        $this->assertSame('no_local_record', $freshness['shipment_movement']['status']);
+        $this->assertSame($first['freshness'], $second['freshness']);
+    }
+
+    public function test_local_changes_compares_catalog_versions_only_in_scope_and_reports_new_shipment_cases(): void
+    {
+        [$operator, $store] = $this->userWithStore(true, ['shopify_store' => 'example']);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_changes')]);
+        config(['services.shopify.catalog_archive_stores' => 'example']);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
+        $create = function (int $daysAgo, string $scope, int $price, string $currency, bool $available, string $title) use ($connection): void {
+            McpCatalogObservation::factory()->create([
+                'mcp_connection_id' => $connection->id,
+                'scope_hash' => $scope,
+                'first_observed_at' => today()->subDays($daysAgo),
+                'observed_at' => today()->subDays($daysAgo),
+                'summary' => ['title' => $title, 'variants' => [[
+                    'id' => 'gid://shopify/ProductVariant/1', 'sku' => 'TEE', 'amount_minor' => $price, 'currency' => $currency, 'available' => $available,
+                ]]],
+            ]);
+        };
+        $create(3, 'market-us', 1000, 'USD', true, 'Tee');
+        $create(2, 'market-us', 1200, 'USD', true, 'Tee');
+        $create(1, 'market-us', 1500, 'USD', false, 'Tee');
+        $create(1, 'market-eu', 5000, 'EUR', false, 'Unmatched market');
+        $create(2, 'mixed-currency', 1000, 'USD', true, 'Currency changed');
+        $create(1, 'mixed-currency', 1500, 'EUR', true, 'Currency changed');
+        McpCatalogObservation::factory()->create(['summary' => ['title' => 'Foreign product']]);
+
+        $issue = OperationalIssue::factory()->for($store)->create([
+            'source_tool' => 'shipment_movement', 'reference' => '#1001',
+            'payload' => ['shipment_id' => '2001', 'classification' => 'carrier_exception', 'tracking_number' => 'private-tracking'],
+        ]);
+        IssueEntry::factory()->for($issue, 'issue')->create(['kind' => 'opened', 'created_at' => today()->subDay()->endOfDay()]);
+        IssueEntry::factory()->for($issue, 'issue')->create(['kind' => 'comment']);
+        $foreign = OperationalIssue::factory()->create(['source_tool' => 'shipment_movement', 'reference' => 'foreign-shipment']);
+        IssueEntry::factory()->for($foreign, 'issue')->create(['kind' => 'opened']);
+
+        $response = $this->withToken('ops_changes')->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => ['name' => 'local-changes-tool', 'arguments' => ['until' => today()->subDay()->toDateString()]],
+        ])->assertOk()->assertJsonPath('result.isError', false)->assertDontSee('foreign-shipment')->assertDontSee('private-tracking');
+        $result = json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('local_records_only', $result['coverage']);
+        $this->assertSame(['Tee'], array_column($result['catalog']['changes'], 'title'));
+        $this->assertSame([
+            'price' => ['before_minor' => 1200, 'after_minor' => 1500, 'currency' => 'USD'],
+            'availability' => ['before' => true, 'after' => false],
+        ], $result['catalog']['changes'][0]['variants'][0]['fields']);
+        $this->assertSame([$issue->id], array_column($result['shipments']['changes'], 'issue_id'));
+        $this->assertSame(route('operational-issues.show', $issue, absolute: false), $result['shipments']['changes'][0]['path']);
     }
 
     public function test_write_tool_previews_then_confirms_and_refuses_stale_or_cross_store_cases(): void

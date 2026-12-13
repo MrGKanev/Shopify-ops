@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Integrations\Mcp;
+
+use App\Models\McpAccessToken;
+use App\Models\Store;
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
+use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+
+#[IsReadOnly]
+class ArchiveRefreshStatusTool extends Tool
+{
+    protected string $description = 'Read your configured archive refresh status, most recent successful finish and checkpoint progress for the token store. No external requests.';
+
+    public function handle(Request $request, ArchiveRefreshState $states): Response
+    {
+        $store = request()->attributes->get('activeStore');
+        $token = request()->attributes->get('mcpToken');
+        abort_unless($store instanceof Store && $token instanceof McpAccessToken, 401);
+
+        $connections = $store->mcpConnections()->where('user_id', $token->user_id)->get()->keyBy('id');
+        $shop = (string) $store->shopify_store;
+        $profiles = [];
+        foreach ((array) config('mcp-archive.refresh_profiles') as $index => $profile) {
+            $id = data_get($profile, 'connection_id');
+            $tool = data_get($profile, 'tool');
+            $target = data_get($profile, 'target');
+            $arguments = data_get($profile, 'arguments', []);
+            if (! is_int($id) || ! is_string($tool) || ! is_array($arguments) || ! is_string($target) || $target === '') {
+                continue;
+            }
+            $connection = $connections->get($id);
+            if ($connection === null || ! $states->allows($connection, $shop, $target, $tool)) {
+                continue;
+            }
+            $key = $states->key($connection, $shop, $tool, $arguments);
+            $profiles[] = ['profile_index' => $index, 'provider' => $connection->provider, 'tool' => $tool, ...$states->summary($states->get($key)), 'recent_attempts' => $states->recentAttempts($key)];
+        }
+
+        return Response::json(['profiles' => $profiles]);
+    }
+}

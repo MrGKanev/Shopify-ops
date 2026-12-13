@@ -16,11 +16,11 @@ class ArchiveKlaviyoResult
         'bounced', 'bounced_rate', 'spam_complaints', 'spam_complaint_rate'];
 
     /** @param array<string, mixed> $arguments */
-    public function handle(McpConnection $connection, string $tool, array $arguments, ToolResult $result): void
+    public function handle(McpConnection $connection, string $tool, array $arguments, ToolResult $result): int
     {
         $authorization = $connection->credentials['authorization_id'] ?? null;
         if ($connection->provider !== 'klaviyo' || ! is_string($authorization) || $result->isError || ! in_array($tool, self::TOOLS, true)) {
-            return;
+            return 0;
         }
         $response = $result->structuredContent ?? json_decode($result->text(), true, 32);
         $kind = str_contains($tool, 'campaign') ? 'campaign' : 'flow';
@@ -29,7 +29,7 @@ class ArchiveKlaviyoResult
             ? (data_get($response, 'data.attributes.results') ?? data_get($response, 'results'))
             : (data_get($response, 'data') ?? data_get($response, $kind.'s') ?? data_get($response, $kind));
         if (! is_array($rows)) {
-            return;
+            return 0;
         }
         if (! $report && isset($rows['id'])) {
             $rows = [$rows];
@@ -61,7 +61,7 @@ class ArchiveKlaviyoResult
             }
         }
         if ($selected === []) {
-            return;
+            return 0;
         }
         $context = [];
         foreach (['timeframe.start', 'timeframe.end', 'timeframe.key', 'timezone', 'currency', 'conversion_metric_id', 'attribution_window'] as $field) {
@@ -90,5 +90,7 @@ class ArchiveKlaviyoResult
         if (! $saved->wasRecentlyCreated) {
             McpKlaviyoObservation::query()->whereKey($saved->id)->where('observed_at', '<', $now)->update(['observed_at' => $now]);
         }
+
+        return count($selected);
     }
 }

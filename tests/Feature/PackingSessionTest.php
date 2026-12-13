@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Integrations\Shopify\Contracts\ShopifyTransport;
+use App\Models\McpAccessToken;
 use App\Models\PackingSession;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Str;
@@ -100,6 +101,33 @@ class PackingSessionTest extends TestCase
         $this->assertNull($session->fresh()->verified_at);
         $this->post(route('packing.scan', $session), ['code' => 'TEE', 'token' => (string) Str::uuid(), 'generation' => 2])->assertSessionHasNoErrors();
         $this->assertSame(1, $session->fresh()->lines[0]['scanned']);
+    }
+
+    public function test_packaging_measurements_are_local_idempotent_and_preserved_across_generations(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $this->mock(ShopifyTransport::class)->shouldReceive('graphql')->times(2)->andReturn($this->order());
+        $this->actingAs($operator)->post(route('packing.store'), ['order_number' => '1001'])->assertRedirect();
+        $session = $store->packingSessions()->sole();
+        $input = ['generation' => 1, 'submission_id' => (string) Str::uuid(), 'package_number' => 1,
+            'weight_g' => 600, 'length_mm' => 150, 'width_mm' => 100, 'height_mm' => 80];
+        $this->post(route('packing.measure', $session), $input)->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('packing.measure', $session), $input)->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('packing.measure', $session), [...$input, 'weight_g' => 601])->assertSessionHasErrors('weight_g');
+        $this->assertSame(600, $session->measurements()->sole()->weight_g);
+        $this->get(route('packing.show', $session))->assertOk()->assertSeeText('Measured packages')->assertSeeText('600');
+
+        $this->post(route('packing.store'), ['order_number' => '1001', 'restart' => 1])->assertSessionHasNoErrors();
+        $this->post(route('packing.measure', $session), $input)->assertSessionHasErrors('packing');
+        $this->post(route('packing.measure', $session), [...$input, 'generation' => 2, 'submission_id' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $this->assertSame([1, 2], $session->measurements()->orderBy('id')->pluck('generation')->all());
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_measure')]);
+        $this->withToken('ops_measure')->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => ['name' => 'order-operations-tool', 'arguments' => ['order_number' => '1001']],
+        ])->assertOk()->assertJsonPath('result.isError', false)->assertSee('package_measurements')->assertSee('weight_g')->assertDontSee($input['submission_id']);
+
+        $this->post(route('packing.measure', PackingSession::factory()->create()), $input)->assertNotFound();
     }
 
     /** @return array<string, mixed> */

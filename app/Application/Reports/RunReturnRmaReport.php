@@ -13,7 +13,7 @@ use Carbon\CarbonImmutable;
 
 class RunReturnRmaReport
 {
-    public function __construct(private readonly ShopifyPayments $shopify, private readonly ReturnRmaAnalyzer $analyzer, private readonly ShopifyReturns $returns, private readonly ReturnExceptionAnalyzer $exceptions, private readonly SyncReturnExceptionIssues $issues) {}
+    public function __construct(private readonly ShopifyPayments $shopify, private readonly ReturnRmaAnalyzer $analyzer, private readonly ShopifyReturns $returns, private readonly ReturnExceptionAnalyzer $exceptions, private readonly SyncReturnExceptionIssues $issues, private readonly CompareReturnReceipts $warehouseReceipts) {}
 
     /** @param array{approval_days: int, processing_days: int, exchange_days: int}|null $policy
      * @return ReportResult<array<string, mixed>> */
@@ -34,6 +34,6 @@ class RunReturnRmaReport
         $rows = $this->exceptions->analyze($returns['returns'], $policy, $checkedAt);
         $this->issues->handle($store, $rows, array_column($returns['returns'], 'id'), $startDate, $endDate);
 
-        return new ReportResult(rows: $rows, scanned: count($returns['returns']), pages: $candidates['pages'] + $returns['pages'], truncated: $candidates['truncated'] || $returns['truncated'], params: ['startDate' => $startDate, 'endDate' => $endDate], meta: ['skuStats' => $analysis['sku_stats'], 'refundRows' => $analysis['rows'], 'refundOrderCount' => count($candidates['orders']), 'policy' => $policy, 'checkedAt' => $checkedAt->toIso8601String(), 'warehouseConfirmed' => count(array_filter($rows, fn (array $row): bool => $row['receipt_confirmed']))]);
+        return new ReportResult(rows: $rows, scanned: count($returns['returns']), pages: $candidates['pages'] + $returns['pages'], truncated: $candidates['truncated'] || $returns['truncated'], params: ['startDate' => $startDate, 'endDate' => $endDate], meta: ['warehouseContextStore' => $store->id, 'warehouseComparison' => $this->warehouseReceipts->handle($store, $returns['returns'], $checkedAt), 'skuStats' => $analysis['sku_stats'], 'refundRows' => $analysis['rows'], 'refundOrderCount' => count($candidates['orders']), 'policy' => $policy, 'checkedAt' => $checkedAt->toIso8601String(), 'warehouseConfirmed' => count(array_filter($rows, fn (array $row): bool => $row['receipt_confirmed']))]);
     }
 }

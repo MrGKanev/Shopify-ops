@@ -9,11 +9,13 @@ use App\Domain\Reports\ShipmentMovementAnalyzer;
 use App\Integrations\Exceptions\UnexpectedResponse;
 use App\IssueStatus;
 use App\Jobs\RunQueuedReport;
+use App\Models\McpAccessToken;
 use App\Models\Store;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -86,6 +88,42 @@ class ShipmentMovementTest extends TestCase
         app(RunShipmentMovementReport::class)->handle($store, '1001', 48, 72);
         $this->assertSame(IssueStatus::Resolved, $issue->fresh()->status);
         $this->assertSame(1, $issue->fresh()->occurrences);
+    }
+
+    public function test_shipment_history_deduplicates_polling_and_does_not_regress_on_stale_checks(): void
+    {
+        $this->travelTo('2026-10-24 12:00:00 UTC');
+        [$operator, $store] = $this->userWithStore(true, ['store_number' => '42', 'shipstation_v2_api_key' => 'v2-secret']);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_shipment_history')]);
+        $delivered = $this->tracking('DE', [['status_code' => 'DE', 'occurred_at' => '2026-10-24T11:00:00Z']]);
+        $oldProgress = $this->tracking('IT', [['status_code' => 'IT', 'occurred_at' => '2026-10-24T10:00:00Z']]);
+        $this->fake($this->tracking('NY'), [$this->tracking('NY'), $delivered, $oldProgress, $this->tracking('NY')]);
+        $report = app(RunShipmentMovementReport::class);
+        $report->handle($store, '1001', 48, 72);
+        $this->travel(1)->minute();
+        $report->handle($store, '1001', 48, 72);
+        $this->travel(1)->minute();
+        $report->handle($store, '1001', 48, 72);
+        $this->travel(1)->minute();
+        $report->handle($store, '1001', 48, 72);
+        $this->travelTo('2026-10-24 12:01:00 UTC');
+        $report->handle($store, '1001', 48, 72);
+
+        $entries = DB::table('shipment_movement_transitions')->orderBy('id')->get();
+        $this->assertSame([null, 'no_acceptance_record'], $entries->pluck('previous_classification')->all());
+        $this->assertSame(['no_acceptance_record', 'delivered'], $entries->pluck('classification')->all());
+        $this->assertSame('delivered', $store->shipmentMovementObservations()->sole()->classification);
+
+        $requests = Http::recorded()->count();
+        $response = $this->withToken('ops_shipment_history')->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => ['name' => 'local-changes-tool', 'arguments' => []],
+        ])->assertOk()->assertJsonPath('result.isError', false);
+        $data = json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+        $changes = $data['shipment_transitions']['changes'];
+        $this->assertSame(['delivered', 'no_acceptance_record'], array_column($changes, 'classification'));
+        $this->assertSame(route('operational-issues.show', $store->operationalIssues()->sole(), absolute: false), $changes[0]['path']);
+        $this->assertCount($requests, Http::recorded());
     }
 
     public function test_voiding_the_label_resolves_its_open_movement_issue(): void
