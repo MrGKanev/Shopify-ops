@@ -7,7 +7,13 @@
 3. **PR 3 · Klaviyo агрегати.** Запазваме данни за кампании и автоматизации и агрегирани показатели. Версираме по акаунт, период, часова зона, валута и настройки за атрибуция, когато са налични. Индивидуални профили и активност на получатели остават извън архива.
 4. **PR 4 · Обновяване и срокове за съхранение.** След измерване на обема добавяме периодично обновяване за избрани справки, възстановяване на страницирането и срокове за историята. При грешка запазваме последния успешен резултат с неговата дата и показваме състоянието на обновяването.
 
-Референции за PR 1: [Shopify Catalog и условия за повторна употреба](https://shopify.dev/docs/agents/catalog), [Storefront Catalog MCP](https://shopify.dev/docs/agents/catalog/storefront-catalog).
+**Активиране и проверка.** PR #38 съдържа четирите етапа. Каталогът се архивира за разрешените shop slugs в `SHOPIFY_CATALOG_ARCHIVE_STORES`. За вече записани продукти `php artisan mcp:refresh-archive --reindex` попълва индекса за SKU и variant ID. Klaviyo архивът е обвързан с конкретна OAuth авторизация. Връзки, създадени преди тази промяна, получават идентификатор при повторна авторизация или подновяване на токена.
+
+Графикът се включва за избрани справки чрез `MCP_ARCHIVE_REFRESH_PROFILES`. Всеки запис съдържа `connection_id`, `target` (Shopify slug или Klaviyo account), `tool`, `arguments` и `interval_hours`. По подразбиране списъкът е празен. Каталожното търсене продължава по една страница на изпълнение. `php artisan mcp:refresh-archive --status` показва последен опит и последно успешно завършване. `MCP_ARCHIVE_RETENTION_DAYS` задава дневното изчистване, по подразбиране след 365 дни без ново потвърждение.
+
+Остава live проверка на форматите и измерване на обема преди включване на график за реален акаунт.
+
+Референции: [Shopify Catalog и условия за повторна употреба](https://shopify.dev/docs/agents/catalog), [Storefront Catalog MCP](https://shopify.dev/docs/agents/catalog/storefront-catalog), [Klaviyo MCP tools](https://developers.klaviyo.com/en/docs/klaviyo_mcp_server_available_tools) и [Klaviyo Reporting API](https://developers.klaviyo.com/en/reference/reporting).
 
 # Community-backed opportunities
 

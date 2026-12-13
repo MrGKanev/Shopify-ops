@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Integrations\Mcp\ArchiveCatalogSearch;
+use App\Integrations\Mcp\ArchiveKlaviyoResult;
 use App\Integrations\Mcp\RemoteMcpClient;
 use App\Models\McpConnection;
 use Illuminate\Http\RedirectResponse;
@@ -125,7 +126,7 @@ class McpClientController extends Controller
         }
     }
 
-    public function call(Request $request, int $connection, RemoteMcpClient $clients, ArchiveCatalogSearch $archive): View|RedirectResponse
+    public function call(Request $request, int $connection, RemoteMcpClient $clients, ArchiveCatalogSearch $archive, ArchiveKlaviyoResult $klaviyoArchive): View|RedirectResponse
     {
         $input = $request->validate(['preview_id' => ['required', 'uuid'], 'confirm' => ['required', 'accepted']]);
         $model = $this->connection($request, $connection);
@@ -147,9 +148,12 @@ class McpClientController extends Controller
             $result = $client->callTool($tool, $preview['arguments']);
             activity('operator-actions')->causedBy($request->user())->performedOn($model)->withProperties(['tool' => $tool->name, 'is_error' => $result->isError, 'request_id' => $preview['id']])->log('mcp_tool_call_finished');
             try {
-                $archive->handle($model, $tool->name, $preview['arguments'], $result);
+                if ($this->connectionHash($model->fresh() ?? $model) === $preview['connection_hash']) {
+                    $archive->handle($model, $tool->name, $preview['arguments'], $result);
+                    $klaviyoArchive->handle($model, $tool->name, $preview['arguments'], $result);
+                }
             } catch (Throwable $exception) {
-                Log::warning('MCP catalog result could not be archived.', ['connection_id' => $model->id, 'exception_type' => $exception::class]);
+                Log::warning('MCP result could not be archived.', ['connection_id' => $model->id, 'exception_type' => $exception::class]);
             }
 
             return view('mcp.client', ['connection' => $model, 'tools' => collect(), 'failure' => null, 'preview' => null, 'result' => $result]);
@@ -179,7 +183,7 @@ class McpClientController extends Controller
     private function allowed(Request $request, McpConnection $connection, Tool $tool): bool
     {
         if ($connection->provider === 'shopify_catalog') {
-            return in_array($tool->name, ['search_catalog', 'lookup_catalog', 'get_product'], true);
+            return in_array($tool->name, ArchiveCatalogSearch::TOOLS, true);
         }
 
         return ($tool->annotations['readOnlyHint'] ?? false) === true
