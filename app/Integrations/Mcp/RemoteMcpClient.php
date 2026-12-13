@@ -5,6 +5,7 @@ namespace App\Integrations\Mcp;
 use App\Models\McpConnection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Client;
 use Laravel\Mcp\Client\Exceptions\OAuthException;
@@ -80,6 +81,7 @@ class RemoteMcpClient
             }
             $previous = $refreshing ? ($current->credentials ?? []) : [];
             $current->update(['credentials' => [
+                'authorization_id' => $previous['authorization_id'] ?? (string) Str::uuid(),
                 'access_token' => $token->accessToken, 'refresh_token' => $token->refreshToken ?? ($previous['refresh_token'] ?? null),
                 'expires_at' => $token->expiresAt, 'client_id' => $token->clientId ?? ($previous['client_id'] ?? null),
                 'client_secret' => $token->clientSecret ?? ($previous['client_secret'] ?? null),

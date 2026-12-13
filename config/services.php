@@ -47,6 +47,7 @@ return [
     ],
 
     'shopify' => [
+        'catalog_archive_stores' => env('SHOPIFY_CATALOG_ARCHIVE_STORES', ''),
         'store' => env('SHOPIFY_STORE'),
         'access_token' => env('SHOPIFY_ACCESS_TOKEN'),
     ],

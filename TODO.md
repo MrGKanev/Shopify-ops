@@ -1,3 +1,20 @@
+# План за локален архив на MCP данни
+
+Запазваме подбрани резултати от външни MCP инструменти, за да могат да се използват повторно без мрежова заявка.
+
+1. **PR 1 · Shopify Catalog и локално четене.** Записваме избрани полета от успешно потвърден `search_catalog` за магазин с разрешение за архивиране. Пазим продукта, вариантите, контекста, източника, обхвата и времето на наблюдение. Същото съдържание обновява последното наблюдение, а промяната създава версия. Локалната справка следва магазина и собственика на MCP връзката. Проверяваме изолация, повторения, частични резултати и четене без външна заявка.
+2. **PR 2 · Каталожни версии и връзки с поръчки.** Добавяме подходящите `lookup_catalog` и `get_product`, търсене по SKU и сравнение по пазар. Свързваме артикулите в поръчки по Shopify variant ID или еднозначен SKU в същия магазин. Липса в резултат от търсене не доказва сваляне на продукта.
+3. **PR 3 · Klaviyo агрегати.** Запазваме данни за кампании и автоматизации и агрегирани показатели. Версираме по акаунт, период, часова зона, валута и настройки за атрибуция, когато са налични. Индивидуални профили и активност на получатели остават извън архива.
+4. **PR 4 · Обновяване и срокове за съхранение.** След измерване на обема добавяме периодично обновяване за избрани справки, възстановяване на страницирането и срокове за историята. При грешка запазваме последния успешен резултат с неговата дата и показваме състоянието на обновяването.
+
+**Активиране и проверка.** PR #38 съдържа четирите етапа. Каталогът се архивира за разрешените shop slugs в `SHOPIFY_CATALOG_ARCHIVE_STORES`. За вече записани продукти `php artisan mcp:refresh-archive --reindex` попълва индекса за SKU и variant ID. Klaviyo архивът е обвързан с конкретна OAuth авторизация. Връзки, създадени преди тази промяна, получават идентификатор при повторна авторизация или подновяване на токена.
+
+Графикът се включва за избрани справки чрез `MCP_ARCHIVE_REFRESH_PROFILES`. Всеки запис съдържа `connection_id`, `target` (Shopify slug или Klaviyo account), `tool`, `arguments` и `interval_hours`. По подразбиране списъкът е празен. Каталожното търсене продължава по една страница на изпълнение. `php artisan mcp:refresh-archive --status` показва последен опит и последно успешно завършване. `MCP_ARCHIVE_RETENTION_DAYS` задава дневното изчистване, по подразбиране след 365 дни без ново потвърждение.
+
+Остава live проверка на форматите и измерване на обема преди включване на график за реален акаунт.
+
+Референции: [Shopify Catalog и условия за повторна употреба](https://shopify.dev/docs/agents/catalog), [Storefront Catalog MCP](https://shopify.dev/docs/agents/catalog/storefront-catalog), [Klaviyo MCP tools](https://developers.klaviyo.com/en/docs/klaviyo_mcp_server_available_tools) и [Klaviyo Reporting API](https://developers.klaviyo.com/en/reference/reporting).
+
 # Community-backed opportunities
 
 Research refreshed: 2026-12-03 (tasks #4 and #6 were last researched 2026-10-25). The December pass read the ShipStation API release notes, three pages (about 60 of 2,635 ideas, "recently active" order) of ShipStation ideas, and Shopify changelogs and selected threads; it is not a most-voted ranking, and Shopify like counts were not available. Replaces the completed reporting backlog; existing implementations remain in place.
