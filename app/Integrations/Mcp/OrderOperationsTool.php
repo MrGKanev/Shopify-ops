@@ -5,6 +5,7 @@ namespace App\Integrations\Mcp;
 use App\Models\DriftReview;
 use App\Models\OperationalIssue;
 use App\Models\OrderObservation;
+use App\Models\PackageMeasurement;
 use App\Models\PushLog;
 use App\Models\ShipmentMovementObservation;
 use App\Models\Store;
@@ -64,6 +65,11 @@ class OrderOperationsTool extends Tool
             ->latest('observed_at')->latest('id')
             ->simplePaginate(3, ['id', 'shopify_id', 'source', 'first_observed_at', 'observed_at', 'summary'], 'page', $page);
 
+        $measurements = PackageMeasurement::query()
+            ->whereIn('packing_session_id', $store->packingSessions()->whereIn('order_number', $names)->select('id'))
+            ->latest('id')->simplePaginate(15, ['id', 'packing_session_id', 'generation', 'package_number', 'package_type',
+                'weight_g', 'length_mm', 'width_mm', 'height_mm', 'created_at'], 'page', $page);
+
         return Response::json([
             'order_number' => $number,
             'page' => $page,
@@ -74,18 +80,20 @@ class OrderOperationsTool extends Tool
                 'evidence' => (object) Arr::only($issue->payload ?? [], match ($issue->source_tool) {
                     'shipstation_sync' => ['shipstation_order_id', 'shipment_id', 'findings', 'warning_only'],
                     'order_changed_after_push' => ['webhook_event_id', 'shipstation_order_id', 'shipstation_status', 'pushed_at'],
+                    'warehouse_receipt_comparison' => ['return_gid', 'fulfillment_line_gid', 'location_gid', 'warehouse_quantity', 'restocked_quantity', 'receipt_ids', 'disposition_ids'],
                     'return_exceptions' => ['return_id', 'return_status', 'kind', 'next_action', 'quantity', 'started_at', 'due_at'],
                     default => [],
                 }),
                 'path' => route('operational-issues.show', $issue, absolute: false),
             ])->all(),
             'packing_sessions' => $sessions->items(),
+            'package_measurements' => $measurements->items(),
             'packing_history' => $history->items(),
             'shipstation_pushes' => $pushes->items(),
             'shipment_observations' => $shipments->items(),
             'drift_reviews' => $driftReviews->items(),
             'has_more' => $issues->hasMorePages() || $sessions->hasMorePages() || $history->hasMorePages()
-                || $pushes->hasMorePages() || $shipments->hasMorePages() || $driftReviews->hasMorePages() || $observations->hasMorePages(),
+                || $pushes->hasMorePages() || $shipments->hasMorePages() || $driftReviews->hasMorePages() || $observations->hasMorePages() || $measurements->hasMorePages(),
         ]);
     }
 

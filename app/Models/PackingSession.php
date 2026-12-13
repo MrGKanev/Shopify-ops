@@ -7,6 +7,7 @@ use Database\Factories\PackingSessionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
 
 #[Fillable(['store_id', 'created_by', 'order_number', 'order_gid', 'fingerprint', 'lines', 'scan_tokens', 'status', 'verified_at', 'generation'])]
@@ -14,6 +15,12 @@ class PackingSession extends Model
 {
     /** @use HasFactory<PackingSessionFactory> */
     use BelongsToStore, HasFactory;
+
+    /** @return HasMany<PackageMeasurement, $this> */
+    public function measurements(): HasMany
+    {
+        return $this->hasMany(PackageMeasurement::class);
+    }
 
     public function ensureGeneration(int $generation): void
     {

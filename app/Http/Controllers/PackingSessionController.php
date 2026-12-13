@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Application\Orders\LoadPackingOrder;
+use App\Http\Requests\RecordPackageMeasurementRequest;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,7 +52,37 @@ class PackingSessionController extends Controller
 
     public function show(Request $request, int $session): View
     {
-        return view('packing.show', ['session' => $this->resolveStore($request)->packingSessions()->findOrFail($session)]);
+        $model = $this->resolveStore($request)->packingSessions()->findOrFail($session);
+
+        return view('packing.show', ['session' => $model, 'measurements' => $model->measurements()->latest('id')->paginate(15)]);
+    }
+
+    public function measure(RecordPackageMeasurementRequest $request, int $session): RedirectResponse
+    {
+        $store = $this->resolveStore($request);
+        $user = $this->authenticatedUser($request);
+        $input = $request->validated();
+        $details = [
+            'generation' => (int) $input['generation'],
+            'package_number' => (int) $input['package_number'],
+            'package_type' => $input['package_type'] ?? null,
+            'weight_g' => (int) $input['weight_g'],
+            'length_mm' => (int) $input['length_mm'],
+            'width_mm' => (int) $input['width_mm'],
+            'height_mm' => (int) $input['height_mm'],
+        ];
+        DB::transaction(function () use ($store, $user, $session, $input, $details): void {
+            $model = $store->packingSessions()->lockForUpdate()->findOrFail($session);
+            $model->ensureGeneration($details['generation']);
+            $recorded = $model->measurements()->firstOrCreate(['submission_id' => $input['submission_id']], [
+                ...$details, 'user_id' => $user->id,
+            ]);
+            if ($recorded->only(array_keys($details)) !== $details) {
+                throw ValidationException::withMessages(['weight_g' => __('This measurement submission was already used with different details.')]);
+            }
+        }, 3);
+
+        return redirect()->route('packing.show', $session)->with('status', __('Package measurement recorded.'));
     }
 
     public function scan(Request $request, int $session): RedirectResponse

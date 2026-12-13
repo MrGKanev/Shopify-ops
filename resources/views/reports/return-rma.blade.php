@@ -4,6 +4,7 @@
     <x-report.layout eyebrow="Returns report" title="{{ __('Return / RMA Tracker') }}" subtitle="Overdue requests, received items awaiting processing and unfinished exchanges." :configuration-error="$configurationError" :report-failed="$reportFailed">
         <x-slot:form>
             <p class="text-sm text-slate-500 dark:text-slate-400">{{ __('Returns checks require read_returns access and warehouse checks need location-read access (such as read_locations). Warehouse receipt requires a Shopify disposition with a location; a return label or carrier scan alone is not receipt confirmation.') }}</p>
+            <x-button variant="ghost" :href="route('warehouse-receipts.index')">{{ __('Warehouse receipts') }}</x-button>
             <x-report.date-range-form :action="route('reports.return-rma.store')" :start-date="$startDate" :end-date="$endDate" submit-label="Scan returns" />
             <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('The date range selects when the return was created, including returns on older orders. Refund history uses its existing order-based date range.') }}</p>
         </x-slot:form>
@@ -26,6 +27,37 @@
                     @endforeach
                 </x-data-table>
                 <x-button size="sm" variant="ghost" :href="route('operational-issues.index')">{{ __('Open issue triage') }}</x-button>
+                <details>
+                    <summary class="cursor-pointer text-lg font-semibold">{{ __('Physical receipts and Shopify restock') }}</summary>
+                    <x-data-table :headers="['Return', 'Order', 'SKU', 'Location', 'Received', 'Restocked', 'Comparison', 'Evidence']"
+                        :rows="($result->meta['warehouseComparison'] ?? [])" empty="No complete return lines available for comparison.">
+                        @foreach (($result->meta['warehouseComparison'] ?? []) as $comparison)
+                            <tr>
+                                <td class="px-4 py-3">{{ $comparison['return_name'] }}</td>
+                                <td class="px-4 py-3">{{ $comparison['order_number'] }}</td>
+                                <td class="px-4 py-3">{{ $comparison['sku'] ?: '—' }}</td>
+                                <td class="px-4 py-3">{{ $comparison['location_gid'] === '' ? '—' : basename($comparison['location_gid']) }}</td>
+                                <td class="px-4 py-3">{{ $comparison['warehouse_quantity'] ?? '—' }}</td>
+                                <td class="px-4 py-3">{{ $comparison['restocked_quantity'] }}</td>
+                                <td class="px-4 py-3">{{ __(match ($comparison['status']) {
+                                    'matched' => 'Quantities match',
+                                    'restocked_above_receipts' => 'Restock exceeds recorded receipts',
+                                    'received_above_restock' => 'Receipts exceed Shopify restock',
+                                    default => 'Physical receipt unverified',
+                                }) }}</td>
+                                <td class="px-4 py-3">
+                                    <x-button variant="ghost" size="sm" :href="route('warehouse-receipts.index', array_filter(\Illuminate\Support\Arr::only($comparison, ['return_gid', 'fulfillment_line_gid', 'location_gid'])))">{{ __('Warehouse receipts') }}</x-button>
+                                    @if ($comparison['case_id'] !== null)
+                                        <x-button variant="ghost" size="sm" :href="route('operational-issues.show', $comparison['case_id'])">{{ __('Review discrepancy') }}</x-button>
+                                    @endif
+                                    @foreach ($comparison['disposition_ids'] as $id)
+                                        <div class="text-xs">{{ __('Shopify restock') }} #{{ basename($id) }}</div>
+                                    @endforeach
+                                </td>
+                            </tr>
+                        @endforeach
+                    </x-data-table>
+                </details>
                 <details>
                     <summary class="cursor-pointer text-lg font-semibold">{{ __('Refund history') }} · {{ count($result->meta['refundRows']) }} {{ __('refunds from') }} {{ \App\Support\UiFormat::count($result->meta['refundOrderCount'], 'orders') }}</summary>
                     <p class="my-3 text-sm text-slate-500 dark:text-slate-400">{{ __('A refund without a return can be legitimate and is not flagged by these checks.') }}</p>

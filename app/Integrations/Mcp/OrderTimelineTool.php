@@ -18,7 +18,7 @@ use Spatie\Activitylog\Models\Activity;
 #[IsReadOnly]
 class OrderTimelineTool extends Tool
 {
-    private const SOURCES = ['shopify', 'shipstation_push', 'shipment_movement', 'shipment_transition', 'packing', 'case', 'case_entry'];
+    private const SOURCES = ['shopify', 'shipstation_push', 'shipment_movement', 'shipment_transition', 'packing', 'package_measurement', 'case', 'case_entry'];
 
     protected string $description = 'Read a unified newest-first timeline and source freshness for an exact order from the token store. Uses only recorded evidence; missing rows do not confirm absence upstream.';
 
@@ -51,7 +51,7 @@ class OrderTimelineTool extends Tool
                 $row = (array) $event;
                 $row['path'] = match ($row['source']) {
                     'case', 'case_entry' => route('operational-issues.show', $row['subject_id'], absolute: false),
-                    'packing' => route('packing.show', $row['subject_id'], absolute: false),
+                    'packing', 'package_measurement' => route('packing.show', $row['subject_id'], absolute: false),
                     default => null,
                 };
 
@@ -83,13 +83,16 @@ class OrderTimelineTool extends Tool
             ->whereIn('subject_id', $sessions->select('id'))
             ->whereIn('description', ['start_packing_session', 'restart_packing_session', 'verify_packing_session'])->whereNotNull('created_at')->toBase()
             ->selectRaw('? AS source, id AS record_id, subject_id, created_at AS event_at, created_at AS observed_at, description AS kind', ['packing']);
+        $measurements = DB::table('package_measurements')
+            ->whereIn('packing_session_id', $store->packingSessions()->whereIn('order_number', $names)->select('id'))
+            ->selectRaw('? AS source, id AS record_id, packing_session_id AS subject_id, created_at AS event_at, created_at AS observed_at, ? AS kind', ['package_measurement', 'measured']);
         $cases = (clone $issues)->toBase()
             ->selectRaw('? AS source, id AS record_id, id AS subject_id, first_seen_at AS event_at, last_seen_at AS observed_at, ? AS kind', ['case', 'recorded']);
         $entries = IssueEntry::query()->where('store_id', $store->id)->whereNotNull('created_at')
             ->whereIn('operational_issue_id', $issues->select('id'))->toBase()
             ->selectRaw('? AS source, id AS record_id, operational_issue_id AS subject_id, created_at AS event_at, created_at AS observed_at, kind', ['case_entry']);
 
-        return $shopify->unionAll($pushes)->unionAll($shipments)->unionAll($movementTransitions)->unionAll($packing)->unionAll($cases)->unionAll($entries);
+        return $shopify->unionAll($pushes)->unionAll($shipments)->unionAll($movementTransitions)->unionAll($packing)->unionAll($measurements)->unionAll($cases)->unionAll($entries);
     }
 
     /** @return array<string, mixed> */

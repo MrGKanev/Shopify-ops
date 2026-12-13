@@ -68,6 +68,7 @@ use App\Http\Controllers\ReadinessController;
 use App\Http\Controllers\Reports\RateShoppingController;
 use App\Http\Controllers\Reports\RunAuditController;
 use App\Http\Controllers\ReportTrendController;
+use App\Http\Controllers\ReturnReceiptController;
 use App\Http\Controllers\RunLogController;
 use App\Http\Controllers\SavedReportController;
 use App\Http\Controllers\ShippingBillingController;
@@ -170,6 +171,10 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/packing', [PackingSessionController::class, 'store'])->middleware('throttle:packing-slip')->name('packing.store');
             Route::get('/packing/{session}', [PackingSessionController::class, 'show'])->whereNumber('session')->name('packing.show');
             Route::post('/packing/{session}/scans', [PackingSessionController::class, 'scan'])->whereNumber('session')->name('packing.scan');
+            Route::post('/packing/{session}/measurements', [PackingSessionController::class, 'measure'])->whereNumber('session')->name('packing.measure');
+            Route::get('/warehouse-receipts', [ReturnReceiptController::class, 'index'])->name('warehouse-receipts.index');
+            Route::post('/warehouse-receipts', [ReturnReceiptController::class, 'store'])->name('warehouse-receipts.store');
+            Route::post('/warehouse-receipts/{receipt}/reverse', [ReturnReceiptController::class, 'reverse'])->whereNumber('receipt')->name('warehouse-receipts.reverse');
             Route::post('/packing/{session}/verify', [PackingSessionController::class, 'verify'])->whereNumber('session')->middleware('throttle:packing-slip')->name('packing.verify');
             Route::get('/issues/{issue}', [OperationalIssueController::class, 'show'])->whereNumber('issue')->name('operational-issues.show');
             Route::put('/issues/{issue}/work-card', [OperationalIssueController::class, 'workCard'])->whereNumber('issue')->name('operational-issues.work-card');

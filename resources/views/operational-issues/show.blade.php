@@ -7,6 +7,19 @@
             <x-button variant="ghost" :href="route('operational-issues.index')">{{ __('Issue triage') }}</x-button>
         </x-page-header>
         @if ($errors->any())<x-alert tone="error"><ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></x-alert>@endif
+        @if ($issue->source_tool === 'warehouse_receipt_comparison')
+            <x-card>
+                <h2 class="mb-3 text-lg font-semibold">{{ __('Warehouse receipt evidence') }}</h2>
+                <dl class="grid gap-3 sm:grid-cols-3">
+                    <div><dt>{{ __('Order') }}</dt><dd>{{ $issue->payload['order_number'] }}</dd></div>
+                    <div><dt>{{ __('Received quantity') }}</dt><dd>{{ $issue->payload['warehouse_quantity'] }}</dd></div>
+                    <div><dt>{{ __('Restocked') }}</dt><dd>{{ $issue->payload['restocked_quantity'] }}</dd></div>
+                    <div><dt>{{ __('Location') }}</dt><dd>{{ $issue->payload['location_gid'] }}</dd></div>
+                    <div><dt>{{ __('Shopify restock records') }}</dt><dd>{{ implode(', ', $issue->payload['disposition_ids']) ?: '—' }}</dd></div>
+                </dl>
+                <x-button class="mt-4" variant="ghost" :href="route('warehouse-receipts.index', ['return_gid' => $issue->payload['return_gid']])">{{ __('Warehouse receipts') }}</x-button>
+            </x-card>
+        @endif
         <div class="grid gap-6 lg:grid-cols-2">
             <x-card>
                 <h2 class="text-lg font-semibold">{{ __('Work card') }}</h2>
