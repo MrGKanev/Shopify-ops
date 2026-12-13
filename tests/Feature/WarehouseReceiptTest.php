@@ -7,6 +7,7 @@ use App\Models\WarehouseReceipt;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 class WarehouseReceiptTest extends TestCase
@@ -29,8 +30,8 @@ class WarehouseReceiptTest extends TestCase
         $this->assertDatabaseCount('warehouse_receipts', 1);
         $stored = WarehouseReceipt::query()->sole();
         WarehouseReceipt::factory()->create(['quantity' => 50]);
-        $disposition = ['id' => 'restock-1', 'type' => 'RESTOCKED', 'location' => ['id' => $receipt['location_gid']], 'quantity' => 2, 'createdAt' => now()->toIso8601String()];
-        $line = ['fulfillmentLineItem' => ['id' => $receipt['fulfillment_line_gid']]];
+        $disposition = ['id' => 'restock-1', 'type' => 'RESTOCKED', 'location' => ['id' => $receipt['location_gid'], 'name' => 'Main warehouse'], 'quantity' => 2, 'createdAt' => now()->toIso8601String()];
+        $line = ['fulfillmentLineItem' => ['id' => $receipt['fulfillment_line_gid'], 'lineItem' => ['sku' => 'PACK-100']]];
         $returns = [[
             'id' => $receipt['return_gid'], 'name' => 'RMA-1', 'order' => ['name' => '#1001'],
             'return_lines' => [$line], 'reverse_lines' => [[...$line, 'dispositions' => [$disposition, $disposition]]],
@@ -46,9 +47,30 @@ class WarehouseReceiptTest extends TestCase
         $this->get(route('operational-issues.show', $case))->assertOk()->assertSeeText('Warehouse receipt evidence')->assertSeeText('restock-1');
         $this->assertSame($case->id, $compare->handle($store, $returns, CarbonImmutable::now())[0]['case_id']);
 
+        $prefill = URL::temporarySignedRoute('warehouse-receipts.index', now()->addHour(), [
+            'context_store' => $store->id,
+            ...array_intersect_key($result, array_flip(['return_gid', 'fulfillment_line_gid', 'location_gid', 'order_number', 'sku', 'location_name'])),
+        ]);
+        $this->get($prefill)->assertOk()->assertSeeText('PACK-100')->assertSeeText('Main warehouse')->assertSeeText('#1001');
+        $this->get(str_replace('PACK-100', 'INJECTED-SKU', $prefill))->assertOk()->assertDontSee('INJECTED-SKU');
+
+        $this->post(route('warehouse-receipts.store'), [...$receipt, 'reference' => 'warehouse-102'])->assertRedirect();
+        $secondReceipt = WarehouseReceipt::query()->where('reference', 'warehouse-102')->sole();
+        $this->get(route('operational-issues.show', $case))->assertOk()->assertSeeText('Quantities match');
+        $this->assertSame(1, $case->fresh()->payload['warehouse_quantity']);
+        $this->assertTrue($case->fresh()->status->isActive());
+
+        $this->travel(1)->minute();
+        $newDisposition = [...$disposition, 'id' => 'restock-2', 'quantity' => 3];
+        $returns[0]['reverse_lines'][0]['dispositions'] = [$newDisposition];
+        $this->assertSame($case->id, $compare->handle($store, $returns, CarbonImmutable::now())[0]['case_id']);
+        $this->get(route('operational-issues.show', $case))->assertOk()->assertSeeText('restock-1')->assertSeeText('restock-2')->assertSeeText('Restock exceeds recorded receipts');
+        $this->post(route('warehouse-receipts.reverse', $secondReceipt))->assertRedirect();
+
         $this->post(route('warehouse-receipts.reverse', $stored))->assertRedirect();
         $this->post(route('warehouse-receipts.reverse', $stored))->assertRedirect();
-        $this->assertDatabaseCount('warehouse_receipts', 3);
+        $this->assertDatabaseCount('warehouse_receipts', 5);
+        $this->get(route('operational-issues.show', $case))->assertOk()->assertSeeText('Physical receipt unverified');
         $this->assertSame('unverified', $compare->handle($store, $returns, CarbonImmutable::now())[0]['status']);
         Http::assertNothingSent();
     }

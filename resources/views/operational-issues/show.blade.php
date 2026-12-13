@@ -17,7 +17,21 @@
                     <div><dt>{{ __('Location') }}</dt><dd>{{ $issue->payload['location_gid'] }}</dd></div>
                     <div><dt>{{ __('Shopify restock records') }}</dt><dd>{{ implode(', ', $issue->payload['disposition_ids']) ?: '—' }}</dd></div>
                 </dl>
-                <x-button class="mt-4" variant="ghost" :href="route('warehouse-receipts.index', ['return_gid' => $issue->payload['return_gid']])">{{ __('Warehouse receipts') }}</x-button>
+                <h3 class="mt-5 font-semibold">{{ __('Latest receipt comparison') }}</h3>
+                <dl class="mt-2 grid gap-3 sm:grid-cols-3">
+                    <div><dt>{{ __('Received quantity') }}</dt><dd>{{ $receiptComparison['warehouse_quantity'] ?? '—' }}</dd></div>
+                    <div><dt>{{ __('Restocked') }}</dt><dd>{{ $receiptComparison['restocked_quantity'] }}</dd></div>
+                    <div><dt>{{ __('Comparison') }}</dt><dd>{{ __(match ($receiptComparison['status']) {
+                        'matched' => 'Quantities match',
+                        'restocked_above_receipts' => 'Restock exceeds recorded receipts',
+                        'received_above_restock' => 'Receipts exceed Shopify restock',
+                        default => 'Physical receipt unverified',
+                    }) }}</dd></div>
+                    <div><dt>{{ __('Shopify restock records') }}</dt><dd>{{ implode(', ', $receiptComparison['disposition_ids']) ?: '—' }}</dd></div>
+                    <div><dt>{{ __('Shopify checked at') }}</dt><dd>{{ $receiptComparison['shopify_checked_at'] ?? '—' }}</dd></div>
+                </dl>
+                @php($prefill = array_filter(\Illuminate\Support\Arr::only($issue->payload, ['return_gid', 'fulfillment_line_gid', 'location_gid', 'order_number', 'sku', 'location_name'])))
+                <x-button class="mt-4" variant="ghost" :href="\Illuminate\Support\Facades\URL::temporarySignedRoute('warehouse-receipts.index', now()->addHour(), $prefill + ['context_store' => $issue->store_id])">{{ __('Warehouse receipts') }}</x-button>
             </x-card>
         @endif
         <div class="grid gap-6 lg:grid-cols-2">

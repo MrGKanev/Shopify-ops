@@ -9,6 +9,15 @@
         <x-card>
             <h2 id="receipt-heading" class="mb-4 text-lg font-semibold">{{ __('Record warehouse receipt') }}</h2>
             <p id="receipt-help" class="mb-4 text-sm">{{ __('Use a unique reference per physical receipt line. Use full Shopify IDs for the return, fulfillment line and location.') }}</p>
+            @if ($context !== [])
+                <dl class="mb-4 grid gap-2 text-sm sm:grid-cols-3">
+                    @foreach (['order_number' => 'Order', 'sku' => 'SKU', 'location_name' => 'Location'] as $field => $label)
+                        @if (! empty($context[$field]))
+                            <div><dt class="font-semibold">{{ __($label) }}</dt><dd>{{ $context[$field] }}</dd></div>
+                        @endif
+                    @endforeach
+                </dl>
+            @endif
             <form method="POST" action="{{ route('warehouse-receipts.store') }}" class="grid gap-4 sm:grid-cols-2" aria-labelledby="receipt-heading" aria-describedby="receipt-help">
                 @csrf
                 @foreach (['reference' => 'Receipt reference', 'return_gid' => 'Shopify Return ID', 'fulfillment_line_gid' => 'Shopify fulfillment line ID', 'location_gid' => 'Shopify location ID', 'quantity' => 'Received quantity'] as $field => $label)

@@ -46,7 +46,8 @@
                                     default => 'Physical receipt unverified',
                                 }) }}</td>
                                 <td class="px-4 py-3">
-                                    <x-button variant="ghost" size="sm" :href="route('warehouse-receipts.index', array_filter(\Illuminate\Support\Arr::only($comparison, ['return_gid', 'fulfillment_line_gid', 'location_gid'])))">{{ __('Warehouse receipts') }}</x-button>
+                                    @php($prefill = array_filter(\Illuminate\Support\Arr::only($comparison, ['return_gid', 'fulfillment_line_gid', 'location_gid', 'order_number', 'sku', 'location_name'])))
+                                    <x-button variant="ghost" size="sm" :href="\Illuminate\Support\Facades\URL::temporarySignedRoute('warehouse-receipts.index', now()->addHour(), $prefill + ['context_store' => $result->meta['warehouseContextStore'] ?? 0])">{{ __('Warehouse receipts') }}</x-button>
                                     @if ($comparison['case_id'] !== null)
                                         <x-button variant="ghost" size="sm" :href="route('operational-issues.show', $comparison['case_id'])">{{ __('Review discrepancy') }}</x-button>
                                     @endif

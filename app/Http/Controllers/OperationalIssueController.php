@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Application\Operations\RaiseOperationalIssue;
+use App\Application\Operations\TrackWarehouseReceiptReview;
 use App\Http\Requests\IssueCommentRequest;
 use App\Http\Requests\IssueWorkCardRequest;
 use App\Http\Requests\UpdateOperationalIssueRequest;
@@ -69,13 +70,14 @@ class OperationalIssueController extends Controller
         return back()->with('status', __('Issue updated.'));
     }
 
-    public function show(Request $request, int $issue): View
+    public function show(Request $request, int $issue, TrackWarehouseReceiptReview $receiptReview): View
     {
         $store = $this->store($request);
         $model = $store->operationalIssues()->with('owner')->findOrFail($issue);
 
         return view('operational-issues.show', [
             'issue' => $model,
+            'receiptComparison' => $model->source_tool === 'warehouse_receipt_comparison' ? $receiptReview->latest($model) : null,
             'entries' => $model->entries()->with('author:id,name')->latest('id')->paginate(30),
             'owners' => $store->users()->whereIn('role', ['operator', 'admin'])->orderBy('name')->get(),
         ]);

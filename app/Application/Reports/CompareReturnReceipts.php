@@ -3,13 +3,18 @@
 namespace App\Application\Reports;
 
 use App\Application\Operations\RaiseOperationalIssue;
+use App\Application\Operations\TrackWarehouseReceiptReview;
+use App\IssueStatus;
 use App\Models\Store;
 use App\Models\WarehouseReceipt;
 use Carbon\CarbonImmutable;
 
 class CompareReturnReceipts
 {
-    public function __construct(private readonly RaiseOperationalIssue $issues) {}
+    public function __construct(
+        private readonly RaiseOperationalIssue $issues,
+        private readonly TrackWarehouseReceiptReview $reviews,
+    ) {}
 
     /** @param list<array<string,mixed>> $returns
      * @return list<array<string,mixed>>
@@ -17,8 +22,18 @@ class CompareReturnReceipts
     public function handle(Store $store, array $returns, CarbonImmutable $checkedAt): array
     {
         $local = [];
+        $active = [];
         $databaseTime = $checkedAt->setTimezone((string) config('app.timezone'));
         foreach (array_chunk(array_column($returns, 'id'), 200) as $returnIds) {
+            $cases = $store->operationalIssues()->where('source_tool', 'warehouse_receipt_comparison')
+                ->whereIn('status', IssueStatus::active())->whereIn('reference', $returnIds)->oldest('id')->get();
+            foreach ($cases as $case) {
+                $lineId = $case->payload['fulfillment_line_gid'] ?? null;
+                $location = $case->payload['location_gid'] ?? null;
+                if ($case->reference !== null && is_string($lineId) && is_string($location)) {
+                    $active[$case->reference][$lineId][$location][] = $case;
+                }
+            }
             $receipts = WarehouseReceipt::query()->where('store_id', $store->id)->whereIn('return_gid', $returnIds)
                 ->whereNull('reverses_id')->where('created_at', '<=', $databaseTime)
                 ->whereDoesntHave('reversal', fn ($query) => $query->where('created_at', '<=', $databaseTime))
@@ -34,6 +49,7 @@ class CompareReturnReceipts
         $rows = [];
         foreach ($returns as $return) {
             $shopify = [];
+            $locationNames = [];
             $seen = [];
             foreach ($return['reverse_lines'] as $line) {
                 $lineId = $line['fulfillmentLineItem']['id'] ?? null;
@@ -43,6 +59,9 @@ class CompareReturnReceipts
                 foreach ($line['dispositions'] as $disposition) {
                     $id = $disposition['id'] ?? null;
                     $location = $disposition['location']['id'] ?? null;
+                    if (is_string($location) && is_string($disposition['location']['name'] ?? null)) {
+                        $locationNames[$location] = $disposition['location']['name'];
+                    }
                     if (($disposition['type'] ?? null) !== 'RESTOCKED' || ! is_string($id) || isset($seen[$id])
                         || ! is_string($location) || $location === '' || (int) $disposition['quantity'] < 1
                         || CarbonImmutable::parse($disposition['createdAt'])->gt($checkedAt)) {
@@ -65,24 +84,26 @@ class CompareReturnReceipts
                 $comparedLines[$lineId] = true;
                 $receipts = $local[$return['id']][$lineId] ?? [];
                 $restocks = $shopify[$lineId] ?? [];
-                $locations = array_keys($receipts + $restocks);
+                $lineCases = $active[$return['id']][$lineId] ?? [];
+                $locations = array_keys($receipts + $restocks + $lineCases);
                 foreach ($locations === [] ? [''] : $locations as $location) {
                     $received = $receipts[$location]['quantity'] ?? null;
                     $restocked = $restocks[$location]['quantity'] ?? 0;
                     $row = [
                         'return_gid' => $return['id'], 'return_name' => $return['name'], 'order_number' => $return['order']['name'],
                         'fulfillment_line_gid' => $lineId, 'location_gid' => $location,
+                        'location_name' => $locationNames[$location] ?? null, 'shopify_checked_at' => $checkedAt->toIso8601String(),
                         'sku' => $line['fulfillmentLineItem']['lineItem']['sku'] ?? '',
                         'warehouse_quantity' => $received, 'restocked_quantity' => $restocked,
                         'receipt_ids' => $receipts[$location]['ids'] ?? [], 'disposition_ids' => $restocks[$location]['ids'] ?? [],
-                        'status' => match (true) {
-                            $received === null => 'unverified',
-                            $restocked > $received => 'restocked_above_receipts',
-                            $received > $restocked => 'received_above_restock',
-                            default => 'matched',
-                        },
+                        'status' => TrackWarehouseReceiptReview::status($received, $restocked),
                     ];
-                    $rows[] = [...$row, 'case_id' => $this->reviewCase($store, $row)];
+                    $caseId = null;
+                    foreach ($lineCases[$location] ?? [] as $case) {
+                        $this->reviews->record($case, $row, $checkedAt);
+                        $caseId ??= $case->id;
+                    }
+                    $rows[] = [...$row, 'case_id' => $caseId ?? $this->reviewCase($store, $row)];
                 }
             }
         }
