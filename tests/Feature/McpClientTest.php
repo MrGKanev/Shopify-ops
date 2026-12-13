@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Integrations\Mcp\RemoteMcpClient;
+use App\Models\McpAccessToken;
+use App\Models\McpCatalogObservation;
 use App\Models\McpConnection;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Laravel\Mcp\Client\Exceptions\OAuthException;
@@ -23,7 +26,7 @@ class McpClientTest extends TestCase
     {
         [$operator, $store] = $this->userWithStore(true, ['shopify_store' => 'example']);
         $connection = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
-        $this->fakeCatalog();
+        $this->fakeCatalog([['id' => 'gid://shopify/Product/101', 'title' => 'Archiving disabled']]);
         $this->actingAs($operator)->get(route('mcp-client.show', $connection))->assertOk()->assertSeeText('Search catalog')->assertDontSeeText('Update cart');
         $response = $this->post(route('mcp-client.preview', $connection), ['tool' => 'search_catalog', 'arguments' => '{"query":"shirt"}']);
         $response->assertOk()->assertSeeText('Confirm tool execution');
@@ -33,8 +36,59 @@ class McpClientTest extends TestCase
         $this->post(route('mcp-client.call', $connection), ['preview_id' => $preview['id'], 'confirm' => 1])->assertForbidden();
         $calls = Http::recorded(fn (Request $request): bool => $request['method'] === 'tools/call');
         $this->assertCount(1, $calls);
+        $this->assertDatabaseCount('mcp_catalog_observations', 0);
         $this->assertSame(['query' => 'shirt', 'meta' => ['ucp-agent' => ['profile' => 'https://ops.example.org/mcp/agent-profile.json']]], $calls->first()[0]['params']['arguments']);
         $this->post(route('mcp-client.preview', $connection), ['tool' => 'update_cart', 'arguments' => '{}'])->assertSessionHasErrors('tool');
+    }
+
+    public function test_catalog_results_are_reusable_locally_with_versions_and_store_isolation(): void
+    {
+        [$operator, $store] = $this->userWithStore(true, ['shopify_store' => 'example']);
+        [$otherOperator, $otherStore] = $this->userWithStore(true, ['shopify_store' => 'other']);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_archive')]);
+        McpAccessToken::factory()->for($otherStore)->for($otherOperator)->create(['token_hash' => hash('sha256', 'ops_other')]);
+        config(['services.shopify.catalog_archive_stores' => 'example,other']);
+        $this->actingAs($operator);
+        $fetch = function (array $products) use ($connection): void {
+            Http::swap(new Factory);
+            $this->fakeCatalog($products);
+            $preview = $this->post(route('mcp-client.preview', $connection), [
+                'tool' => 'search_catalog', 'arguments' => '{"catalog":{"query":"shirts","context":{"currency":"USD"}}}',
+            ])->assertOk()->viewData('preview');
+            $this->post(route('mcp-client.call', $connection), ['preview_id' => $preview['id'], 'confirm' => 1])->assertOk();
+        };
+        $product = [
+            'id' => 'gid://shopify/Product/101', 'title' => 'Blue oxford', 'description' => ['html' => 'excluded body'],
+            'variants' => [['id' => 'gid://shopify/ProductVariant/201', 'price' => ['amount' => 7500, 'currency' => 'USD']]],
+        ];
+        $fetch([$product]);
+        $this->travel(1)->minute();
+        $fetch([$product]);
+        $stable = McpCatalogObservation::query()->sole();
+        $this->assertTrue($stable->observed_at->gt($stable->first_observed_at));
+        $this->assertArrayNotHasKey('description', $stable->summary);
+        $this->assertStringNotContainsString('Blue oxford', $stable->getRawOriginal('summary'));
+
+        $this->travel(1)->minute();
+        $product['variants'][0]['price']['amount'] = 8000;
+        $fetch([$product]);
+        $fetch([]);
+        $this->assertDatabaseCount('mcp_catalog_observations', 2);
+
+        $httpCount = Http::recorded()->count();
+        $message = ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => [
+            'name' => 'local-catalog-tool', 'arguments' => ['product_id' => $product['id']],
+        ]];
+        $read = $this->withToken('ops_archive')->postJson('/mcp/ops', $message)->assertOk()->assertJsonPath('result.isError', false);
+        $payload = json_decode($read->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame([8000, 7500], array_map(fn (array $row) => $row['summary']['variants'][0]['amount_minor'], $payload['observations']));
+        $this->assertSame('partial_search_observation', $payload['coverage']);
+        $this->withToken('ops_other')->postJson('/mcp/ops', $message)->assertOk()->assertDontSee('Blue oxford');
+        $this->assertCount($httpCount, Http::recorded());
+
+        $connection->delete();
+        $this->assertDatabaseCount('mcp_catalog_observations', 0);
     }
 
     public function test_connections_are_personal_and_store_scoped_and_external_writes_require_admin(): void
@@ -219,10 +273,10 @@ class McpClientTest extends TestCase
         }
     }
 
-    private function fakeCatalog(): void
+    private function fakeCatalog(?array $products = null): void
     {
         config(['app.url' => 'https://ops.example.org']);
-        Http::fake(['https://example.myshopify.com/api/ucp/mcp' => function (Request $request) {
+        Http::fake(['https://example.myshopify.com/api/ucp/mcp' => function (Request $request) use ($products) {
             $this->assertSame('https://ops.example.org/mcp/agent-profile.json', $request['params']['arguments']['meta']['ucp-agent']['profile']);
             $id = $request['id'] ?? null;
             $result = match ($request['method']) {
@@ -231,7 +285,7 @@ class McpClientTest extends TestCase
                     ['name' => 'search_catalog', 'title' => 'Search catalog', 'inputSchema' => ['type' => 'object', 'properties' => ['query' => ['type' => 'string']]]],
                     ['name' => 'update_cart', 'title' => 'Update cart', 'inputSchema' => ['type' => 'object']],
                 ]],
-                'tools/call' => ['content' => [['type' => 'text', 'text' => 'Catalog result']], 'isError' => false],
+                'tools/call' => ['content' => [['type' => 'text', 'text' => 'Catalog result']], 'isError' => false, 'structuredContent' => $products === null ? null : ['products' => $products]],
                 default => null,
             };
             if ($request['method'] === 'notifications/initialized') {

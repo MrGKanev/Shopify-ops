@@ -1,3 +1,14 @@
+# План за локален архив на MCP данни
+
+Запазваме подбрани резултати от външни MCP инструменти, за да могат да се използват повторно без мрежова заявка.
+
+1. **PR 1 · Shopify Catalog и локално четене.** Записваме избрани полета от успешно потвърден `search_catalog` за магазин с разрешение за архивиране. Пазим продукта, вариантите, контекста, източника, обхвата и времето на наблюдение. Същото съдържание обновява последното наблюдение, а промяната създава версия. Локалната справка следва магазина и собственика на MCP връзката. Проверяваме изолация, повторения, частични резултати и четене без външна заявка.
+2. **PR 2 · Каталожни версии и връзки с поръчки.** Добавяме подходящите `lookup_catalog` и `get_product`, търсене по SKU и сравнение по пазар. Свързваме артикулите в поръчки по Shopify variant ID или еднозначен SKU в същия магазин. Липса в резултат от търсене не доказва сваляне на продукта.
+3. **PR 3 · Klaviyo агрегати.** Запазваме данни за кампании и автоматизации и агрегирани показатели. Версираме по акаунт, период, часова зона, валута и настройки за атрибуция, когато са налични. Индивидуални профили и активност на получатели остават извън архива.
+4. **PR 4 · Обновяване и срокове за съхранение.** След измерване на обема добавяме периодично обновяване за избрани справки, възстановяване на страницирането и срокове за историята. При грешка запазваме последния успешен резултат с неговата дата и показваме състоянието на обновяването.
+
+Референции за PR 1: [Shopify Catalog и условия за повторна употреба](https://shopify.dev/docs/agents/catalog), [Storefront Catalog MCP](https://shopify.dev/docs/agents/catalog/storefront-catalog).
+
 # Community-backed opportunities
 
 Research refreshed: 2026-12-03 (tasks #4 and #6 were last researched 2026-10-25). The December pass read the ShipStation API release notes, three pages (about 60 of 2,635 ideas, "recently active" order) of ShipStation ideas, and Shopify changelogs and selected threads; it is not a most-voted ranking, and Shopify like counts were not available. Replaces the completed reporting backlog; existing implementations remain in place.

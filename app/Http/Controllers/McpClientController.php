@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Integrations\Mcp\ArchiveCatalogSearch;
 use App\Integrations\Mcp\RemoteMcpClient;
 use App\Models\McpConnection;
 use Illuminate\Http\RedirectResponse;
@@ -124,7 +125,7 @@ class McpClientController extends Controller
         }
     }
 
-    public function call(Request $request, int $connection, RemoteMcpClient $clients): View|RedirectResponse
+    public function call(Request $request, int $connection, RemoteMcpClient $clients, ArchiveCatalogSearch $archive): View|RedirectResponse
     {
         $input = $request->validate(['preview_id' => ['required', 'uuid'], 'confirm' => ['required', 'accepted']]);
         $model = $this->connection($request, $connection);
@@ -145,6 +146,11 @@ class McpClientController extends Controller
             activity('operator-actions')->causedBy($request->user())->performedOn($model)->withProperties(['tool' => $tool->name, 'request_id' => $preview['id']])->log('mcp_tool_call_started');
             $result = $client->callTool($tool, $preview['arguments']);
             activity('operator-actions')->causedBy($request->user())->performedOn($model)->withProperties(['tool' => $tool->name, 'is_error' => $result->isError, 'request_id' => $preview['id']])->log('mcp_tool_call_finished');
+            try {
+                $archive->handle($model, $tool->name, $preview['arguments'], $result);
+            } catch (Throwable $exception) {
+                Log::warning('MCP catalog result could not be archived.', ['connection_id' => $model->id, 'exception_type' => $exception::class]);
+            }
 
             return view('mcp.client', ['connection' => $model, 'tools' => collect(), 'failure' => null, 'preview' => null, 'result' => $result]);
         } catch (ValidationException $exception) {
