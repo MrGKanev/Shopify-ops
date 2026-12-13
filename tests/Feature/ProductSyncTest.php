@@ -228,6 +228,10 @@ class ProductSyncTest extends TestCase
         $response = $this->actingAs($operator)->post(route('reports.product-sync.store'), $this->input());
 
         $response->assertOk()->assertSeeText('Shipment #88')->assertSeeText('650.00')->assertSeeText('Declared shipment weight')->assertDontSeeText('Shipment #89');
+        $this->assertDatabaseHas('shipment_weight_declarations', [
+            'store_id' => $store->id, 'shipment_id' => '88', 'order_id' => '77', 'label_tracking_hash' => hash('sha256', 'TRACK88'),
+        ]);
+        $this->assertDatabaseMissing('shipment_weight_declarations', ['shipment_id' => '89']);
         Http::assertNotSent(fn (Request $request): bool => $request->method() !== 'GET');
     }
 

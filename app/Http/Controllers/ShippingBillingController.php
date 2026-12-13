@@ -57,7 +57,7 @@ class ShippingBillingController extends Controller
     {
         $this->resolveStore($request);
 
-        return $csv->download('shipping-billing-template.csv', ImportShippingBilling::HEADERS, []);
+        return $csv->download('shipping-billing-template.csv', [...ImportShippingBilling::HEADERS, ...ImportShippingBilling::WEIGHT_HEADERS], []);
     }
 
     public function preview(ShippingBillingImportRequest $request, ImportShippingBilling $import): View

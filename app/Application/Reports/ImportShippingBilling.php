@@ -2,6 +2,7 @@
 
 namespace App\Application\Reports;
 
+use App\Domain\Reports\CustomsReadinessAnalyzer;
 use App\Domain\Reports\ExactDecimalAmount;
 use App\Models\ShippingBillingEntry;
 use App\Models\Store;
@@ -16,7 +17,9 @@ class ImportShippingBilling
 {
     public const array HEADERS = ['shipstation_store_id', 'transaction_id', 'shipment_id', 'order_id', 'order_number', 'tracking_number', 'type', 'amount', 'currency', 'posted_at', 'carrier', 'service', 'package', 'skus', 'reason'];
 
-    public function __construct(private readonly ExactDecimalAmount $amounts) {}
+    public const array WEIGHT_HEADERS = ['actual_weight', 'actual_weight_unit', 'billable_weight', 'billable_weight_unit', 'label_package_count'];
+
+    public function __construct(private readonly ExactDecimalAmount $amounts, private readonly CustomsReadinessAnalyzer $weights) {}
 
     /** @return list<array<string, string>> */
     public function parse(UploadedFile $file, Store $store): array
@@ -34,11 +37,10 @@ class ImportShippingBilling
         $rows = [];
         foreach ($reader->getRecords() as $offset => $values) {
             if ($header === null) {
-                $expected = self::HEADERS;
-                $actual = $values;
-                sort($expected);
-                sort($actual);
-                if ($actual !== $expected) {
+                $actual = array_values($values);
+                if (count($actual) !== count(array_unique($actual))
+                    || array_diff(self::HEADERS, $actual) !== []
+                    || array_diff($actual, [...self::HEADERS, ...self::WEIGHT_HEADERS]) !== []) {
                     throw ValidationException::withMessages(['file' => __('CSV columns must match the billing template exactly.')]);
                 }
                 $header = $values;
@@ -62,6 +64,28 @@ class ImportShippingBilling
             ]);
             if ($validator->fails()) {
                 throw ValidationException::withMessages(['file' => __('CSV row :row: :message', ['row' => $offset + 1, 'message' => $validator->errors()->first()])]);
+            }
+            foreach (['actual_weight', 'billable_weight'] as $field) {
+                $value = $row[$field] ?? '';
+                $unit = strtolower($row[$field.'_unit'] ?? '');
+                if ($value === '' && $unit === '') {
+                    unset($row[$field], $row[$field.'_unit']);
+
+                    continue;
+                }
+                if (! preg_match('/^[0-9]{1,9}(?:\.[0-9]{1,6})?$/D', $value) || $this->weights->grams($value, $unit) === null) {
+                    throw ValidationException::withMessages(['file' => __('CSV row :row: supply a positive weight and its supported unit.', ['row' => $offset + 1])]);
+                }
+                $row[$field] = (string) $this->amounts->parse($value)?->toScale(6);
+                $row[$field.'_unit'] = $unit;
+            }
+            $packageCount = $row['label_package_count'] ?? '';
+            if ($packageCount === '') {
+                unset($row['label_package_count']);
+            } elseif (! ctype_digit($packageCount) || (int) $packageCount < 1 || (int) $packageCount > 1000) {
+                throw ValidationException::withMessages(['file' => __('CSV row :row: label package count must be between 1 and 1000.', ['row' => $offset + 1])]);
+            } else {
+                $row['label_package_count'] = (string) (int) $packageCount;
             }
             unset($row['shipstation_store_id']);
             $row['amount'] = (string) ($this->amounts->parse($row['amount']) ?? throw new \UnexpectedValueException('Invalid billing amount.'))->toScale(6);
@@ -89,11 +113,22 @@ class ImportShippingBilling
         return DB::transaction(function () use ($store, $rows, $sourceAccount, $statement, $fileHash): array {
             $created = $duplicates = 0;
             foreach ($rows as $row) {
-                $hash = hash('sha256', json_encode($row, JSON_THROW_ON_ERROR));
+                $evidence = array_intersect_key($row, array_flip(self::WEIGHT_HEADERS));
+                $billing = array_diff_key($row, $evidence);
+                $hash = hash('sha256', json_encode($billing, JSON_THROW_ON_ERROR));
                 $identity = ['store_id' => $store->id, 'account_fingerprint' => ShippingBillingEntry::accountFingerprint($store), 'source_account' => $sourceAccount, 'transaction_id' => $row['transaction_id']];
-                $entry = ShippingBillingEntry::query()->firstOrCreate($identity, [...$row, 'statement_reference' => $statement, 'file_hash' => $fileHash, 'payload_hash' => $hash]);
+                $entry = ShippingBillingEntry::query()->lockForUpdate()->firstOrCreate($identity, [...$billing, 'statement_reference' => $statement,
+                    'file_hash' => $fileHash, 'payload_hash' => $hash, 'weight_evidence' => $evidence ?: null]);
                 if ($entry->payload_hash !== $hash) {
                     throw ValidationException::withMessages(['import' => __('A transaction ID already exists with different data. No rows were imported.')]);
+                }
+                $storedEvidence = $entry->weight_evidence ?? [];
+                if (array_diff_assoc(array_intersect_key($evidence, $storedEvidence), $storedEvidence) !== []) {
+                    throw ValidationException::withMessages(['import' => __('A transaction ID already exists with different package weight evidence. No rows were imported.')]);
+                }
+                $merged = $storedEvidence + $evidence;
+                if ($merged !== $storedEvidence) {
+                    $entry->update(['weight_evidence' => $merged]);
                 }
                 $entry->wasRecentlyCreated ? $created++ : $duplicates++;
             }

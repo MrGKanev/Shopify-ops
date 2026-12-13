@@ -3037,5 +3037,14 @@
     "Dimensions (mm)": "Размери (мм)",
     "Recorded at": "Записано на",
     "No package measurements recorded.": "Няма записани измервания на пакети.",
-    "Warehouse receipt and Shopify restock quantities differ": "Складовото приемане и върнатото в наличност в Shopify се различават"
+    "Warehouse receipt and Shopify restock quantities differ": "Складовото приемане и върнатото в наличност в Shopify се различават",
+    "Package label tracking number (optional)": "Номер за проследяване от етикета на пакета (по избор)",
+    "Use the tracking number printed on this package label.": "Използвайте номера за проследяване, отпечатан на етикета на този пакет.",
+    "CSV row :row: supply a positive weight and its supported unit.": "Ред :row от CSV: въведете положително тегло и поддържана мерна единица.",
+    "CSV row :row: label package count must be between 1 and 1000.": "Ред :row от CSV: броят пакети по етикета трябва да е от 1 до 1000.",
+    "A transaction ID already exists with different package weight evidence. No rows were imported.": "Вече има транзакция с този идентификатор и различни данни за теглото. Няма импортирани редове.",
+    "Weight columns are optional. Enter carrier actual and billable weights separately using grams, kilograms, ounces or pounds. Use the verified package count for that label.": "Колоните за тегло са по избор. Въведете отделно действителното и таксуемото тегло на превозвача в грамове, килограми, унции или паунди. Използвайте потвърдения брой пакети по етикета.",
+    "Carrier actual weight": "Действително тегло според превозвача",
+    "Carrier billable weight": "Таксуемо тегло според превозвача",
+    "Label package count": "Брой пакети по етикета"
 }
