@@ -18,20 +18,20 @@ class ArchiveCatalogSearch
     }
 
     /** @param array<string, mixed> $arguments */
-    public function handle(McpConnection $connection, string $tool, array $arguments, ToolResult $result): void
+    public function handle(McpConnection $connection, string $tool, array $arguments, ToolResult $result): int
     {
         if ($connection->provider !== 'shopify_catalog' || ! in_array($tool, self::TOOLS, true) || $result->isError) {
-            return;
+            return 0;
         }
         $shop = (string) $connection->store()->value('shopify_store');
         if (! $this->enabled($shop)) {
-            return;
+            return 0;
         }
 
         $response = $result->structuredContent ?? json_decode($result->text(), true, 32);
         $products = $tool === 'get_product' ? [data_get($response, 'product')] : data_get($response, 'products');
         if (! is_array($products) || ! array_is_list($products)) {
-            return;
+            return 0;
         }
 
         $context = array_filter([
@@ -43,6 +43,7 @@ class ArchiveCatalogSearch
         $now = now();
 
         $seen = [];
+        $archived = 0;
         foreach (array_slice($products, 0, 250) as $product) {
             $id = data_get($product, 'id');
             if (! is_array($product) || ! is_string($id) || ! preg_match('~\Agid://shopify/Product/[0-9]{1,32}\z~', $id)) {
@@ -67,14 +68,14 @@ class ArchiveCatalogSearch
                 'scope_hash' => $scopeHash,
                 'version_hash' => hash('sha256', json_encode($summary, JSON_THROW_ON_ERROR)),
             ];
-            DB::transaction(function () use ($identity, $summary, $now): void {
+            $saved = DB::transaction(function () use ($identity, $summary, $now): bool {
                 McpConnection::query()->lockForUpdate()->findOrFail($identity['mcp_connection_id']);
                 $scope = Arr::except($identity, ['version_hash']);
                 $latest = McpCatalogObservation::query()->where($scope)->latest('observed_at')->latest('id')->first();
                 $currentId = DB::table('mcp_catalog_transitions')->where($scope)->latest('id')->value('after_id');
                 $current = $currentId === null ? $latest : McpCatalogObservation::query()->whereKey($currentId)->first();
                 if ($latest !== null && $latest->observed_at->gt($now)) {
-                    return;
+                    return false;
                 }
                 $observation = McpCatalogObservation::query()->firstOrCreate($identity, [
                     'summary' => $summary, 'first_observed_at' => $now, 'observed_at' => $now,
@@ -88,8 +89,13 @@ class ArchiveCatalogSearch
                         ...$scope, 'before_id' => $current->id, 'after_id' => $observation->id, 'observed_at' => $now,
                     ]);
                 }
+
+                return true;
             }, 3);
+            $archived += (int) $saved;
         }
+
+        return $archived;
     }
 
     public function indexVariants(McpCatalogObservation $observation): void

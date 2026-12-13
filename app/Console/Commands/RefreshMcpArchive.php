@@ -11,6 +11,7 @@ use App\Models\McpConnection;
 use App\Models\McpKlaviyoObservation;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Console\Isolatable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Laravel\Mcp\Client\Primitives\Tool;
 use RuntimeException;
@@ -18,7 +19,7 @@ use Throwable;
 
 class RefreshMcpArchive extends Command implements Isolatable
 {
-    protected $signature = 'mcp:refresh-archive {--status : Show refresh status without calling providers} {--prune : Remove expired observations} {--reindex : Index existing catalog variants}';
+    protected $signature = 'mcp:refresh-archive {--backfill= : Restart one configured profile by its zero-based index} {--status : Show refresh status without calling providers} {--prune : Remove expired observations} {--reindex : Index existing catalog variants}';
 
     protected $description = 'Refresh approved read-only MCP archive profiles and manage local retention';
 
@@ -41,6 +42,10 @@ class RefreshMcpArchive extends Command implements Isolatable
                 $model::query()->where('observed_at', '<', $cutoff)->chunkById(500, fn ($rows) => $model::query()->whereKey($rows->modelKeys())->where('observed_at', '<', $cutoff)->delete());
             }
 
+            DB::table('mcp_archive_refresh_attempts')->where('finished_at', '<', $cutoff)->chunkById(500, function ($attempts) use ($cutoff): void {
+                DB::table('mcp_archive_refresh_attempts')->whereIn('id', $attempts->pluck('id'))->where('finished_at', '<', $cutoff)->delete();
+            });
+
             return self::SUCCESS;
         }
 
@@ -51,8 +56,18 @@ class RefreshMcpArchive extends Command implements Isolatable
             return self::INVALID;
         }
 
+        $backfill = $this->option('backfill');
+        if ($backfill !== null && (! ctype_digit((string) $backfill) || ! isset($profiles[(int) $backfill]) || $this->option('status'))) {
+            $this->error('Select a configured profile index for backfill.');
+
+            return self::INVALID;
+        }
+
         $failed = false;
-        foreach ($profiles as $profile) {
+        foreach ($profiles as $index => $profile) {
+            if ($backfill !== null && (int) $backfill !== $index) {
+                continue;
+            }
             $connectionId = data_get($profile, 'connection_id');
             $name = data_get($profile, 'tool');
             $arguments = data_get($profile, 'arguments', []);
@@ -78,16 +93,17 @@ class RefreshMcpArchive extends Command implements Isolatable
             }
 
             $key = $states->key($connection, $shop, $name, $arguments);
-            $state = $states->get($key);
             if ($this->option('status')) {
-                $this->line("{$connectionId} {$name}: ".json_encode($states->summary($state), JSON_THROW_ON_ERROR));
+                $this->line("{$connectionId} {$name}: ".json_encode($states->summary($states->get($key)), JSON_THROW_ON_ERROR));
 
                 continue;
             }
-            if (($state['next_at'] ?? 0) > now()->timestamp) {
+            $attempt = $states->claim($connection, $key, $backfill !== null);
+            if ($attempt === null) {
                 continue;
             }
-            $state['last_attempt_at'] = now()->toIso8601String();
+            $state = $attempt['state'];
+            $failure = 'provider_error';
             try {
                 $client = $clients->client($connection);
                 $tool = $client->tools(200)->get($name);
@@ -98,24 +114,26 @@ class RefreshMcpArchive extends Command implements Isolatable
                     data_set($arguments, 'catalog.pagination.cursor', $state['cursor']);
                 }
                 $result = $client->callTool($tool, $arguments);
-                $current = $connection->fresh();
-                if ($result->isError || $current === null || ($isCatalog
-                    ? $current->store()->value('shopify_store') !== $shop
-                    : ($current->credentials['authorization_id'] ?? null) !== $authorization)) {
-                    throw new RuntimeException('Provider result could not be archived.');
+                if ($result->isError) {
+                    throw new RuntimeException('Provider returned an error.');
                 }
+                $failure = 'schema_mismatch';
                 $resultData = $result->structuredContent ?? json_decode($result->text(), true, 32);
                 $rows = match (true) {
                     $name === 'get_product' => data_get($resultData, 'product'),
                     $isCatalog => data_get($resultData, 'products'),
                     default => data_get($resultData, 'data.attributes.results') ?? data_get($resultData, 'results'),
                 };
-                if (! is_array($rows)) {
+                if (! is_array($rows) || ($name !== 'get_product' && ! array_is_list($rows))) {
                     throw new RuntimeException('Provider returned an unrecognized archive payload.');
                 }
-                $catalog->handle($connection, $name, $arguments, $result);
-                $klaviyo->handle($connection, $name, $arguments, $result);
-                unset($state['failures']);
+                $rowCount = $name === 'get_product' ? 1 : count($rows);
+                if ($rowCount > 250) {
+                    throw new RuntimeException('Provider returned more rows than the archive page limit.');
+                }
+                $state['rows'] = ($state['rows'] ?? 0) + $rowCount;
+                unset($state['failures'], $state['last_failure_category']);
+                $failure = 'invalid_cursor';
                 $cursor = data_get($resultData, 'pagination.cursor');
                 if ($isCatalog && $name === 'search_catalog' && data_get($resultData, 'pagination.has_next_page') === true) {
                     if (! is_string($cursor) || $cursor === '' || strlen($cursor) > 4096 || $cursor === ($state['cursor'] ?? data_get($profile, 'arguments.catalog.pagination.cursor')) || ($state['pages'] ?? 0) >= 49) {
@@ -127,22 +145,44 @@ class RefreshMcpArchive extends Command implements Isolatable
                     $state['next_at'] = now()->addHour()->timestamp;
                 } else {
                     $state['last_completed_pages'] = ($state['pages'] ?? 0) + 1;
-                    unset($state['cursor'], $state['pages']);
+                    $state['last_completed_rows'] = $state['rows'];
+                    unset($state['cursor'], $state['pages'], $state['rows']);
                     $state['status'] = 'complete';
                     $state['last_success_at'] = now()->toIso8601String();
                     $state['next_at'] = now()->addHours($interval)->timestamp;
                 }
+                $failure = 'archive_commit_failed';
+                $states->finish($connection, $key, $attempt['id'], $state, $rowCount,
+                    function (McpConnection $current) use ($shop, $target, $name, $authorization, $arguments, $result, $states, $catalog, $klaviyo): int {
+                        if ((string) $current->store()->value('shopify_store') !== $shop
+                            || ($current->credentials['authorization_id'] ?? null) !== $authorization
+                            || ! $states->allows($current, $shop, $target, $name)
+                            || $current->user === null || ! $current->user->can('run-audits')
+                            || ! $current->user->stores()->whereKey($current->store_id)->exists()) {
+                            throw new RuntimeException('The connection changed during the refresh.');
+                        }
+
+                        return $current->provider === 'shopify_catalog'
+                            ? $catalog->handle($current, $name, $arguments, $result)
+                            : $klaviyo->handle($current, $name, $arguments, $result);
+                    });
             } catch (Throwable $exception) {
+                $state = $attempt['state'];
                 $state['status'] = 'failed';
+                $state['last_failure_category'] = $failure;
                 $state['failures'] = ($state['failures'] ?? 0) + 1;
                 if ($state['failures'] >= 3) {
-                    unset($state['cursor'], $state['pages'], $state['failures']);
+                    unset($state['cursor'], $state['pages'], $state['rows'], $state['archived_rows'], $state['failures']);
                 }
                 $state['next_at'] = now()->addHours(2)->timestamp;
                 Log::warning('MCP archive refresh failed.', ['connection_id' => $connectionId, 'tool' => $name, 'exception_type' => $exception::class]);
+                try {
+                    $states->finish($connection, $key, $attempt['id'], $state, null, failure: $failure);
+                } catch (Throwable $checkpointError) {
+                    Log::warning('MCP archive checkpoint could not be finalized.', ['connection_id' => $connectionId, 'exception_type' => $checkpointError::class]);
+                }
                 $failed = true;
             }
-            $states->save($key, $state);
             $this->line("{$connectionId} {$name}: {$state['status']}");
         }
 

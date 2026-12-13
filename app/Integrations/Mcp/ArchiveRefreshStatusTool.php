@@ -36,7 +36,7 @@ class ArchiveRefreshStatusTool extends Tool
                 continue;
             }
             $key = $states->key($connection, $shop, $tool, $arguments);
-            $profiles[] = ['profile_index' => $index, 'provider' => $connection->provider, 'tool' => $tool, ...$states->summary($states->get($key))];
+            $profiles[] = ['profile_index' => $index, 'provider' => $connection->provider, 'tool' => $tool, ...$states->summary($states->get($key)), 'recent_attempts' => $states->recentAttempts($key)];
         }
 
         return Response::json(['profiles' => $profiles]);
