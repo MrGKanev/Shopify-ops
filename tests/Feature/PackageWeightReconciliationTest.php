@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Application\Exports\CsvExporter;
 use App\Application\Reports\ImportShippingBilling;
+use App\Application\Reports\ReconcilePackageWeights;
 use App\Application\Reports\RecordShipmentWeightDeclaration;
 use App\Models\McpAccessToken;
 use App\Models\PackageMeasurement;
@@ -157,5 +158,51 @@ class PackageWeightReconciliationTest extends TestCase
         $next = $call(['before_id' => $page['next_before_id']]);
         $this->assertSame(['100'], array_column($next['rows'], 'shipment_id'));
         $this->assertNull($next['next_before_id']);
+    }
+
+    public function test_operator_confirms_and_corrects_single_package_links_with_audited_previews(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $session = PackingSession::factory()->for($store)->create(['order_number' => '#1001']);
+        $first = PackageMeasurement::factory()->create(['packing_session_id' => $session->id]);
+        $replacement = PackageMeasurement::factory()->create(['packing_session_id' => $session->id, 'weight_g' => 530]);
+        $recorder = app(RecordShipmentWeightDeclaration::class);
+        $shipment = ['shipmentId' => 123, 'trackingNumber' => 'TRACK-1', 'packageCount' => 1,
+            'weight' => ['value' => 600, 'units' => 'grams']];
+        $recorder->handle($store, '1001', '42', $shipment);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_labels'), 'can_write' => true]);
+        Http::preventStrayRequests();
+        $call = fn (array $input) => $this->withToken('ops_labels')->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => ['name' => 'confirm-package-label-tool', 'arguments' => [
+                'order_number' => '1001', 'shipment_id' => '123', ...$input,
+            ]],
+        ]);
+        $preview = function (int $id) use ($call): string {
+            $response = $call(['measurement_id' => $id, 'confirm' => false])->assertOk()->assertJsonPath('result.isError', false);
+
+            return json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR)['expected_revision'];
+        };
+        $revision = $preview($first->id);
+        $this->assertDatabaseCount('package_label_links', 0);
+        $call(['measurement_id' => $replacement->id, 'confirm' => true, 'expected_revision' => $revision])->assertJsonPath('result.isError', true);
+        $call(['measurement_id' => $first->id, 'confirm' => true, 'expected_revision' => $revision])->assertJsonPath('result.isError', false);
+        $call(['measurement_id' => $replacement->id, 'confirm' => true, 'expected_revision' => $preview($replacement->id)])->assertJsonPath('result.isError', false);
+        $this->assertDatabaseCount('package_label_links', 2);
+        $this->assertDatabaseHas('package_label_links', ['user_id' => $operator->id, 'measurement_id' => $replacement->id]);
+        $weights = app(ReconcilePackageWeights::class);
+        $row = $weights->handle($store, '1001', 1)['shipments'][0];
+        $this->assertSame('package_linked', $row['link_status']);
+        $this->assertSame(530, $row['measured']['weight_g']);
+        $history = $weights->handle($store, '1001', 1, shipmentId: '123')['operator_link_history'];
+        $this->assertSame([$replacement->id, $first->id], array_column($history, 'measurement_id'));
+
+        $recorder->handle($store, '1001', '42', [...$shipment, 'shipmentId' => 124, 'trackingNumber' => 'TRACK-2']);
+        $call(['shipment_id' => '124', 'measurement_id' => $replacement->id, 'confirm' => false])->assertJsonPath('result.isError', true);
+
+        $recorder->handle($store, '1001', '42', [...$shipment, 'packageCount' => 2]);
+        $call(['measurement_id' => $first->id, 'confirm' => false])->assertJsonPath('result.isError', true);
+        $this->assertNull($weights->handle($store, '1001', 1, shipmentId: '123')['shipments'][0]['measured']);
+        Http::assertNothingSent();
     }
 }

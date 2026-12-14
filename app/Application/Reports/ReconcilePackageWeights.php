@@ -50,6 +50,12 @@ class ReconcilePackageWeights
         $duplicateLabels = DB::table('shipment_weight_declarations')->where('store_id', $store->id)->where('account_fingerprint', $account)
             ->whereIn('label_tracking_hash', array_filter(array_column($labels, 'label_tracking_hash')))
             ->groupBy('label_tracking_hash')->havingRaw('COUNT(*) > 1')->pluck('label_tracking_hash')->flip();
+        $links = DB::table('package_label_links as links')->whereIn('declaration_id', array_column($labels, 'id'))
+            ->where('id', '=', function ($latest): void {
+                $latest->from('package_label_links as latest')->select('latest.id')
+                    ->whereColumn('latest.declaration_id', 'links.declaration_id')->latest('latest.id')->limit(1);
+            })->get()->keyBy('declaration_id');
+        $linkedMeasurements = (clone $measurementQuery)->whereKey($links->pluck('measurement_id')->all())->get()->keyBy('id');
         $rows = [];
         foreach ($labels as $label) {
             $entries = $billingByShipment->get($label['shipment_id']) ?? collect();
@@ -63,23 +69,31 @@ class ReconcilePackageWeights
             $groups = $packages?->groupBy(fn (PackageMeasurement $measurement): string => implode(':', [
                 $measurement->packing_session_id, $measurement->generation, $measurement->package_number,
             ]));
+            $link = $links->get($label['id']);
+            $confirmed = $link !== null && $link->label_tracking_hash === $label['label_tracking_hash']
+                ? $linkedMeasurements->get($link->measurement_id) : null;
+            $canConfirm = $label['label_tracking_hash'] !== null && ! $duplicateLabels->has($label['label_tracking_hash'])
+                && ! $billingTruncated && $entries->count() === $matching->count() && $packageCounts === [1];
             $status = match (true) {
                 $label['label_tracking_hash'] === null => 'label_identity_missing',
-                $duplicateLabels->has($label['label_tracking_hash']) || ($groups?->count() ?? 0) > 1 => 'ambiguous_package',
-                $measurementTruncated => 'measurement_evidence_truncated',
+                $duplicateLabels->has($label['label_tracking_hash']) || ($confirmed === null && ($groups?->count() ?? 0) > 1) => 'ambiguous_package',
+                $measurementTruncated && $confirmed === null => 'measurement_evidence_truncated',
                 $billingTruncated => 'billing_evidence_truncated',
                 $entries->count() !== $matching->count() => 'billing_identity_conflict',
                 $packageCounts === [] => 'package_count_unverified',
                 $packageCounts !== [1] => 'single_package_not_confirmed',
-                $groups === null || $groups->isEmpty() => 'measurement_missing',
+                $confirmed === null && ($groups === null || $groups->isEmpty()) => 'measurement_missing',
                 default => 'package_linked',
             };
-            $measured = $status === 'package_linked' ? $packages->first() : null;
+            $measured = $status === 'package_linked' ? ($confirmed ?? $packages?->first()) : null;
             $declared = $label['weight'] === null ? null : json_decode($label['weight'], true, flags: JSON_THROW_ON_ERROR);
             $grams = $this->weights->grams($declared['value'] ?? null, $declared['unit'] ?? null);
 
             $rows[] = [
                 'shipment_id' => $label['shipment_id'], 'link_status' => $status,
+                'operator_confirmation_available' => $canConfirm,
+                'operator_confirmation' => $measured !== null && $confirmed !== null
+                    ? ['link_id' => $link->id, 'confirmed_at' => $link->confirmed_at] : null,
                 'declared' => ['source' => 'shipstation_shipment', 'observed_at' => $label['observed_at'], 'value' => $declared, 'grams' => $grams],
                 'measured' => $measured?->only(['id', 'packing_session_id', 'generation', 'package_number', 'weight_g', 'length_mm', 'width_mm', 'height_mm', 'created_at']),
                 'billing' => $matching->map(function (ShippingBillingEntry $entry) use ($measured): array {
@@ -98,11 +112,15 @@ class ReconcilePackageWeights
             ];
         }
 
+        $history = $shipmentId === null ? [] : DB::table('package_label_links')
+            ->whereIn('declaration_id', array_column($labels, 'id'))->latest('id')->limit(20)
+            ->get(['id', 'measurement_id', 'user_id', 'confirmed_at'])->all();
+
         return [
             'order_number' => $orderNumber, 'source_coverage' => 'local_records_only',
             'billing_truncated' => $billingTruncated,
             'observed_measurements' => $measurementQuery->count(),
-            'shipments' => $rows, 'page' => $declarations->currentPage(), 'has_more' => $declarations->hasMorePages(),
+            'shipments' => $rows, 'operator_link_history' => $history, 'page' => $declarations->currentPage(), 'has_more' => $declarations->hasMorePages(),
         ];
     }
 

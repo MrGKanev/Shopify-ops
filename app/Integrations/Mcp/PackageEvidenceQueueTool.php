@@ -66,6 +66,7 @@ class PackageEvidenceQueueTool extends Tool
                 'shipment_id' => $candidate->shipment_id,
                 'first_observed_at' => $candidate->first_observed_at,
                 'reasons' => $gaps,
+                'operator_confirmation_available' => $shipment['operator_confirmation_available'],
                 'packing_candidates' => ($sessions->get($candidate->order_number) ?? collect())->map(fn (PackingSession $session): string => route('packing.show', $session, absolute: false))->values()->all(),
                 'billing_records' => array_map(fn (array $entry): array => [
                     'entry_id' => $entry['entry_id'], 'posted_at' => $entry['posted_at'],
