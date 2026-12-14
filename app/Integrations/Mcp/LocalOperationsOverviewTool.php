@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsReadOnly]
 class LocalOperationsOverviewTool extends Tool
 {
-    protected string $description = 'Read the local operations overview for the token store. Covers shipment exceptions, comparable package weights, warehouse receipt cases and personal Klaviyo report scopes. Defaults to seven store-local calendar days. No external requests.';
+    protected string $description = 'Read the local operations overview for the token store. Covers shipment exceptions, comparable package weights, warehouse receipt cases and personal Klaviyo report scopes. Includes package evidence gaps and order examples. Defaults to seven store-local calendar days. No external requests.';
 
     public function handle(Request $request, LocalOperationsOverview $overview): Response
     {

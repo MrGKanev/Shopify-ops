@@ -56,11 +56,21 @@ class LocalOperationsOverview
         $examined = $compared = $different = $actualCompared = $actualDifferent = $billableCompared = $billableDifferent = 0;
         $partial = $orders->count() > 15;
         $examples = [];
+        $evidenceGaps = [];
+        $gapExamples = [];
         foreach ($orders->take(15) as $orderNumber) {
             $result = $this->weights->handle($store, $orderNumber, 1, $from, $until, $firstObserved);
             $partial = $partial || $result['has_more'] || $result['billing_truncated'];
             foreach ($result['shipments'] as $shipment) {
                 $examined++;
+                $gaps = $this->packageEvidenceGaps($shipment);
+                foreach ($gaps as $gap) {
+                    $evidenceGaps[$gap] = ($evidenceGaps[$gap] ?? 0) + 1;
+                }
+                if ($gaps !== [] && count($gapExamples) < 10) {
+                    $gapExamples[] = ['order_number' => $orderNumber, 'shipment_id' => $shipment['shipment_id'], 'reasons' => $gaps];
+                }
+                $partial = $partial || $shipment['link_status'] === 'measurement_evidence_truncated';
                 if ($shipment['link_status'] === 'package_linked') {
                     $actual = array_values(array_unique(array_filter(array_column(array_column($shipment['billing'], 'actual'), 'grams'))));
                     $billingDeltas = array_values(array_unique(array_filter(array_column($shipment['billing'], 'billable_minus_actual_g'), is_float(...))));
@@ -88,10 +98,43 @@ class LocalOperationsOverview
             }
         }
 
+        arsort($evidenceGaps);
+
         return ['declared' => $declared->count(), 'examined' => $examined, 'compared' => $compared, 'different' => $different,
             'actual_compared' => $actualCompared, 'actual_different' => $actualDifferent,
             'billable_compared' => $billableCompared, 'billable_different' => $billableDifferent,
-            'partial' => $partial, 'examples' => $examples];
+            'partial' => $partial, 'examples' => $examples, 'evidence_gap_counts' => (object) $evidenceGaps, 'evidence_gap_examples' => $gapExamples];
+    }
+
+    /** @param array<string,mixed> $shipment
+     * @return list<string>
+     */
+    private function packageEvidenceGaps(array $shipment): array
+    {
+        $gaps = [];
+        if ($shipment['link_status'] !== 'package_linked') {
+            $gaps[] = $shipment['link_status'];
+        }
+        if ($shipment['declared']['grams'] === null) {
+            $gaps[] = 'declared_weight_missing';
+        }
+        if ($shipment['billing'] === []) {
+            if (! in_array($shipment['link_status'], ['billing_evidence_truncated', 'billing_identity_conflict'], true)) {
+                $gaps[] = 'no_matching_billing_record';
+            }
+
+            return $gaps;
+        }
+        foreach (['actual', 'billable'] as $kind) {
+            $weights = array_unique(array_column(array_column($shipment['billing'], $kind), 'grams'));
+            if ($weights === []) {
+                $gaps[] = 'carrier_'.$kind.'_weight_missing';
+            } elseif (count($weights) > 1) {
+                $gaps[] = 'carrier_'.$kind.'_weights_differ';
+            }
+        }
+
+        return $gaps;
     }
 
     /** @return array<string,mixed> */

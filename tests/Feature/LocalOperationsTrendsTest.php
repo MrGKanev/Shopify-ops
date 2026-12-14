@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Application\Reports\LocalOperationsRollups;
 use App\Application\Reports\RecordShipmentWeightDeclaration;
 use App\Integrations\Mcp\ArchiveKlaviyoResult;
 use App\Models\McpAccessToken;
@@ -42,6 +43,9 @@ class LocalOperationsTrendsTest extends TestCase
         OperationalIssue::factory()->for($store)->create(['source_tool' => 'warehouse_receipt_comparison', 'first_seen_at' => now()]);
         WarehouseReceipt::factory()->create();
         $this->artisan('ops:refresh-local-rollups', ['--store' => $store->id, '--start' => '2026-09-30', '--end' => '2026-10-01'])->assertSuccessful();
+        $day = Carbon::parse('2026-10-01', $timezone);
+        $before = app(LocalOperationsRollups::class)->window($store, $day, $day);
+        $this->assertSame(['no_matching_billing_record' => 1], (array) $before['weight_evidence_gap_counts']);
 
         $this->travelTo('2026-10-25 12:00:00 UTC');
         $labels->handle($store, '1001', '42', $shipment);
@@ -81,6 +85,8 @@ class LocalOperationsTrendsTest extends TestCase
         $this->assertSame(1, $data['current']['totals']['shipment_checks']);
         $this->assertSame(1, $data['current']['totals']['weight_declared']);
         $this->assertSame(1, $data['current']['totals']['carrier_billable_different']);
+        $this->assertSame([], $data['current']['weight_evidence_gap_counts']);
+        $this->assertSame(1, $data['current']['days_with_weight_gap_breakdown']);
         $this->assertSame(1, $data['current']['totals']['receipts']);
         $this->assertSame(1, $data['return_count_changes']['return_cases_opened']);
         $this->assertNull($data['rates']['shipment_exceptions']['previous']['fraction']);

@@ -39,6 +39,7 @@ class LocalOperationsRollups
             'carrier_actual_compared' => $weights['actual_compared'], 'carrier_actual_different' => $weights['actual_different'],
             'carrier_billable_compared' => $weights['billable_compared'], 'carrier_billable_different' => $weights['billable_different'],
             'weight_partial' => $weights['partial'],
+            'weight_evidence_gap_counts' => $weights['evidence_gap_counts'],
             'receipts' => (clone $receipts)->whereNull('reverses_id')->count(),
             'reversals' => $receipts->whereNotNull('reverses_id')->count(),
             'return_cases_opened' => $store->operationalIssues()->where('source_tool', 'warehouse_receipt_comparison')
@@ -60,22 +61,33 @@ class LocalOperationsRollups
         $totals = array_fill_keys(self::COUNT_FIELDS, 0);
         $days = [];
         $partial = 0;
+        $evidenceGaps = [];
+        $daysWithGapBreakdown = 0;
         $daysWithChecks = 0;
         foreach ($rows as $record) {
             $metrics = json_decode($record->metrics, true, flags: JSON_THROW_ON_ERROR);
             foreach (Arr::only($metrics, self::COUNT_FIELDS) as $key => $value) {
                 $totals[$key] += $value;
             }
+            if (isset($metrics['weight_evidence_gap_counts'])) {
+                $daysWithGapBreakdown++;
+                foreach ($metrics['weight_evidence_gap_counts'] as $reason => $count) {
+                    $evidenceGaps[$reason] = ($evidenceGaps[$reason] ?? 0) + $count;
+                }
+            }
             $partial += (int) $metrics['weight_partial'];
             $daysWithChecks += (int) ($metrics['shipment_checks'] > 0);
             $days[] = ['day' => $record->day, 'calculated_at' => $record->calculated_at, ...$metrics];
         }
+
+        arsort($evidenceGaps);
 
         return [
             'start' => $from->toDateString(), 'end' => $through->toDateString(),
             'calendar_days' => (int) $from->diffInDays($through) + 1,
             'materialized_days' => count($days), 'days_with_local_shipment_checks' => $daysWithChecks, 'partial_weight_days' => $partial,
             'totals' => $totals, 'daily' => $days,
+            'weight_evidence_gap_counts' => (object) $evidenceGaps, 'days_with_weight_gap_breakdown' => $daysWithGapBreakdown,
         ];
     }
 }

@@ -72,6 +72,9 @@ class OperationsReviewTest extends TestCase
                 'actual_weight' => '510', 'actual_weight_unit' => 'grams', 'billable_weight' => '700', 'billable_weight_unit' => 'grams',
             ],
         ]);
+        app(RecordShipmentWeightDeclaration::class)->handle($store, '1002', '43', [
+            'shipmentId' => 124, 'trackingNumber' => 'UNMATCHED-LABEL',
+        ]);
         WarehouseReceipt::factory()->for($store)->create();
         WarehouseReceipt::factory()->create();
         $connection = McpConnection::factory()->for($store)->for($operator)->create([
@@ -115,6 +118,10 @@ class OperationsReviewTest extends TestCase
         $this->assertSame('local_records_only', $data['source_coverage']);
         $this->assertSame($overview['shipmentChecks'], $data['shipments']['latest_checks_in_window']);
         $this->assertSame($overview['packaging']['compared'], $data['packaging']['compared']);
+        $this->assertSame(['package_count_unverified' => 1, 'declared_weight_missing' => 1, 'no_matching_billing_record' => 1],
+            $data['packaging']['evidence_gap_counts']);
+        $this->assertSame('1002', $data['packaging']['evidence_gap_examples'][0]['order_number']);
+        $mcp->assertDontSee('UNMATCHED-LABEL');
         $this->assertSame($overview['returns']['receipts'], $data['returns']['receipts']);
         $this->assertCount(2, $data['klaviyo']['reports']);
         $call(['start_date' => '2026-01-01'])->assertOk()->assertJsonPath('result.isError', true);
