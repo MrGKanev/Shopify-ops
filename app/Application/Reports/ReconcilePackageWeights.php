@@ -6,6 +6,7 @@ use App\Domain\Reports\CustomsReadinessAnalyzer;
 use App\Models\PackageMeasurement;
 use App\Models\ShippingBillingEntry;
 use App\Models\Store;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class ReconcilePackageWeights
@@ -13,12 +14,15 @@ class ReconcilePackageWeights
     public function __construct(private readonly CustomsReadinessAnalyzer $weights) {}
 
     /** @return array<string,mixed> */
-    public function handle(Store $store, string $orderNumber, int $page): array
+    public function handle(Store $store, string $orderNumber, int $page, ?Carbon $from = null, ?Carbon $until = null): array
     {
         $names = [$orderNumber, '#'.$orderNumber];
         $account = ShippingBillingEntry::accountFingerprint($store);
         $declarations = DB::table('shipment_weight_declarations')->where('store_id', $store->id)
-            ->where('account_fingerprint', $account)->where('order_number', $orderNumber)->latest('observed_at')->latest('id')
+            ->where('account_fingerprint', $account)->where('order_number', $orderNumber)
+            ->when($from !== null, fn ($query) => $query->where('observed_at', '>=', $from))
+            ->when($until !== null, fn ($query) => $query->where('observed_at', '<', $until))
+            ->latest('observed_at')->latest('id')
             ->simplePaginate(10, page: $page);
         $labels = array_map(fn (object $declaration): array => (array) $declaration, $declarations->items());
         $billing = $store->shippingBillingEntries()->where('account_fingerprint', $account)
