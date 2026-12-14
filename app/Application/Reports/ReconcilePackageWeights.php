@@ -11,16 +11,24 @@ use Illuminate\Support\Facades\DB;
 
 class ReconcilePackageWeights
 {
+    public const EVIDENCE_GAPS = [
+        'label_identity_missing', 'ambiguous_package', 'measurement_evidence_truncated', 'billing_evidence_truncated',
+        'billing_identity_conflict', 'package_count_unverified', 'single_package_not_confirmed', 'measurement_missing',
+        'declared_weight_missing', 'no_matching_billing_record', 'carrier_actual_weight_missing', 'carrier_billable_weight_missing',
+        'carrier_actual_weights_differ', 'carrier_billable_weights_differ',
+    ];
+
     public function __construct(private readonly CustomsReadinessAnalyzer $weights) {}
 
     /** @return array<string,mixed> */
-    public function handle(Store $store, string $orderNumber, int $page, ?Carbon $from = null, ?Carbon $until = null, bool $firstObserved = false): array
+    public function handle(Store $store, string $orderNumber, int $page, ?Carbon $from = null, ?Carbon $until = null, bool $firstObserved = false, ?string $shipmentId = null): array
     {
         $names = [$orderNumber, '#'.$orderNumber];
         $account = ShippingBillingEntry::accountFingerprint($store);
         $dateField = $firstObserved ? 'first_observed_at' : 'observed_at';
         $declarations = DB::table('shipment_weight_declarations')->where('store_id', $store->id)
             ->where('account_fingerprint', $account)->where('order_number', $orderNumber)
+            ->when($shipmentId !== null, fn ($query) => $query->where('shipment_id', $shipmentId))
             ->when($from !== null, fn ($query) => $query->where($dateField, '>=', $from))
             ->when($until !== null, fn ($query) => $query->where($dateField, '<', $until))
             ->latest('observed_at')->latest('id')
@@ -96,6 +104,37 @@ class ReconcilePackageWeights
             'observed_measurements' => $measurementQuery->count(),
             'shipments' => $rows, 'page' => $declarations->currentPage(), 'has_more' => $declarations->hasMorePages(),
         ];
+    }
+
+    /** @param array<string,mixed> $shipment
+     * @return list<string>
+     */
+    public function evidenceGaps(array $shipment): array
+    {
+        $gaps = [];
+        if ($shipment['link_status'] !== 'package_linked') {
+            $gaps[] = $shipment['link_status'];
+        }
+        if ($shipment['declared']['grams'] === null) {
+            $gaps[] = 'declared_weight_missing';
+        }
+        if ($shipment['billing'] === []) {
+            if (! in_array($shipment['link_status'], ['billing_evidence_truncated', 'billing_identity_conflict'], true)) {
+                $gaps[] = 'no_matching_billing_record';
+            }
+
+            return $gaps;
+        }
+        foreach (['actual', 'billable'] as $kind) {
+            $weights = array_unique(array_column(array_column($shipment['billing'], $kind), 'grams'));
+            if ($weights === []) {
+                $gaps[] = 'carrier_'.$kind.'_weight_missing';
+            } elseif (count($weights) > 1) {
+                $gaps[] = 'carrier_'.$kind.'_weights_differ';
+            }
+        }
+
+        return $gaps;
     }
 
     /** @return array{value:string,unit:string,grams:float}|null */

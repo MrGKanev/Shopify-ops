@@ -93,4 +93,69 @@ class PackageWeightReconciliationTest extends TestCase
         $this->assertNull($row['declared_minus_measured_g']);
         Http::assertNothingSent();
     }
+
+    public function test_evidence_queue_filters_and_recalculates_package_gaps_from_local_records(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $session = PackingSession::factory()->for($store)->create(['order_number' => '#1001']);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_weight_queue')]);
+        $recorder = app(RecordShipmentWeightDeclaration::class);
+        $recorder->handle($store, '1001', '42', [
+            'shipmentId' => 123, 'trackingNumber' => 'TRACK-1', 'packageCount' => 1,
+            'weight' => ['value' => 600, 'units' => 'grams'],
+        ]);
+
+        Http::preventStrayRequests();
+        $call = function (string $reason): array {
+            $response = $this->withToken('ops_weight_queue')->postJson('/mcp/ops', [
+                'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+                'params' => ['name' => 'package-evidence-queue-tool', 'arguments' => ['reason' => $reason]],
+            ])->assertOk()->assertJsonPath('result.isError', false)->assertDontSee('TRACK-1');
+
+            return json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR)['rows'];
+        };
+
+        $rows = $call('measurement_missing');
+        $this->assertSame(['measurement_missing', 'no_matching_billing_record'], $rows[0]['reasons']);
+        $this->assertSame([route('packing.show', $session, absolute: false)], $rows[0]['packing_candidates']);
+        $hash = PackageMeasurement::trackingHash('TRACK-1');
+        PackageMeasurement::factory()->create(['packing_session_id' => $session->id, 'label_tracking_hash' => $hash]);
+        $this->assertSame([], $call('measurement_missing'));
+        $this->assertCount(1, $call('no_matching_billing_record'));
+        $bill = ShippingBillingEntry::factory()->forAccount($store)->create(['tracking_number' => 'TRACK-1']);
+        $this->assertSame([], $call('no_matching_billing_record'));
+        PackageMeasurement::factory()->create(['packing_session_id' => $session->id, 'label_tracking_hash' => $hash, 'package_number' => 2]);
+        $rows = $call('ambiguous_package');
+        $this->assertSame($bill->id, $rows[0]['billing_records'][0]['entry_id']);
+        $this->assertSame(['ambiguous_package', 'carrier_actual_weight_missing', 'carrier_billable_weight_missing'], $rows[0]['reasons']);
+        $this->actingAs($operator)->get($rows[0]['billing_records'][0]['path'])->assertOk()->assertSeeText($bill->transaction_id);
+        Http::assertNothingSent();
+    }
+
+    public function test_evidence_queue_cursor_advances_across_empty_filtered_pages(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_weight_cursor')]);
+        $recorder = app(RecordShipmentWeightDeclaration::class);
+        $recorder->handle($store, '1001', '42', ['shipmentId' => 100, 'trackingNumber' => 'OLDER']);
+        foreach (range(101, 115) as $shipmentId) {
+            $recorder->handle($store, '1001', '42', ['shipmentId' => $shipmentId]);
+        }
+        $call = function (array $arguments): array {
+            $response = $this->withToken('ops_weight_cursor')->postJson('/mcp/ops', [
+                'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+                'params' => ['name' => 'package-evidence-queue-tool', 'arguments' => ['reason' => 'package_count_unverified', ...$arguments]],
+            ])->assertOk()->assertJsonPath('result.isError', false);
+
+            return json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+        };
+
+        $page = $call([]);
+        $this->assertSame([], $page['rows']);
+        $this->assertSame(15, $page['examined']);
+        $this->assertIsInt($page['next_before_id']);
+        $next = $call(['before_id' => $page['next_before_id']]);
+        $this->assertSame(['100'], array_column($next['rows'], 'shipment_id'));
+        $this->assertNull($next['next_before_id']);
+    }
 }

@@ -63,7 +63,7 @@ class LocalOperationsOverview
             $partial = $partial || $result['has_more'] || $result['billing_truncated'];
             foreach ($result['shipments'] as $shipment) {
                 $examined++;
-                $gaps = $this->packageEvidenceGaps($shipment);
+                $gaps = $this->weights->evidenceGaps($shipment);
                 foreach ($gaps as $gap) {
                     $evidenceGaps[$gap] = ($evidenceGaps[$gap] ?? 0) + 1;
                 }
@@ -104,37 +104,6 @@ class LocalOperationsOverview
             'actual_compared' => $actualCompared, 'actual_different' => $actualDifferent,
             'billable_compared' => $billableCompared, 'billable_different' => $billableDifferent,
             'partial' => $partial, 'examples' => $examples, 'evidence_gap_counts' => (object) $evidenceGaps, 'evidence_gap_examples' => $gapExamples];
-    }
-
-    /** @param array<string,mixed> $shipment
-     * @return list<string>
-     */
-    private function packageEvidenceGaps(array $shipment): array
-    {
-        $gaps = [];
-        if ($shipment['link_status'] !== 'package_linked') {
-            $gaps[] = $shipment['link_status'];
-        }
-        if ($shipment['declared']['grams'] === null) {
-            $gaps[] = 'declared_weight_missing';
-        }
-        if ($shipment['billing'] === []) {
-            if (! in_array($shipment['link_status'], ['billing_evidence_truncated', 'billing_identity_conflict'], true)) {
-                $gaps[] = 'no_matching_billing_record';
-            }
-
-            return $gaps;
-        }
-        foreach (['actual', 'billable'] as $kind) {
-            $weights = array_unique(array_column(array_column($shipment['billing'], $kind), 'grams'));
-            if ($weights === []) {
-                $gaps[] = 'carrier_'.$kind.'_weight_missing';
-            } elseif (count($weights) > 1) {
-                $gaps[] = 'carrier_'.$kind.'_weights_differ';
-            }
-        }
-
-        return $gaps;
     }
 
     /** @return array<string,mixed> */
