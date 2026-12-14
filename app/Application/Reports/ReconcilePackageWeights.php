@@ -14,14 +14,15 @@ class ReconcilePackageWeights
     public function __construct(private readonly CustomsReadinessAnalyzer $weights) {}
 
     /** @return array<string,mixed> */
-    public function handle(Store $store, string $orderNumber, int $page, ?Carbon $from = null, ?Carbon $until = null): array
+    public function handle(Store $store, string $orderNumber, int $page, ?Carbon $from = null, ?Carbon $until = null, bool $firstObserved = false): array
     {
         $names = [$orderNumber, '#'.$orderNumber];
         $account = ShippingBillingEntry::accountFingerprint($store);
+        $dateField = $firstObserved ? 'first_observed_at' : 'observed_at';
         $declarations = DB::table('shipment_weight_declarations')->where('store_id', $store->id)
             ->where('account_fingerprint', $account)->where('order_number', $orderNumber)
-            ->when($from !== null, fn ($query) => $query->where('observed_at', '>=', $from))
-            ->when($until !== null, fn ($query) => $query->where('observed_at', '<', $until))
+            ->when($from !== null, fn ($query) => $query->where($dateField, '>=', $from))
+            ->when($until !== null, fn ($query) => $query->where($dateField, '<', $until))
             ->latest('observed_at')->latest('id')
             ->simplePaginate(10, page: $page);
         $labels = array_map(fn (object $declaration): array => (array) $declaration, $declarations->items());

@@ -32,6 +32,7 @@ class RecordShipmentWeightDeclaration
             'carrier' => is_string($carrier) ? substr($carrier, 0, 80) : null,
             'weight' => $weight === null ? null : json_encode($weight, JSON_THROW_ON_ERROR),
             'package_count' => $count === false ? null : $count,
+            'first_observed_at' => now(),
             'observed_at' => now(),
         ]], ['store_id', 'account_fingerprint', 'shipment_id'], [
             'order_id', 'order_number', 'label_tracking_hash', 'carrier', 'weight', 'package_count', 'observed_at',

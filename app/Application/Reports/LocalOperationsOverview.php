@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 class LocalOperationsOverview
 {
-    private const SHIPMENT_EXCEPTIONS = ['carrier_exception', 'delivery_attempt', 'no_acceptance_record', 'no_recent_progress'];
+    public const SHIPMENT_EXCEPTIONS = ['carrier_exception', 'delivery_attempt', 'no_acceptance_record', 'no_recent_progress'];
 
     public function __construct(private readonly ReconcilePackageWeights $weights, private readonly TrackWarehouseReceiptReview $receipts) {}
 
@@ -45,18 +45,19 @@ class LocalOperationsOverview
     }
 
     /** @return array<string,mixed> */
-    private function packaging(Store $store, Carbon $from, Carbon $until): array
+    public function packaging(Store $store, Carbon $from, Carbon $until, bool $firstObserved = false): array
     {
+        $dateField = $firstObserved ? 'first_observed_at' : 'observed_at';
         $declared = DB::table('shipment_weight_declarations')->where('store_id', $store->id)
             ->where('account_fingerprint', ShippingBillingEntry::accountFingerprint($store))
-            ->where('observed_at', '>=', $from)->where('observed_at', '<', $until);
-        $orders = (clone $declared)->select('order_number')->selectRaw('MAX(observed_at) AS latest')
+            ->where($dateField, '>=', $from)->where($dateField, '<', $until);
+        $orders = (clone $declared)->select('order_number')->selectRaw("MAX({$dateField}) AS latest")
             ->groupBy('order_number')->orderByDesc('latest')->orderBy('order_number')->limit(16)->pluck('order_number');
         $examined = $compared = $different = $actualCompared = $actualDifferent = $billableCompared = $billableDifferent = 0;
         $partial = $orders->count() > 15;
         $examples = [];
         foreach ($orders->take(15) as $orderNumber) {
-            $result = $this->weights->handle($store, $orderNumber, 1, $from, $until);
+            $result = $this->weights->handle($store, $orderNumber, 1, $from, $until, $firstObserved);
             $partial = $partial || $result['has_more'] || $result['billing_truncated'];
             foreach ($result['shipments'] as $shipment) {
                 $examined++;

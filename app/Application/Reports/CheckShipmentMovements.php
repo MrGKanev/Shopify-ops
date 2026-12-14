@@ -94,6 +94,16 @@ class CheckShipmentMovements
                     $observation->last_progress_at = $progress;
                 }
                 $observation->save();
+                $checked = CarbonImmutable::parse($row['captured_at'])->utc();
+                DB::table('shipment_daily_checks')->upsert([[
+                    'store_id' => $store->id,
+                    'account_fingerprint' => $observation->account_fingerprint,
+                    'identity' => $row['identity'],
+                    'day' => $checked->setTimezone($store->shopTimezone())->toDateString(),
+                    'timezone' => $store->shopTimezone(),
+                    'classification' => $row['classification'],
+                    'checked_at' => $checked,
+                ]], ['store_id', 'account_fingerprint', 'timezone', 'day', 'identity'], ['classification', 'checked_at']);
                 if ($previousClassification !== $row['classification']) {
                     DB::table('shipment_movement_transitions')->insert([
                         'store_id' => $store->id,

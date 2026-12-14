@@ -113,6 +113,7 @@ class ShipmentMovementTest extends TestCase
         $this->assertSame([null, 'no_acceptance_record'], $entries->pluck('previous_classification')->all());
         $this->assertSame(['no_acceptance_record', 'delivered'], $entries->pluck('classification')->all());
         $this->assertSame('delivered', $store->shipmentMovementObservations()->sole()->classification);
+        $this->assertSame(['delivered'], DB::table('shipment_daily_checks')->where('store_id', $store->id)->pluck('classification')->all());
 
         $requests = Http::recorded()->count();
         $response = $this->withToken('ops_shipment_history')->postJson('/mcp/ops', [
