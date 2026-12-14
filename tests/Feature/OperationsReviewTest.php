@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Application\Operations\RaiseOperationalIssue;
 use App\Application\Reports\RecordShipmentWeightDeclaration;
 use App\Models\CarrierClaimPayment;
+use App\Models\McpAccessToken;
 use App\Models\McpConnection;
 use App\Models\McpKlaviyoObservation;
 use App\Models\OperationalIssue;
@@ -99,6 +100,24 @@ class OperationsReviewTest extends TestCase
         $this->assertSame(1, $overview['packaging']['billable_different']);
         $this->assertSame(1, $overview['returns']['receipts']);
         $this->assertCount(2, $overview['klaviyo']['reports']);
+        OperationalIssue::factory()->for($store)->create([
+            'source_tool' => 'shipment_movement', 'payload' => ['tracking_number' => 'do-not-serialize-case-payload'],
+        ]);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_overview')]);
+        $call = fn (array $arguments) => $this->withToken('ops_overview')->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => ['name' => 'local-operations-overview-tool', 'arguments' => $arguments],
+        ]);
+        $mcp = $call([])->assertOk()->assertJsonPath('result.isError', false)
+            ->assertDontSee('do-not-serialize-case-payload')->assertDontSee('hidden-campaign')->assertDontSee('foreign-carrier');
+        $data = json_decode($mcp->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('2026-10-22', $data['window']['start_date']);
+        $this->assertSame('local_records_only', $data['source_coverage']);
+        $this->assertSame($overview['shipmentChecks'], $data['shipments']['latest_checks_in_window']);
+        $this->assertSame($overview['packaging']['compared'], $data['packaging']['compared']);
+        $this->assertSame($overview['returns']['receipts'], $data['returns']['receipts']);
+        $this->assertCount(2, $data['klaviyo']['reports']);
+        $call(['start_date' => '2026-01-01'])->assertOk()->assertJsonPath('result.isError', true);
         Http::assertNothingSent();
     }
 
