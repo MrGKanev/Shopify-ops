@@ -11,13 +11,22 @@
             'stalled-shipments' => ['Shipments without movement', 'Find labels without carrier acceptance and shipments with no recent progress.'],
             'billing-discrepancies' => ['Billing discrepancies', 'Review imported adjustments and weight differences on matched labels.'],
             'catalog-changes' => ['Catalog changes', 'Review locally observed changes in variant prices and sellability.'],
+            'orders-needing-attention' => ['Orders needing attention', 'Find paid orders without local shipment evidence, stalled partial fulfillment and cancelled orders with active label checks.'],
+            'return-reconciliation' => ['Returns to reconcile', 'Compare warehouse receipts, saved Shopify restock checks and recorded refunds.'],
+            'delayed-refreshes' => ['Delayed refreshes', 'Check missed archive runs, ShipStation import delays and Shopify webhook failures.'],
+            'duplicate-shipment-charges' => ['Duplicate labels and charges', 'Review multiple labels per order and repeated base charges for a shipment.'],
+            'voided-labels-without-credit' => ['Voided labels without credit', 'Review voided labels with a missing or overdue imported credit.'],
+            'post-push-changes' => ['Changes after ShipStation push', 'See verified order changes and the last observed label state.'],
+            'carrier-service-delays' => ['Carrier and service delays', 'Compare median times and sample counts for scans and delivery.'],
+            'klaviyo-report-gaps' => ['Klaviyo report gaps', 'Find campaigns or flows with missing or incompatible weekly archive coverage.'],
+            'catalog-market-differences' => ['Catalog by market', 'Review observed price and sellability differences across countries.'],
             'archive-refresh' => ['Archive refresh status', 'See the latest refresh and progress for your archive connections.'],
         ];
     @endphp
 
     <div class="flex flex-col gap-6">
         <x-page-header :title="__('Quick reports')" :subtitle="__('Run a report using local records for :store.', ['store' => $store->shopify_store])" />
-        <div class="grid gap-4 md:grid-cols-3">
+        <div @class(['grid gap-4 md:grid-cols-3', 'order-last' => $result !== null])>
             @foreach ($reports as $key => [$title, $description])
                 <x-card>
                     <h2 class="text-lg font-semibold">{{ __($title) }}</h2>
@@ -112,6 +121,14 @@
                     @include('mcp.billing-discrepancies-report')
                 @elseif ($report === 'catalog-changes')
                     @include('mcp.catalog-changes-report')
+                @elseif ($report === 'orders-needing-attention')
+                    @include('mcp.orders-needing-attention-report')
+                @elseif ($report === 'return-reconciliation')
+                    @include('mcp.return-reconciliation-report')
+                @elseif ($report === 'delayed-refreshes')
+                    @include('mcp.delayed-refreshes-report')
+                @elseif (in_array($report, ['duplicate-shipment-charges', 'voided-labels-without-credit', 'post-push-changes', 'carrier-service-delays', 'klaviyo-report-gaps', 'catalog-market-differences'], true))
+                    @include('mcp.follow-up-report')
                 @elseif ($report === 'package-evidence')
                     <p class="text-sm">{{ __('Shipment records examined') }} · {{ $result['examined'] }}</p>
                     <x-data-table :headers="['Order', 'Shipment', 'Missing package evidence', 'Details']">
@@ -142,7 +159,7 @@
                     @endif
                 @endif
 
-                @if (in_array($report, ['stalled-shipments', 'billing-discrepancies', 'catalog-changes'], true))
+                @if (isset($result['page'], $result['has_more']) && ! in_array($report, ['recent-orders', 'package-evidence'], true))
                     <div class="flex flex-wrap gap-2">
                         @if ($result['page'] > 1)
                             <x-button variant="ghost" :href="route('mcp-quick-reports.index', ['report' => $report, 'page' => $result['page'] - 1])">{{ __('Previous page') }}</x-button>

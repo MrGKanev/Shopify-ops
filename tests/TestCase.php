@@ -48,7 +48,7 @@ abstract class TestCase extends BaseTestCase
             if (! $authenticated || ! in_array('GET', $route->methods(), true) || ! is_string($name) || ! $controllerBacked) {
                 continue;
             }
-            if (str_contains($route->uri(), '{') || $name === 'command-palette' || str_ends_with($name, '.result') || str_ends_with($name, '.export') || str_ends_with($name, '.template')) {
+            if (preg_match('/\{[^}?]+\}/', $route->uri()) === 1 || $name === 'command-palette' || str_ends_with($name, '.result') || str_ends_with($name, '.export') || str_ends_with($name, '.template')) {
                 $skipped[] = $name;
 
                 continue;

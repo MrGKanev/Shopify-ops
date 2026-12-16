@@ -5,7 +5,6 @@ namespace App\Integrations\Mcp;
 use App\Models\OrderObservation;
 use App\Models\Store;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Illuminate\Database\Query\Builder;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
@@ -36,13 +35,7 @@ class LocalOrdersTool extends Tool
      */
     public function report(Store $store, array $input): array
     {
-        $query = OrderObservation::query()->where('store_id', $store->id)
-            ->where('id', '=', function (Builder $latest): void {
-                $latest->select('id')->from('order_observations as latest')
-                    ->whereColumn('latest.store_id', 'order_observations.store_id')
-                    ->whereColumn('latest.shopify_id', 'order_observations.shopify_id')
-                    ->latest('observed_at')->latest('id')->limit(1);
-            });
+        $query = OrderObservation::query()->where('store_id', $store->id)->latestPerShopifyOrder();
         if (isset($input['shopify_id'])) {
             $query->where('shopify_id', $input['shopify_id']);
         }

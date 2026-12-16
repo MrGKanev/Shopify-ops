@@ -6,6 +6,8 @@ use App\Models\McpKlaviyoObservation;
 use App\Models\Store;
 use App\Models\User;
 use Carbon\Exceptions\InvalidFormatException;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 
 class CompareLocalKlaviyoPeriods
@@ -13,26 +15,19 @@ class CompareLocalKlaviyoPeriods
     /** @return array<string,mixed> */
     public function handle(Store $store, User $operator, Carbon $start, Carbon $end, Carbon $previousStart, Carbon $previousEnd): array
     {
-        $connection = $store->mcpConnections()->where('user_id', $operator->id)->where('provider', 'klaviyo')->first();
-        $authorization = $connection->credentials['authorization_id'] ?? null;
-        if ($connection === null || ! is_string($authorization)) {
+        $observations = $this->observations($store, $operator);
+        if ($observations === null) {
             return ['status' => 'no_current_authorization', 'comparisons' => []];
         }
 
-        $observations = McpKlaviyoObservation::query()->where('mcp_connection_id', $connection->id)
-            ->where('authorization_id', $authorization)->whereIn('tool', ['get_campaign_report', 'get_flow_report'])
-            ->latest('observed_at')->latest('id')->limit(501)->get();
         $periods = [[], []];
         foreach ($observations->take(500) as $observation) {
             $context = $observation->summary['context'] ?? [];
-            $scope = $observation->summary['comparison_scope'] ?? null;
-            if (! is_string($scope) || ! isset($context['currency'], $context['timezone'], $context['attribution_window'], $context['conversion_metric_id'])
-                || ($context['timezone'] !== $store->shopTimezone())) {
+            $key = $this->scopeKey($observation, $context, $store);
+            if ($key === null) {
                 continue;
             }
 
-            $key = hash('sha256', json_encode([$observation->tool, $scope, $context['currency'], $context['timezone'],
-                $context['attribution_window'], $context['conversion_metric_id'], strlen((string) ($context['timeframe.start'] ?? '')) === 10], JSON_THROW_ON_ERROR));
             if ($this->matches($context, $start, $end)) {
                 $periods[0][$key] ??= $observation;
             }
@@ -81,6 +76,105 @@ class CompareLocalKlaviyoPeriods
             'partial' => $observations->count() > 500 || count(array_intersect_key($periods[0], $periods[1])) > 10,
             'comparisons' => $comparisons,
         ];
+    }
+
+    /** @return array<string,mixed> */
+    public function coverage(Store $store, User $operator, Carbon $start, Carbon $end, Carbon $previousStart, Carbon $previousEnd): array
+    {
+        $observations = $this->observations($store, $operator);
+        if ($observations === null) {
+            return ['status' => 'no_current_authorization', 'rows' => []];
+        }
+
+        $entities = [];
+        $seen = [];
+        foreach ($observations->take(500) as $observation) {
+            $context = $observation->summary['context'] ?? [];
+            $scope = $this->scopeKey($observation, $context, $store);
+            $period = match (true) {
+                $this->matches($context, $start, $end) => 'current',
+                $this->matches($context, $previousStart, $previousEnd) => 'previous',
+                default => 'other',
+            };
+            $versionKey = $observation->tool.'|'.$observation->scope_hash;
+            if (isset($seen[$versionKey])) {
+                continue;
+            }
+            $seen[$versionKey] = true;
+            $kind = $observation->tool === 'get_campaign_report' ? 'campaign' : 'flow';
+            foreach ($observation->summary['rows'] ?? [] as $row) {
+                $id = $row['groupings'][$kind.'_id'] ?? null;
+                if (! is_string($id)) {
+                    continue;
+                }
+
+                $key = $kind.'|'.$id;
+                $entities[$key] ??= [
+                    'kind' => $kind, 'id' => $id, 'last_observed_at' => $observation->observed_at,
+                    'latest_report_end' => $context['timeframe.end'] ?? null, 'current' => [], 'previous' => [],
+                ];
+                if ($period === 'other') {
+                    continue;
+                }
+                $group = $this->groupKey($row['groupings']);
+                $signature = $scope === null ? $period.'|unknown|'.$observation->id : $scope.'|'.$group;
+                $entities[$key][$period][$signature] = Arr::only($context, ['currency', 'timezone', 'attribution_window', 'conversion_metric_id']);
+            }
+        }
+
+        $rows = [];
+        foreach ($entities as $entity) {
+            $current = $entity['current'];
+            $previous = $entity['previous'];
+            $status = match (true) {
+                $current === [] && $previous === [] => 'no_report_for_either_period',
+                $current === [] => 'missing_current_period',
+                $previous === [] => 'missing_previous_period',
+                array_intersect_key($current, $previous) === [] => 'incompatible_scope',
+                array_diff_key($current, $previous) !== [] || array_diff_key($previous, $current) !== [] => 'partial_scope_coverage',
+                default => null,
+            };
+            if ($status !== null) {
+                $rows[] = Arr::except($entity, ['current', 'previous']) + [
+                    'status' => $status,
+                    'current_contexts' => collect($current)->uniqueStrict()->take(5)->values()->all(),
+                    'previous_contexts' => collect($previous)->uniqueStrict()->take(5)->values()->all(),
+                ];
+            }
+        }
+
+        return [
+            'status' => 'checked', 'latest_observed_at' => $observations->first()?->observed_at,
+            'entities_examined' => count($entities), 'partial' => $observations->count() > 500 || count($rows) > 100,
+            'rows' => array_slice($rows, 0, 100),
+        ];
+    }
+
+    /** @return Collection<int,McpKlaviyoObservation>|null */
+    private function observations(Store $store, User $operator): ?Collection
+    {
+        $connection = $store->mcpConnections()->where('user_id', $operator->id)->where('provider', 'klaviyo')->first();
+        $authorization = $connection->credentials['authorization_id'] ?? null;
+        if ($connection === null || ! is_string($authorization)) {
+            return null;
+        }
+
+        return McpKlaviyoObservation::query()->where('mcp_connection_id', $connection->id)
+            ->where('authorization_id', $authorization)->whereIn('tool', ['get_campaign_report', 'get_flow_report'])
+            ->latest('observed_at')->latest('id')->limit(501)->get();
+    }
+
+    /** @param array<string,mixed> $context */
+    private function scopeKey(McpKlaviyoObservation $observation, array $context, Store $store): ?string
+    {
+        $scope = $observation->summary['comparison_scope'] ?? null;
+        if (! is_string($scope) || ! isset($context['currency'], $context['timezone'], $context['attribution_window'], $context['conversion_metric_id'])
+            || $context['timezone'] !== $store->shopTimezone()) {
+            return null;
+        }
+
+        return hash('sha256', json_encode([$observation->tool, $scope, $context['currency'], $context['timezone'],
+            $context['attribution_window'], $context['conversion_metric_id'], strlen((string) ($context['timeframe.start'] ?? '')) === 10], JSON_THROW_ON_ERROR));
     }
 
     /** @param array<string,mixed> $context */

@@ -9,14 +9,23 @@ use App\Application\Reports\ReconcilePackageWeights;
 use App\Integrations\Mcp\ArchiveRefreshState;
 use App\Integrations\Mcp\ArchiveRefreshStatusTool;
 use App\Integrations\Mcp\BillingDiscrepanciesTool;
+use App\Integrations\Mcp\CarrierServiceDelaysTool;
 use App\Integrations\Mcp\CatalogChangesTool;
+use App\Integrations\Mcp\CatalogMarketDifferencesTool;
+use App\Integrations\Mcp\DelayedRefreshesTool;
+use App\Integrations\Mcp\DuplicateShipmentChargesTool;
+use App\Integrations\Mcp\KlaviyoReportGapsTool;
 use App\Integrations\Mcp\KlaviyoWeeklyTool;
 use App\Integrations\Mcp\LocalOperationsOverviewTool;
 use App\Integrations\Mcp\LocalOperationsTrendsTool;
 use App\Integrations\Mcp\LocalOrdersTool;
 use App\Integrations\Mcp\OperationsBriefingTool;
+use App\Integrations\Mcp\OrdersNeedingAttentionTool;
 use App\Integrations\Mcp\PackageEvidenceQueueTool;
+use App\Integrations\Mcp\PostPushChangesTool;
+use App\Integrations\Mcp\ReturnReconciliationTool;
 use App\Integrations\Mcp\StalledShipmentsTool;
+use App\Integrations\Mcp\VoidedLabelsWithoutCreditTool;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -39,6 +48,15 @@ class McpQuickReportsController extends Controller
         StalledShipmentsTool $stalled,
         BillingDiscrepanciesTool $billing,
         CatalogChangesTool $catalog,
+        OrdersNeedingAttentionTool $orderAttention,
+        ReturnReconciliationTool $returns,
+        DelayedRefreshesTool $delays,
+        DuplicateShipmentChargesTool $duplicates,
+        VoidedLabelsWithoutCreditTool $voidCredits,
+        PostPushChangesTool $postPush,
+        CarrierServiceDelaysTool $carrierDelays,
+        KlaviyoReportGapsTool $klaviyoGaps,
+        CatalogMarketDifferencesTool $catalogMarkets,
         ?string $report = null,
     ): View {
         $store = $this->resolveStore($request);
@@ -57,6 +75,15 @@ class McpQuickReportsController extends Controller
             'stalled-shipments' => $stalled->report($store, $this->reportPage($request)),
             'billing-discrepancies' => $billing->report($store, $this->reportPage($request)),
             'catalog-changes' => $catalog->report($store, $operator, $this->reportPage($request)),
+            'orders-needing-attention' => $orderAttention->report($store, $this->reportPage($request)),
+            'return-reconciliation' => $returns->report($store, $this->reportPage($request)),
+            'delayed-refreshes' => $delays->report($store, $operator),
+            'duplicate-shipment-charges' => $duplicates->report($store, $this->reportPage($request)),
+            'voided-labels-without-credit' => $voidCredits->report($store, $this->reportPage($request)),
+            'post-push-changes' => $postPush->report($store, $this->reportPage($request)),
+            'carrier-service-delays' => $carrierDelays->report($store),
+            'klaviyo-report-gaps' => $klaviyoGaps->report($store, $operator),
+            'catalog-market-differences' => $catalogMarkets->report($store, $operator, $this->reportPage($request)),
             'archive-refresh' => ['profiles' => $refresh->profiles($states, $store, $operator->id)],
             null => null,
             default => abort(404),

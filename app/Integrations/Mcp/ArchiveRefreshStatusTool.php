@@ -42,7 +42,12 @@ class ArchiveRefreshStatusTool extends Tool
                 continue;
             }
             $key = $states->key($connection, $shop, $tool, $arguments);
-            $summary = ['profile_index' => $index, 'provider' => $connection->provider, 'tool' => $tool, ...$states->summary($states->get($key))];
+            $state = $states->get($key);
+            $summary = [
+                'profile_index' => $index, 'provider' => $connection->provider, 'tool' => $tool,
+                ...$states->summary($state),
+                'next_attempt_at' => is_int($state['next_at'] ?? null) ? now()->setTimestamp($state['next_at'])->toIso8601String() : null,
+            ];
             if ($includeAttempts) {
                 $summary['recent_attempts'] = $states->recentAttempts($key);
             }
