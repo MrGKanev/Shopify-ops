@@ -76,6 +76,7 @@ class CompareLocalKlaviyoPeriods
 
         return [
             'status' => $comparisons === [] ? 'no_comparable_archived_reports' : 'archived_group_comparison',
+            'latest_observed_at' => $observations->first()?->observed_at,
             'current_scopes' => count($periods[0]), 'previous_scopes' => count($periods[1]),
             'partial' => $observations->count() > 500 || count(array_intersect_key($periods[0], $periods[1])) > 10,
             'comparisons' => $comparisons,

@@ -7,6 +7,10 @@
             'weekly-trends' => ['Weekly comparison', 'Compare the last seven completed days with the seven before them.'],
             'recent-orders' => ['Recently observed orders', 'See the latest saved payment and fulfillment status for each observed order.'],
             'package-evidence' => ['Missing package evidence', 'Find shipments with missing packing, weight or billing records.'],
+            'klaviyo-weekly' => ['Klaviyo weekly report', 'Compare campaigns and flows across the last two completed seven-day periods.'],
+            'stalled-shipments' => ['Shipments without movement', 'Find labels without carrier acceptance and shipments with no recent progress.'],
+            'billing-discrepancies' => ['Billing discrepancies', 'Review imported adjustments and weight differences on matched labels.'],
+            'catalog-changes' => ['Catalog changes', 'Review locally observed changes in variant prices and sellability.'],
             'archive-refresh' => ['Archive refresh status', 'See the latest refresh and progress for your archive connections.'],
         ];
     @endphp
@@ -100,6 +104,14 @@
                             <x-button variant="ghost" :href="route('mcp-quick-reports.index', ['report' => $report, 'page' => $result['page'] + 1])">{{ __('Next page') }}</x-button>
                         @endif
                     </div>
+                @elseif ($report === 'klaviyo-weekly')
+                    @include('mcp.klaviyo-weekly-report')
+                @elseif ($report === 'stalled-shipments')
+                    @include('mcp.stalled-shipments-report')
+                @elseif ($report === 'billing-discrepancies')
+                    @include('mcp.billing-discrepancies-report')
+                @elseif ($report === 'catalog-changes')
+                    @include('mcp.catalog-changes-report')
                 @elseif ($report === 'package-evidence')
                     <p class="text-sm">{{ __('Shipment records examined') }} · {{ $result['examined'] }}</p>
                     <x-data-table :headers="['Order', 'Shipment', 'Missing package evidence', 'Details']">
@@ -128,6 +140,17 @@
                             <x-button variant="ghost" :href="route('mcp-quick-reports.index', ['report' => $report, 'before_id' => $result['next_before_id']])">{{ __('Next page') }}</x-button>
                         </div>
                     @endif
+                @endif
+
+                @if (in_array($report, ['stalled-shipments', 'billing-discrepancies', 'catalog-changes'], true))
+                    <div class="flex flex-wrap gap-2">
+                        @if ($result['page'] > 1)
+                            <x-button variant="ghost" :href="route('mcp-quick-reports.index', ['report' => $report, 'page' => $result['page'] - 1])">{{ __('Previous page') }}</x-button>
+                        @endif
+                        @if ($result['has_more'] && $result['page'] < 10000)
+                            <x-button variant="ghost" :href="route('mcp-quick-reports.index', ['report' => $report, 'page' => $result['page'] + 1])">{{ __('Next page') }}</x-button>
+                        @endif
+                    </div>
                 @endif
 
                 @if ($report === 'archive-refresh' || $report === 'briefing')
