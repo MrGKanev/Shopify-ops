@@ -65,7 +65,12 @@ class CheckShipmentMovements
             $shipment = $observation['shipment'];
             $analysis = $this->analyzer->analyze($observation['tracking'], is_string($shipment['createDate'] ?? null) ? $shipment['createDate'] : null, $acceptanceHours, $staleHours, $capturedAt);
             $identity = ShipmentMovementObservation::shipmentIdentity($store, $shipment);
-            $rows[] = [...$analysis, 'identity' => $identity, 'fingerprint' => RaiseOperationalIssue::fingerprint('shipment_movement', $identity), 'shipment_id' => (string) $shipment['shipmentId'], 'order_number' => $shipment['orderNumber'], 'tracking_number' => $shipment['trackingNumber'], 'carrier' => $shipment['carrierCode'], 'service_code' => $shipment['serviceCode'] ?? null, 'source_status' => $observation['tracking']['status_code'], 'captured_at' => $capturedAt->toIso8601String(), 'acceptance_hours' => $acceptanceHours, 'stale_hours' => $staleHours];
+            $warehouse = $shipment['warehouseId'] ?? data_get($shipment, 'advancedOptions.warehouseId');
+            $country = data_get($shipment, 'shipTo.country');
+            $rows[] = [...$analysis, 'identity' => $identity, 'fingerprint' => RaiseOperationalIssue::fingerprint('shipment_movement', $identity), 'shipment_id' => (string) $shipment['shipmentId'], 'order_number' => $shipment['orderNumber'], 'tracking_number' => $shipment['trackingNumber'], 'carrier' => $shipment['carrierCode'], 'service_code' => $shipment['serviceCode'] ?? null,
+                'warehouse_id' => is_scalar($warehouse) && preg_match('/\A[1-9][0-9]{0,31}\z/', (string) $warehouse) === 1 ? (string) $warehouse : null,
+                'destination_country' => is_string($country) && preg_match('/\A[A-Z]{2}\z/', $country) === 1 ? $country : null,
+                'source_status' => $observation['tracking']['status_code'], 'captured_at' => $capturedAt->toIso8601String(), 'acceptance_hours' => $acceptanceHours, 'stale_hours' => $staleHours];
         }
         usort($rows, fn (array $a, array $b): int => $a['identity'] <=> $b['identity']);
         DB::transaction(function () use ($store, $rows, $voided, $capturedAt): void {
@@ -103,6 +108,11 @@ class CheckShipmentMovements
                 $service = $row['service_code'];
                 if (is_string($service) && $service !== '') {
                     $observation->service_code = mb_substr($service, 0, 100);
+                }
+                foreach (['warehouse_id', 'destination_country'] as $field) {
+                    if ($row[$field] !== null) {
+                        $observation->setAttribute($field, $row[$field]);
+                    }
                 }
                 foreach (['label_created_at', 'first_scan_at', 'delivered_at'] as $field) {
                     if ($row[$field] !== null) {

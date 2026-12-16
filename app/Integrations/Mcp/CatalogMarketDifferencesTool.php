@@ -6,6 +6,7 @@ use App\Models\McpCatalogObservation;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -32,24 +33,11 @@ class CatalogMarketDifferencesTool extends Tool
     /** @return array<string,mixed> */
     public function report(Store $store, User $operator, int $page = 1): array
     {
-        $shop = (string) $store->shopify_store;
-        if (! $this->catalog->enabled($shop)) {
+        $market = $this->marketPage($store, $operator, $page);
+        if ($market === null) {
             return ['archive_enabled' => false, 'examined' => 0, 'rows' => [], 'page' => $page, 'has_more' => false];
         }
-
-        $connections = $store->mcpConnections()->where('user_id', $operator->id)->where('provider', 'shopify_catalog')->select('id');
-        $query = McpCatalogObservation::query()->whereIn('mcp_connection_id', $connections)->where('shop', $shop)
-            ->where('observed_at', '>=', now('UTC')->subDays(30));
-        $products = (clone $query)->select('product_id')->distinct()->orderBy('product_id')->toBase()->simplePaginate(10, page: $page);
-        $observations = $query->whereIn('product_id', array_column($products->items(), 'product_id'))
-            ->where('id', '=', function (Builder $latest): void {
-                $latest->select('id')->from('mcp_catalog_observations as latest')
-                    ->whereColumn('latest.mcp_connection_id', 'mcp_catalog_observations.mcp_connection_id')
-                    ->whereColumn('latest.product_id', 'mcp_catalog_observations.product_id')
-                    ->whereColumn('latest.shop', 'mcp_catalog_observations.shop')
-                    ->whereColumn('latest.scope_hash', 'mcp_catalog_observations.scope_hash')
-                    ->latest('observed_at')->latest('id')->limit(1);
-            })->latest('observed_at')->latest('id')->limit(501)->get();
+        $observations = $market['observations'];
 
         $variants = [];
         foreach ($observations->take(500) as $observation) {
@@ -66,8 +54,8 @@ class CatalogMarketDifferencesTool extends Tool
                     'product_id' => $observation->product_id, 'title' => $observation->summary['title'] ?? null,
                     'variant_id' => $variant['id'], 'sku' => $variant['sku'] ?? null, 'language' => $language, 'offers' => [],
                 ];
-                $market = $country.'|'.($variant['currency'] ?? '');
-                $variants[$key]['offers'][$market] ??= [
+                $marketKey = $country.'|'.($variant['currency'] ?? '');
+                $variants[$key]['offers'][$marketKey] ??= [
                     'country' => $country, 'currency' => $variant['currency'] ?? null, 'amount_minor' => $variant['amount_minor'] ?? null,
                     'available' => $variant['available'] ?? null, 'observed_at' => $observation->observed_at,
                 ];
@@ -90,9 +78,38 @@ class CatalogMarketDifferencesTool extends Tool
         }
 
         return [
-            'archive_enabled' => true, 'examined' => count($products->items()),
+            'archive_enabled' => true, 'examined' => $market['examined'],
             'partial' => $observations->count() > 500 || count($rows) > 100,
-            'rows' => array_slice($rows, 0, 100), 'page' => $page, 'has_more' => $products->hasMorePages(),
+            'rows' => array_slice($rows, 0, 100), 'page' => $page, 'has_more' => $market['has_more'],
+        ];
+    }
+
+    /** @return array{observations: Collection<int,McpCatalogObservation>,examined:int,has_more:bool}|null */
+    public function marketPage(Store $store, User $operator, int $page): ?array
+    {
+        $shop = (string) $store->shopify_store;
+        if (! $this->catalog->enabled($shop)) {
+            return null;
+        }
+
+        $connections = $store->mcpConnections()->where('user_id', $operator->id)->where('provider', 'shopify_catalog')->select('id');
+        $query = McpCatalogObservation::query()->whereIn('mcp_connection_id', $connections)->where('shop', $shop)
+            ->where('observed_at', '>=', now('UTC')->subDays(30));
+        $products = (clone $query)->select('product_id')->distinct()->orderBy('product_id')->toBase()->simplePaginate(10, page: $page);
+        $observations = $query->whereIn('product_id', array_column($products->items(), 'product_id'))
+            ->where('id', '=', function (Builder $latest): void {
+                $latest->select('id')->from('mcp_catalog_observations as latest')
+                    ->whereColumn('latest.mcp_connection_id', 'mcp_catalog_observations.mcp_connection_id')
+                    ->whereColumn('latest.product_id', 'mcp_catalog_observations.product_id')
+                    ->whereColumn('latest.shop', 'mcp_catalog_observations.shop')
+                    ->whereColumn('latest.scope_hash', 'mcp_catalog_observations.scope_hash')
+                    ->latest('observed_at')->latest('id')->limit(1);
+            })->latest('observed_at')->latest('id')->limit(501)->get();
+
+        return [
+            'observations' => $observations,
+            'examined' => count($products->items()),
+            'has_more' => $products->hasMorePages(),
         ];
     }
 

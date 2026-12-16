@@ -20,6 +20,11 @@
             'carrier-service-delays' => ['Carrier and service delays', 'Compare median times and sample counts for scans and delivery.'],
             'klaviyo-report-gaps' => ['Klaviyo report gaps', 'Find campaigns or flows with missing or incompatible weekly archive coverage.'],
             'catalog-market-differences' => ['Catalog by market', 'Review observed price and sellability differences across countries.'],
+            'packed-awaiting-handoff' => ['Packed and awaiting handoff', 'Review packed orders with a checked label and no carrier scan.'],
+            'expensive-shipments' => ['Expensive shipments', 'Compare imported shipping costs with similar shipments.'],
+            'refunds-without-receipt' => ['Refunds without a warehouse receipt', 'Find refunded orders with an expected return and no matched receipt.'],
+            'klaviyo-flows-needing-review' => ['Klaviyo flows for review', 'See live flows with lower recipient counts or more bounces.'],
+            'catalog-sale-issues' => ['Catalog sale issues', 'Find market observations with missing prices or sellability data.'],
             'archive-refresh' => ['Archive refresh status', 'See the latest refresh and progress for your archive connections.'],
         ];
     @endphp
@@ -127,7 +132,8 @@
                     @include('mcp.return-reconciliation-report')
                 @elseif ($report === 'delayed-refreshes')
                     @include('mcp.delayed-refreshes-report')
-                @elseif (in_array($report, ['duplicate-shipment-charges', 'voided-labels-without-credit', 'post-push-changes', 'carrier-service-delays', 'klaviyo-report-gaps', 'catalog-market-differences'], true))
+                @elseif (in_array($report, ['duplicate-shipment-charges', 'voided-labels-without-credit', 'post-push-changes', 'carrier-service-delays', 'klaviyo-report-gaps', 'catalog-market-differences',
+                    'packed-awaiting-handoff', 'expensive-shipments', 'refunds-without-receipt', 'klaviyo-flows-needing-review', 'catalog-sale-issues'], true))
                     @include('mcp.follow-up-report')
                 @elseif ($report === 'package-evidence')
                     <p class="text-sm">{{ __('Shipment records examined') }} · {{ $result['examined'] }}</p>
