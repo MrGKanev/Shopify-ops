@@ -42,6 +42,21 @@ class LocalOperationsTrendsTool extends Tool
             return Response::error('Choose two ordered, non-overlapping completed periods of equal length, up to 31 days each.');
         }
 
+        return Response::json($this->report($rollups, $klaviyo, $store, $operator, $start, $end, $previousStart, $previousEnd));
+    }
+
+    /** @return array<string,mixed> */
+    public function report(
+        LocalOperationsRollups $rollups,
+        CompareLocalKlaviyoPeriods $klaviyo,
+        Store $store,
+        User $operator,
+        Carbon $start,
+        Carbon $end,
+        Carbon $previousStart,
+        Carbon $previousEnd,
+    ): array {
+        $days = (int) $start->diffInDays($end) + 1;
         $current = $rollups->window($store, $start, $end);
         $previous = $rollups->window($store, $previousStart, $previousEnd);
         $rates = [];
@@ -70,12 +85,12 @@ class LocalOperationsTrendsTool extends Tool
                 ? $current['totals'][$metric] - $previous['totals'][$metric] : null;
         }
 
-        return Response::json([
-            'timezone' => $timezone, 'source_coverage' => 'local_records_only',
+        return [
+            'timezone' => $store->shopTimezone(), 'source_coverage' => 'local_records_only',
             'shipment_count_unit' => 'shipment_label_days',
             'current' => $current, 'previous' => $previous, 'rates' => $rates, 'return_count_changes' => $countChanges,
             'klaviyo' => $klaviyo->handle($store, $operator, $start, $end, $previousStart, $previousEnd),
-        ]);
+        ];
     }
 
     /** @return array{count:int, denominator:int, fraction:float|null} */

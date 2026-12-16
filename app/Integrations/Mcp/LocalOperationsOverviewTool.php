@@ -36,6 +36,13 @@ class LocalOperationsOverviewTool extends Tool
         if ($start->gt($end) || $start->diffInDays($end) >= 31) {
             return Response::error('Choose an ordered date range of at most 31 days.');
         }
+
+        return Response::json($this->report($overview, $store, $operator, $start, $end));
+    }
+
+    /** @return array<string,mixed> */
+    public function report(LocalOperationsOverview $overview, Store $store, User $operator, Carbon $start, Carbon $end): array
+    {
         $summary = $overview->handle($store, $operator, $start->copy()->utc(), $end->copy()->addDay()->utc());
         $returns = $summary['returns'];
         $returns['reviewed'] = array_map(fn (array $row): array => [
@@ -48,8 +55,8 @@ class LocalOperationsOverviewTool extends Tool
             'packing_path' => route('packing.show', $row['measured']['packing_session_id'], absolute: false),
         ], $packaging['examples']);
 
-        return Response::json([
-            'window' => ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString(), 'timezone' => $timezone],
+        return [
+            'window' => ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString(), 'timezone' => $store->shopTimezone()],
             'source_coverage' => 'local_records_only',
             'shipments' => [
                 'latest_checks_in_window' => $summary['shipmentChecks'],
@@ -60,7 +67,7 @@ class LocalOperationsOverviewTool extends Tool
             'packaging' => $packaging,
             'returns' => $returns,
             'klaviyo' => $summary['klaviyo'],
-        ]);
+        ];
     }
 
     /** @return array<string,mixed> */

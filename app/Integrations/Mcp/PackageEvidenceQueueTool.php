@@ -38,11 +38,17 @@ class PackageEvidenceQueueTool extends Tool
             return Response::error('Choose an ordered date range of at most 31 days.');
         }
 
+        return Response::json($this->report($weights, $store, $start, $end, $input['reason'] ?? null, $input['before_id'] ?? null));
+    }
+
+    /** @return array<string,mixed> */
+    public function report(ReconcilePackageWeights $weights, Store $store, Carbon $start, Carbon $end, ?string $reason = null, ?int $beforeId = null): array
+    {
         $candidates = DB::table('shipment_weight_declarations')->where('store_id', $store->id)
             ->where('account_fingerprint', ShippingBillingEntry::accountFingerprint($store))
             ->where('first_observed_at', '>=', $start->copy()->utc())
             ->where('first_observed_at', '<', $end->copy()->addDay()->utc())
-            ->when(isset($input['before_id']), fn ($query) => $query->where('id', '<', $input['before_id']))
+            ->when($beforeId !== null, fn ($query) => $query->where('id', '<', $beforeId))
             ->latest('id')->limit(16)->get(['id', 'order_number', 'shipment_id', 'first_observed_at']);
         $page = $candidates->take(15);
         $orders = $page->pluck('order_number');
@@ -57,7 +63,7 @@ class PackageEvidenceQueueTool extends Tool
                 continue;
             }
             $gaps = $weights->evidenceGaps($shipment);
-            if ($gaps === [] || (isset($input['reason']) && ! in_array($input['reason'], $gaps, true))) {
+            if ($gaps === [] || ($reason !== null && ! in_array($reason, $gaps, true))) {
                 continue;
             }
 
@@ -78,14 +84,14 @@ class PackageEvidenceQueueTool extends Tool
             ];
         }
 
-        return Response::json([
-            'window' => ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString(), 'timezone' => $timezone],
+        return [
+            'window' => ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString(), 'timezone' => $store->shopTimezone()],
             'source_coverage' => 'local_shipment_declarations',
-            'reason' => $input['reason'] ?? null,
+            'reason' => $reason,
             'examined' => $page->count(),
             'rows' => $rows,
             'next_before_id' => $candidates->count() > 15 ? $page->last()?->id : null,
-        ]);
+        ];
     }
 
     /** @return array<string,mixed> */

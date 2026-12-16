@@ -11,6 +11,7 @@ use App\Models\OperationalIssue;
 use App\Models\OrderObservation;
 use App\Models\PackingSession;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class McpServerTest extends TestCase
@@ -29,6 +30,57 @@ class McpServerTest extends TestCase
         $response->assertOk()->assertSee('My case')->assertDontSee('Other store secret');
         $this->assertNotNull($token->fresh()->last_used_at);
         $this->assertSame(0, $issue->entries()->count());
+    }
+
+    public function test_operations_briefing_needs_no_arguments_and_scopes_workload_and_archive(): void
+    {
+        $this->travelTo('2026-10-28 22:30:00 UTC');
+        Http::preventStrayRequests();
+        [$operator, $store] = $this->userWithStore(true, ['shopify_timezone' => 'Europe/Sofia']);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_briefing')]);
+        $oldest = OperationalIssue::factory()->for($store)->create([
+            'due_date' => '2026-10-27', 'payload' => ['private' => 'Hidden field'],
+        ]);
+        OperationalIssue::factory()->for($store)->count(5)->create(['status' => 'in_progress', 'due_date' => '2026-10-28']);
+        OperationalIssue::factory()->for($store)->create(['title' => 'Due today', 'due_date' => '2026-10-29']);
+        OperationalIssue::factory()->for($store)->create(['title' => 'Resolved case', 'status' => 'resolved', 'due_date' => '2026-10-27']);
+        OperationalIssue::factory()->create(['title' => 'Foreign case', 'due_date' => '2026-10-26']);
+
+        $connection = McpConnection::factory()->for($store)->for($operator)->create([
+            'account' => 'current', 'credentials' => ['authorization_id' => 'current-auth'],
+        ]);
+        $otherConnection = McpConnection::factory()->for($store)->create([
+            'account' => 'other', 'credentials' => ['authorization_id' => 'other-auth'],
+        ]);
+        config(['mcp-archive.refresh_profiles' => [
+            ['connection_id' => $connection->id, 'target' => 'current', 'tool' => 'get_campaign_report'],
+            ['connection_id' => $otherConnection->id, 'target' => 'other', 'tool' => 'get_flow_report'],
+        ]]);
+
+        $this->withToken('ops_briefing')->postJson('/mcp/ops', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])
+            ->assertOk()->assertSee('operations-briefing-tool');
+        $response = $this->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call',
+            'params' => ['name' => 'operations-briefing-tool'],
+        ])->assertOk()->assertJsonPath('result.isError', false)
+            ->assertDontSee('Hidden field')->assertDontSee('Foreign case')->assertDontSee('Resolved case')->assertDontSee('Due today');
+
+        $briefing = json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame([
+            'start_date' => '2026-10-23', 'end_date' => '2026-10-29', 'timezone' => 'Europe/Sofia',
+        ], $briefing['operations']['window']);
+        $this->assertSame('local_records_only', $briefing['operations']['source_coverage']);
+        $workload = $briefing['case_workload'];
+        $this->assertSame(7, $workload['active_count']);
+        $this->assertSame(6, $workload['overdue_count']);
+        $this->assertCount(5, $workload['overdue_examples']);
+        $this->assertSame($oldest->id, $workload['overdue_examples'][0]['id']);
+        $this->assertSame(route('operational-issues.show', $oldest, absolute: false), $workload['overdue_examples'][0]['path']);
+        $profiles = $briefing['archive_refresh']['profiles'];
+        $this->assertSame(['get_campaign_report'], array_column($profiles, 'tool'));
+        $this->assertSame('no_recorded_run', $profiles[0]['status']);
+        $this->assertArrayNotHasKey('recent_attempts', $profiles[0]);
+        Http::assertNothingSent();
     }
 
     public function test_order_operations_only_returns_matching_evidence_from_the_token_store(): void

@@ -20,7 +20,13 @@ class ArchiveRefreshStatusTool extends Tool
         $token = request()->attributes->get('mcpToken');
         abort_unless($store instanceof Store && $token instanceof McpAccessToken, 401);
 
-        $connections = $store->mcpConnections()->where('user_id', $token->user_id)->get()->keyBy('id');
+        return Response::json(['profiles' => $this->profiles($states, $store, $token->user_id)]);
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function profiles(ArchiveRefreshState $states, Store $store, int $userId, bool $includeAttempts = true): array
+    {
+        $connections = $store->mcpConnections()->where('user_id', $userId)->get()->keyBy('id');
         $shop = (string) $store->shopify_store;
         $profiles = [];
         foreach ((array) config('mcp-archive.refresh_profiles') as $index => $profile) {
@@ -36,9 +42,13 @@ class ArchiveRefreshStatusTool extends Tool
                 continue;
             }
             $key = $states->key($connection, $shop, $tool, $arguments);
-            $profiles[] = ['profile_index' => $index, 'provider' => $connection->provider, 'tool' => $tool, ...$states->summary($states->get($key)), 'recent_attempts' => $states->recentAttempts($key)];
+            $summary = ['profile_index' => $index, 'provider' => $connection->provider, 'tool' => $tool, ...$states->summary($states->get($key))];
+            if ($includeAttempts) {
+                $summary['recent_attempts'] = $states->recentAttempts($key);
+            }
+            $profiles[] = $summary;
         }
 
-        return Response::json(['profiles' => $profiles]);
+        return $profiles;
     }
 }
