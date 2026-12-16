@@ -68,15 +68,21 @@ class CheckShipmentMovementsTest extends TestCase
         $this->check(array_map(fn (int $id): array => $this->label($id), range(1, 11)));
     }
 
-    public function test_the_same_carrier_and_tracking_number_on_two_active_labels_is_rejected_but_a_voided_duplicate_is_ignored(): void
+    public function test_tracking_is_checked_once_when_the_duplicate_label_is_voided(): void
     {
-        $this->trackingReturns($this->tracking('IT', [['status_code' => 'IT', 'occurred_at' => '2026-10-24T08:00:00Z']]));
-        $this->check([$this->label(1), $this->label(2, ['trackingNumber' => 'TRACK-1', 'voidDate' => '2026-10-11T00:00:00Z'])]);
-        $this->assertSame(1, $this->store->shipmentMovementObservations()->count());
+        $client = $this->trackingReturns($this->tracking('IT', [['status_code' => 'IT', 'occurred_at' => '2026-10-24T08:00:00Z']]));
+        $active = $this->label(1);
+        $voided = $this->label(2, ['trackingNumber' => 'TRACK-1', 'voidDate' => '2026-10-11T00:00:00Z']);
+        $this->check([$active, $voided]);
+
+        $client->shouldHaveReceived('track')->once();
+        $this->assertSame('recent_progress', $this->observation($active)->classification);
+        $this->assertSame('voided', $this->observation($voided)->classification);
+        $this->assertDatabaseCount('shipment_daily_checks', 1);
 
         $this->mock(ShipStationTrackingClient::class)->shouldNotReceive('track');
         $this->expectException(UnexpectedResponse::class);
-        $this->check([$this->label(1), $this->label(2, ['trackingNumber' => 'TRACK-1'])]);
+        $this->check([$active, $this->label(2, ['trackingNumber' => 'TRACK-1'])]);
     }
 
     public function test_the_same_tracking_number_under_different_carriers_is_two_labels(): void

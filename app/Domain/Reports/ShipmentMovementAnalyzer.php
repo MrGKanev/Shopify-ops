@@ -8,13 +8,14 @@ class ShipmentMovementAnalyzer
 {
     /**
      * @param  array<string, mixed>  $tracking
-     * @return array{classification: string, actionable: bool, resolves: bool, accepted_at: ?string, carrier_acceptance_at: ?string, last_progress_at: ?string, hours: ?int}
+     * @return array{classification: string, actionable: bool, resolves: bool, accepted_at: ?string, carrier_acceptance_at: ?string, last_progress_at: ?string, label_created_at: ?string, first_scan_at: ?string, delivered_at: ?string, hours: ?int}
      */
     public function analyze(array $tracking, ?string $labelCreatedAt, int $acceptanceHours, int $staleHours, CarbonImmutable $now): array
     {
         $status = $tracking['status_code'] ?? '';
         $progress = [];
         $acceptances = [];
+        $deliveries = [];
         $label = $this->timestamp($labelCreatedAt, 'America/Los_Angeles');
         $invalid = $label === null || $label->gt($now);
         foreach ($tracking['events'] ?? [] as $event) {
@@ -32,6 +33,9 @@ class ShipmentMovementAnalyzer
             if (($event['status_code'] ?? null) === 'AC') {
                 $acceptances[$date->getTimestamp()] = $date;
             }
+            if (($event['status_code'] ?? null) === 'DE') {
+                $deliveries[$date->getTimestamp()] = $date;
+            }
             if (in_array($event['status_code'] ?? null, ['AC', 'IT', 'AT', 'DE', 'SP'], true)) {
                 $progress[$date->getTimestamp()] = $date;
             }
@@ -43,9 +47,13 @@ class ShipmentMovementAnalyzer
         $latest = $progress === [] ? null : end($progress);
         $hours = $latest === null ? null : (int) floor(($now->getTimestamp() - $latest->getTimestamp()) / 3600);
         $classification = 'movement_unknown';
+        $delivery = null;
         if (! $invalid) {
             if ($status === 'DE') {
                 $deliveredAt = $this->timestamp($tracking['actual_delivery_date'] ?? null);
+                ksort($deliveries);
+                $delivery = $deliveredAt !== null && $deliveredAt->gte($label) && $deliveredAt->lte($now)
+                    ? $deliveredAt : ($deliveries === [] ? null : reset($deliveries));
                 $classification = ($latest !== null || ($deliveredAt !== null && $deliveredAt->gte($label) && $deliveredAt->lte($now))) ? 'delivered' : 'movement_unknown';
             } elseif ($status === 'EX') {
                 $classification = 'carrier_exception';
@@ -61,7 +69,8 @@ class ShipmentMovementAnalyzer
             }
         }
 
-        return ['classification' => $classification, 'actionable' => in_array($classification, ['no_acceptance_record', 'no_recent_progress', 'carrier_exception', 'delivery_attempt'], true), 'resolves' => in_array($classification, ['delivered', 'recent_progress'], true), 'accepted_at' => $accepted?->toIso8601String(), 'carrier_acceptance_at' => ! $invalid && in_array($status, ['AC', 'IT', 'AT', 'DE', 'EX', 'SP'], true) ? $carrierAcceptance?->toIso8601String() : null, 'last_progress_at' => $latest?->toIso8601String(), 'hours' => $hours];
+        return ['classification' => $classification, 'actionable' => in_array($classification, ['no_acceptance_record', 'no_recent_progress', 'carrier_exception', 'delivery_attempt'], true), 'resolves' => in_array($classification, ['delivered', 'recent_progress'], true), 'accepted_at' => $accepted?->toIso8601String(), 'carrier_acceptance_at' => ! $invalid && in_array($status, ['AC', 'IT', 'AT', 'DE', 'EX', 'SP'], true) ? $carrierAcceptance?->toIso8601String() : null, 'last_progress_at' => $latest?->toIso8601String(), 'label_created_at' => $label !== null && $label->lte($now) ? $label->toIso8601String() : null,
+            'first_scan_at' => $invalid ? null : $accepted?->toIso8601String(), 'delivered_at' => $delivery?->toIso8601String(), 'hours' => $hours];
     }
 
     private function timestamp(mixed $value, ?string $fallbackTimezone = null): ?CarbonImmutable

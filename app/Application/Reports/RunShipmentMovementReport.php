@@ -35,7 +35,7 @@ class RunShipmentMovementReport
             }
             $labels[$id] = $shipment;
         }
-        $verified = array_map(fn (array $shipment): array => [...$shipment, 'orderNumber' => $orderNumber], array_values($labels));
+        $verified = array_map(fn (array $shipment): array => [...$shipment, 'orderNumber' => $orderNumber, 'warehouseId' => $shipment['warehouseId'] ?? data_get($shipment, 'advancedOptions.warehouseId') ?? data_get($orders[0], 'advancedOptions.warehouseId')], array_values($labels));
         $result = $this->checker->handle($store, $verified, $acceptanceHours, $staleHours);
 
         return new ReportResult(rows: $result->rows, scanned: $result->scanned, meta: $result->meta, params: compact('orderNumber', 'acceptanceHours', 'staleHours'));

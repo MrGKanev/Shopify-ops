@@ -13,7 +13,7 @@ use UnexpectedValueException;
 
 class RunProductSyncReport
 {
-    public function __construct(private readonly ShopifyProductSync $shopify, private readonly ShopifyCustoms $customs, private readonly ShipStationClientFactory $clients, private readonly LoadOrderForRemediation $orders, private readonly ProductSyncAnalyzer $catalog, private readonly PackageWeightAnalyzer $weights) {}
+    public function __construct(private readonly ShopifyProductSync $shopify, private readonly ShopifyCustoms $customs, private readonly ShipStationClientFactory $clients, private readonly LoadOrderForRemediation $orders, private readonly ProductSyncAnalyzer $catalog, private readonly PackageWeightAnalyzer $weights, private readonly RecordShipmentWeightDeclaration $declarations) {}
 
     /** @param array<string, mixed> $input
      * @return ReportResult<array<string, mixed>> */
@@ -46,6 +46,7 @@ class RunProductSyncReport
         if (count($selected) !== 1) {
             throw new UnexpectedValueException('Select one non-voided shipment from this order.');
         }
+        $this->declarations->handle($store, (string) ($base['name'] ?? $base['order_number'] ?? $input['order_number']), (string) $order['orderId'], $selected[0]);
         $data = $this->customs->productSyncOrder($store, 'gid://shopify/Order/'.$base['id']);
         $lines = $data['lines'];
         $bundles = [];

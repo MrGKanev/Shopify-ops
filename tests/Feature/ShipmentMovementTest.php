@@ -113,6 +113,7 @@ class ShipmentMovementTest extends TestCase
         $this->assertSame([null, 'no_acceptance_record'], $entries->pluck('previous_classification')->all());
         $this->assertSame(['no_acceptance_record', 'delivered'], $entries->pluck('classification')->all());
         $this->assertSame('delivered', $store->shipmentMovementObservations()->sole()->classification);
+        $this->assertSame(['delivered'], DB::table('shipment_daily_checks')->where('store_id', $store->id)->pluck('classification')->all());
 
         $requests = Http::recorded()->count();
         $response = $this->withToken('ops_shipment_history')->postJson('/mcp/ops', [
@@ -140,6 +141,45 @@ class ShipmentMovementTest extends TestCase
         app(RunShipmentMovementReport::class)->handle($store, '1001', 48, 72);
 
         $this->assertSame(IssueStatus::Resolved, $issue->fresh()->status);
+        $this->assertDatabaseHas('shipment_movement_observations', ['classification' => 'voided']);
+    }
+
+    public function test_repeated_void_checks_keep_the_first_confirmation_and_do_not_revive_the_label(): void
+    {
+        $this->travelTo('2026-10-24 12:00:00 UTC');
+        $store = Store::factory()->create(['store_number' => '42', 'shipstation_v2_api_key' => 'v2-secret']);
+        $report = app(RunShipmentMovementReport::class);
+        $this->voidShipment = true;
+        $this->fake($this->tracking('NY'));
+        $report->handle($store, '1001', 48, 72);
+        $firstCheckedAt = $store->shipmentMovementObservations()->sole()->checked_at;
+
+        $this->travel(2)->days();
+        $report->handle($store, '1001', 48, 72);
+        $this->voidShipment = false;
+        $report->handle($store, '1001', 48, 72);
+
+        $observation = $store->shipmentMovementObservations()->sole();
+        $this->assertSame('voided', $observation->classification);
+        $this->assertEquals($firstCheckedAt, $observation->checked_at);
+        $this->assertDatabaseCount('operational_issues', 0);
+    }
+
+    public function test_verified_tracking_records_timing_evidence_without_treating_transit_as_delivery(): void
+    {
+        $this->travelTo('2026-10-24 12:00:00 UTC');
+        $store = Store::factory()->create(['store_number' => '42', 'shipstation_v2_api_key' => 'v2-secret']);
+        $this->fake($this->tracking('DE', [
+            ['status_code' => 'AC', 'occurred_at' => '2026-10-11T12:00:00Z'],
+            ['status_code' => 'IT', 'occurred_at' => '2026-10-12T12:00:00Z'],
+            ['status_code' => 'DE', 'occurred_at' => '2026-10-13T12:00:00Z'],
+        ]));
+        app(RunShipmentMovementReport::class)->handle($store, '1001', 48, 72);
+        $observation = $store->shipmentMovementObservations()->sole();
+
+        $this->assertSame('2026-10-10 12:00:00', $observation->label_created_at?->toDateTimeString());
+        $this->assertSame('2026-10-11 12:00:00', $observation->first_scan_at?->toDateTimeString());
+        $this->assertSame('2026-10-13 12:00:00', $observation->delivered_at?->toDateTimeString());
     }
 
     public function test_failed_or_foreign_tracking_never_writes_a_partial_issue(): void

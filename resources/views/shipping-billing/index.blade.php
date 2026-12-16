@@ -10,6 +10,7 @@
             <h2 class="mb-3 text-xl font-bold">{{ __('Import prepared billing CSV') }}</h2>
             <p class="mb-3">{{ __('Map your statement to the template; raw carrier exports may use different columns. Use a stable source account reference across overlapping statements. All rows must use the active ShipStation store number and exact shipment/order IDs. One row represents one posted transaction.') }}</p>
             <p class="my-3">{{ __('ShipStation store ID') }}: {{ $shipStationStoreNumber }}</p>
+            <p class="mb-3 text-sm">{{ __('Weight columns are optional. Enter carrier actual and billable weights separately using grams, kilograms, ounces or pounds. Use the verified package count for that label.') }}</p>
             <x-button variant="ghost" :href="route('shipping-billing.template')">{{ __('Download billing template') }}</x-button>
             <p class="my-3 text-sm">{{ __('Allowed transaction types') }}: <code>label_charge, insurance_charge, adjustment_debit, adjustment_credit, label_refund, label_refund_reversal</code></p>
             <form class="grid gap-4 sm:grid-cols-2" method="POST" enctype="multipart/form-data" action="{{ route('shipping-billing.preview') }}">

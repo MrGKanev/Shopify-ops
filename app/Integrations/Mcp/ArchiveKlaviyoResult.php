@@ -42,7 +42,7 @@ class ArchiveKlaviyoResult
 
             if ($report) {
                 $group = array_filter(Arr::only((array) ($row['groupings'] ?? []), [
-                    'campaign_id', 'campaign_message_id', 'flow_id', 'flow_message_id', 'send_channel',
+                    'campaign_id', 'campaign_message_id', 'flow_id', 'flow_message_id', 'send_channel', 'variation', 'group', 'tag_id', 'text_message_format',
                 ]), fn (mixed $value): bool => is_string($value) && strlen($value) <= 100);
                 $statistics = array_filter(Arr::only((array) ($row['statistics'] ?? []), self::STATISTICS),
                     fn (mixed $value): bool => is_int($value) || is_float($value));
@@ -76,6 +76,11 @@ class ArchiveKlaviyoResult
         }
         usort($selected, fn (array $left, array $right): int => json_encode($left, JSON_THROW_ON_ERROR) <=> json_encode($right, JSON_THROW_ON_ERROR));
         $summary = ['kind' => $kind, 'context' => $context, 'rows' => $selected, 'coverage' => 'observed_rows'];
+        if ($report && isset($context['timeframe.start'], $context['timeframe.end'])) {
+            $scope = json_decode(json_encode($arguments, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+            Arr::forget($scope, ['timeframe.start', 'timeframe.end', 'data.attributes.timeframe.start', 'data.attributes.timeframe.end']);
+            $summary['comparison_scope'] = hash('sha256', json_encode($scope, JSON_THROW_ON_ERROR));
+        }
         $now = now();
         $identity = [
             'mcp_connection_id' => $connection->id,

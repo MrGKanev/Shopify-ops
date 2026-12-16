@@ -27,11 +27,11 @@ class ShippingBillingController extends Controller
     public function index(Request $request, ShippingBillingCosts $costs, ShippingBillingAnalyzer $analyzer): View
     {
         $store = $this->resolveStore($request);
-        $input = $request->validate(['start_date' => ['nullable', 'date_format:Y-m-d'], 'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'], 'group_by' => ['nullable', 'in:carrier,service,package,skus']]);
+        $input = $request->validate(['start_date' => ['nullable', 'date_format:Y-m-d'], 'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'], 'entry_id' => ['nullable', 'integer', 'min:1'], 'group_by' => ['nullable', 'in:carrier,service,package,skus']]);
         $start = $input['start_date'] ?? CarbonImmutable::now($store->shopTimezone())->subDays(30)->toDateString();
         $end = $input['end_date'] ?? CarbonImmutable::now($store->shopTimezone())->toDateString();
         $dimension = $input['group_by'] ?? 'carrier';
-        $entries = $store->shippingBillingEntries()->where('account_fingerprint', ShippingBillingEntry::accountFingerprint($store))->whereDate('posted_at', '>=', $start)->whereDate('posted_at', '<=', $end)->latest('posted_at')->latest('id')->limit(501)->get();
+        $entries = $store->shippingBillingEntries()->where('account_fingerprint', ShippingBillingEntry::accountFingerprint($store))->when(isset($input['entry_id']), fn ($query) => $query->whereKey($input['entry_id']))->whereDate('posted_at', '>=', $start)->whereDate('posted_at', '<=', $end)->latest('posted_at')->latest('id')->limit(501)->get();
         $data = $costs->forShipments($store, array_values($entries->take(500)->map(fn (ShippingBillingEntry $entry): string => $entry->shipment_id)->all()), $end);
         $groups = $data['groups'];
         $grouped = $analyzer->grouped($groups, $dimension);
@@ -57,7 +57,7 @@ class ShippingBillingController extends Controller
     {
         $this->resolveStore($request);
 
-        return $csv->download('shipping-billing-template.csv', ImportShippingBilling::HEADERS, []);
+        return $csv->download('shipping-billing-template.csv', [...ImportShippingBilling::HEADERS, ...ImportShippingBilling::WEIGHT_HEADERS], []);
     }
 
     public function preview(ShippingBillingImportRequest $request, ImportShippingBilling $import): View

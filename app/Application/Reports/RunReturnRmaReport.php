@@ -34,6 +34,13 @@ class RunReturnRmaReport
         $rows = $this->exceptions->analyze($returns['returns'], $policy, $checkedAt);
         $this->issues->handle($store, $rows, array_column($returns['returns'], 'id'), $startDate, $endDate);
 
-        return new ReportResult(rows: $rows, scanned: count($returns['returns']), pages: $candidates['pages'] + $returns['pages'], truncated: $candidates['truncated'] || $returns['truncated'], params: ['startDate' => $startDate, 'endDate' => $endDate], meta: ['warehouseContextStore' => $store->id, 'warehouseComparison' => $this->warehouseReceipts->handle($store, $returns['returns'], $checkedAt), 'skuStats' => $analysis['sku_stats'], 'refundRows' => $analysis['rows'], 'refundOrderCount' => count($candidates['orders']), 'policy' => $policy, 'checkedAt' => $checkedAt->toIso8601String(), 'warehouseConfirmed' => count(array_filter($rows, fn (array $row): bool => $row['receipt_confirmed']))]);
+        $returnReferences = array_map(fn (array $return): array => [
+            'return_gid' => $return['id'],
+            'shopify_id' => (string) $return['order']['legacyResourceId'],
+            'status' => $return['status'],
+            'has_return_lines' => $return['return_lines'] !== [],
+        ], $returns['returns']);
+
+        return new ReportResult(rows: $rows, scanned: count($returns['returns']), pages: $candidates['pages'] + $returns['pages'], truncated: $candidates['truncated'] || $returns['truncated'], params: ['startDate' => $startDate, 'endDate' => $endDate], meta: ['warehouseContextStore' => $store->id, 'returnReferences' => $returnReferences, 'warehouseComparison' => $this->warehouseReceipts->handle($store, $returns['returns'], $checkedAt), 'skuStats' => $analysis['sku_stats'], 'refundRows' => $analysis['rows'], 'refundOrderCount' => count($candidates['orders']), 'policy' => $policy, 'checkedAt' => $checkedAt->toIso8601String(), 'warehouseConfirmed' => count(array_filter($rows, fn (array $row): bool => $row['receipt_confirmed']))]);
     }
 }

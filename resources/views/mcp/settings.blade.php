@@ -3,7 +3,9 @@
 @section('content')
     @php($input = 'mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950')
     <div class="flex flex-col gap-6">
-        <x-page-header :title="__('MCP connections')" :subtitle="__('Personal, store-scoped access for AI clients and external tools.')" />
+        <x-page-header :title="__('MCP connections')" :subtitle="__('Personal, store-scoped access for AI clients and external tools.')">
+            <x-button variant="ghost" :href="route('mcp-quick-reports.index')">{{ __('Quick reports') }}</x-button>
+        </x-page-header>
         @if ($errors->any())<x-alert tone="error">{{ $errors->first() }}</x-alert>@endif
         @if (session('mcp_plain_token'))<x-alert><p>{{ __('Copy this token now. It is shown only once.') }}</p><code class="mt-2 block break-all select-all">{{ session('mcp_plain_token') }}</code></x-alert>@endif
         <x-card>

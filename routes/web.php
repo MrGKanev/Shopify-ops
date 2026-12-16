@@ -38,6 +38,7 @@ use App\Http\Controllers\InstallApplicationController;
 use App\Http\Controllers\IssueWorkflowController;
 use App\Http\Controllers\JobQueueController;
 use App\Http\Controllers\McpClientController;
+use App\Http\Controllers\McpQuickReportsController;
 use App\Http\Controllers\McpSettingsController;
 use App\Http\Controllers\MetafieldController;
 use App\Http\Controllers\MetricsController;
@@ -156,6 +157,11 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/issues/import-freshness', [ImportFreshnessController::class, 'show'])->middleware(['can:run-audits', 'throttle:packing-slip'])->name('operational-issues.import-freshness');
         Route::put('/issues/import-freshness', [ImportFreshnessController::class, 'updateGrace'])->middleware('can:run-audits')->name('operational-issues.import-freshness.update');
         Route::middleware('can:run-audits')->group(function (): void {
+            Route::get('/mcp/quick-reports/{report?}', McpQuickReportsController::class)
+                ->whereIn('report', ['briefing', 'package-evidence', 'archive-refresh', 'recent-orders', 'weekly-trends', 'klaviyo-weekly', 'stalled-shipments', 'billing-discrepancies', 'catalog-changes', 'orders-needing-attention', 'return-reconciliation', 'delayed-refreshes', 'duplicate-shipment-charges',
+                    'voided-labels-without-credit', 'post-push-changes', 'carrier-service-delays', 'klaviyo-report-gaps', 'catalog-market-differences',
+                    'packed-awaiting-handoff', 'expensive-shipments', 'refunds-without-receipt', 'klaviyo-flows-needing-review', 'catalog-sale-issues'])
+                ->middleware('throttle:30,1')->name('mcp-quick-reports.index');
             Route::get('/mcp/settings', [McpSettingsController::class, 'index'])->name('mcp-settings.index');
             Route::post('/mcp/tokens', [McpSettingsController::class, 'store'])->name('mcp-settings.tokens.store');
             Route::delete('/mcp/tokens/{token}', [McpSettingsController::class, 'destroy'])->whereNumber('token')->name('mcp-settings.tokens.destroy');

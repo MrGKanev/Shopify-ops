@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Application\Reports\LocalOperationsOverview;
 use App\IssueStatus;
 use App\Models\CarrierClaimPayment;
 use Brick\Math\BigDecimal;
@@ -11,14 +12,14 @@ use Illuminate\View\View;
 
 class OperationsReviewController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request, LocalOperationsOverview $overview): View
     {
         $store = $this->resolveStore($request);
         $input = $request->validate([
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
         ]);
-        $start = $input['start_date'] ?? now($store->shopTimezone())->subDays(29)->toDateString();
+        $start = $input['start_date'] ?? now($store->shopTimezone())->subDays(6)->toDateString();
         $end = $input['end_date'] ?? now($store->shopTimezone())->toDateString();
         abort_if($start > $end, 422);
         $from = Carbon::parse($start, $store->shopTimezone())->startOfDay()->utc();
@@ -40,6 +41,7 @@ class OperationsReviewController extends Controller
         ksort($recovered);
 
         return view('operational-issues.review', [
+            'localOverview' => $overview->handle($store, $this->authenticatedUser($request), $from, $until),
             'start' => $start, 'end' => $end, 'sources' => $sources, 'recovered' => $recovered,
             'resolvedCount' => (clone $resolved)->count(),
             'resolvedIssues' => (clone $resolved)->distinct()->count('operational_issue_id'),

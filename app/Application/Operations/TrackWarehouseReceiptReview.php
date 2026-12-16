@@ -32,10 +32,16 @@ class TrackWarehouseReceiptReview
     }
 
     /** @return array<string,mixed> */
+    public function shopifySnapshot(OperationalIssue $issue): array
+    {
+        return $issue->entries()->where('kind', 'warehouse_recheck')->latest('id')->first()->metadata ?? $issue->payload ?? [];
+    }
+
+    /** @return array<string,mixed> */
     public function latest(OperationalIssue $issue): array
     {
         $original = $issue->payload ?? [];
-        $shopify = $issue->entries()->where('kind', 'warehouse_recheck')->latest('id')->first()->metadata ?? $original;
+        $shopify = $this->shopifySnapshot($issue);
         $receipts = WarehouseReceipt::query()->where('store_id', $issue->store_id)->whereNull('reverses_id')->whereDoesntHave('reversal')
             ->where('return_gid', $original['return_gid'])->where('fulfillment_line_gid', $original['fulfillment_line_gid'])
             ->where('location_gid', $original['location_gid'])->get(['id', 'quantity']);

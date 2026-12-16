@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Application\Orders\LoadPackingOrder;
 use App\Http\Requests\RecordPackageMeasurementRequest;
+use App\Models\PackageMeasurement;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -65,6 +66,7 @@ class PackingSessionController extends Controller
         $details = [
             'generation' => (int) $input['generation'],
             'package_number' => (int) $input['package_number'],
+            'label_tracking_hash' => PackageMeasurement::trackingHash($input['package_tracking'] ?? ''),
             'package_type' => $input['package_type'] ?? null,
             'weight_g' => (int) $input['weight_g'],
             'length_mm' => (int) $input['length_mm'],

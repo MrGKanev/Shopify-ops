@@ -52,7 +52,7 @@ class LocalChangesTool extends Tool
             'coverage' => 'local_records_only',
             'catalog' => ['archive_enabled' => $catalogEnabled, ...$catalogChanges],
             'catalog_transitions' => $catalogEnabled
-                ? $this->catalogTransitions($store, $token, $since, $until, $input['catalog_transition_page'] ?? 1)
+                ? $this->catalogTransitions($store, $token->user_id, $since, $until, $input['catalog_transition_page'] ?? 1)
                 : ['page' => $input['catalog_transition_page'] ?? 1, 'has_more' => false, 'changes' => []],
             'shipment_transitions' => $this->shipmentTransitions($store, $since, $until, $input['shipment_transition_page'] ?? 1),
             'shipments' => $this->shipmentChanges($store, $since, $until, $input['shipment_page'] ?? 1),
@@ -106,14 +106,14 @@ class LocalChangesTool extends Tool
     }
 
     /** @return array{page:int,has_more:bool,changes:list<array<string,mixed>>} */
-    private function catalogTransitions(Store $store, McpAccessToken $token, Carbon $since, Carbon $until, int $page): array
+    public function catalogTransitions(Store $store, int $userId, Carbon $since, Carbon $until, int $page): array
     {
-        $connections = $store->mcpConnections()->where('user_id', $token->user_id)->where('provider', 'shopify_catalog')->select('id');
+        $connections = $store->mcpConnections()->where('user_id', $userId)->where('provider', 'shopify_catalog')->select('id');
         $events = DB::table('mcp_catalog_transitions')->whereIn('mcp_connection_id', $connections)->where('shop', $store->shopify_store)
             ->where('observed_at', '>=', $since)->where('observed_at', '<', $until)
             ->latest('observed_at')->latest('id')->simplePaginate(15, page: $page);
         $items = array_map(fn (object $event): array => (array) $event, $events->items());
-        $versions = McpCatalogObservation::query()
+        $versions = McpCatalogObservation::query()->whereIn('mcp_connection_id', $connections)->where('shop', $store->shopify_store)
             ->whereKey(array_merge(array_column($items, 'before_id'), array_column($items, 'after_id')))->get()->keyBy('id');
         $changes = [];
         foreach ($items as $item) {
@@ -126,7 +126,7 @@ class LocalChangesTool extends Tool
             $variants = $this->changedVariants($before, $after);
             if ($variants !== []) {
                 $changes[] = ['product_id' => $item['product_id'], 'scope_hash' => $item['scope_hash'],
-                    'observed_at' => $item['observed_at'], 'before_observation_id' => $before->id, 'after_observation_id' => $after->id,
+                    'title' => $after->summary['title'] ?? null, 'observed_at' => $item['observed_at'], 'before_observation_id' => $before->id, 'after_observation_id' => $after->id,
                     'context' => $after->summary['context'] ?? [], 'variants' => $variants];
             }
         }

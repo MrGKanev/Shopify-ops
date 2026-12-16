@@ -5,7 +5,6 @@ namespace App\Integrations\Mcp;
 use App\Models\OrderObservation;
 use App\Models\Store;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Illuminate\Database\Query\Builder;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
@@ -27,20 +26,31 @@ class LocalOrdersTool extends Tool
         $store = request()->attributes->get('activeStore');
         abort_unless($store instanceof Store, 401);
 
-        $orders = OrderObservation::query()->where('store_id', $store->id)
-            ->where('id', '=', function (Builder $latest): void {
-                $latest->select('id')->from('order_observations as latest')
-                    ->whereColumn('latest.store_id', 'order_observations.store_id')
-                    ->whereColumn('latest.shopify_id', 'order_observations.shopify_id')
-                    ->latest('observed_at')->latest('id')->limit(1);
-            })
-            ->when(isset($input['shopify_id']), fn ($query) => $query->where('shopify_id', $input['shopify_id']))
-            ->when(isset($input['order_number']), fn ($query) => $query->where('order_number', ltrim(trim($input['order_number']), '#')))
-            ->when(isset($input['observed_since']), fn ($query) => $query->where('observed_at', '>=', $input['observed_since'].' 00:00:00'))
+        return Response::json($this->report($store, $input));
+    }
+
+    /**
+     * @param  array{order_number?:string|null,shopify_id?:string|null,observed_since?:string|null,page?:int|null}  $input
+     * @return array<string,mixed>
+     */
+    public function report(Store $store, array $input): array
+    {
+        $query = OrderObservation::query()->where('store_id', $store->id)->latestPerShopifyOrder();
+        if (isset($input['shopify_id'])) {
+            $query->where('shopify_id', $input['shopify_id']);
+        }
+        if (isset($input['order_number'])) {
+            $query->where('order_number', ltrim(trim($input['order_number']), '#'));
+        }
+        if (isset($input['observed_since'])) {
+            $query->where('observed_at', '>=', $input['observed_since'].' 00:00:00');
+        }
+
+        $orders = $query
             ->latest('observed_at')->latest('id')
             ->simplePaginate(25, ['id', 'order_number', 'shopify_id', 'source', 'observed_at', 'summary'], 'page', $input['page'] ?? 1);
 
-        return Response::json([
+        return [
             'orders' => $orders->getCollection()->map(fn (OrderObservation $order): array => [
                 ...$order->only(['order_number', 'shopify_id', 'source', 'observed_at']),
                 'financial_status' => $order->summary['financial_status'] ?? null,
@@ -49,7 +59,7 @@ class LocalOrdersTool extends Tool
             ])->all(),
             'page' => $orders->currentPage(),
             'has_more' => $orders->hasMorePages(),
-        ]);
+        ];
     }
 
     /** @return array<string, mixed> */

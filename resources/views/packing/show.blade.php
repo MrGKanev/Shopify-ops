@@ -32,6 +32,11 @@
                 <label class="flex flex-col gap-1" for="measure-package-type">{{ __('Package type (optional)') }}
                     <input class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950" id="measure-package-type" name="package_type" value="{{ old('package_type') }}" maxlength="80">
                 </label>
+                <label class="flex flex-col gap-1" for="measure-package-tracking">{{ __('Package label tracking number (optional)') }}
+                    <input class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950"
+                        id="measure-package-tracking" name="package_tracking" value="{{ old('package_tracking') }}" maxlength="100" aria-describedby="measure-package-tracking-help">
+                    <span id="measure-package-tracking-help" class="text-sm">{{ __('Use the tracking number printed on this package label.') }}</span>
+                </label>
                 <div class="sm:col-span-3"><x-button type="submit">{{ __('Record measurement') }}</x-button></div>
             </form>
         </x-card>
