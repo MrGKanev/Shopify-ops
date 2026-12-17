@@ -46,5 +46,21 @@
                 <tr><td class="px-4 py-8 text-center text-slate-500 dark:text-slate-400" colspan="9">{{ __('No entries for these filters.') }}</td></tr>
             @endforelse
         </x-data-table>
+        @if ($estimates !== [])
+            <x-card>
+                <h3 class="text-lg font-semibold">{{ __('Estimated packaging usage') }}</h3>
+                <p class="text-sm text-slate-500">{{ __('Estimates apply current recipes to confirmed single-package label links by first local observation date. Confirmed stock balances are shown separately above.') }}</p>
+                <x-data-table :headers="['Material', 'Package type', 'Matched packages', 'Estimated usage']" :rows="$estimates">
+                    @foreach ($estimates as $estimate)
+                        <tr>
+                            <td class="px-4 py-3">{{ $estimate['material'] }}</td>
+                            <td class="px-4 py-3">{{ $estimate['package_type'] }}</td>
+                            <td class="px-4 py-3">{{ $estimate['packages'] }}</td>
+                            <td class="px-4 py-3">{{ $estimate['estimated'] }} {{ $estimate['unit'] }}</td>
+                        </tr>
+                    @endforeach
+                </x-data-table>
+            </x-card>
+        @endif
     </div>
 @endsection

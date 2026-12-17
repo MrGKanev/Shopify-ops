@@ -10,6 +10,10 @@ All notable changes to this project are documented here. Versions match the git 
 
 ### Added
 
+- **Financial finding reviews.** Operators can mark individual Sales to Payments Reconciliation findings as reviewed. A changed evidence fingerprint makes the finding open on a subsequent run. [Shopify discussion on reconciling returns](https://community.shopify.com/c/accounting-and-taxes/anyone-else-notice-that-the-new-returns-system-breaks-all-of/m-p/2497084).
+- **Financial event period.** Review up to 31 store-local days by event date. Accessible order candidates, Shopify Payments balance movements, and payouts have separate coverage and currency totals. Shopify Payments events are discovered independently of order creation dates. Verify coverage on a live store. [Shopify Payments date filters](https://shopify.dev/docs/api/admin-graphql/2026-07/objects/ShopifyPaymentsAccount).
+- **Packaging recipes.** Set material quantities per package type and estimate usage from confirmed, unambiguous single-package label links. The stock ledger continues to show confirmed movements. [ShipStation packaging inventory request](https://community.shipstation.com/ideas/add-inventory-tracking-for-packaging-materials-4540/index2.html).
+
 - **Local MCP archive and operational history.** Archive approved Shopify Catalog observations and Klaviyo aggregates, resume refreshes from saved checkpoints, and show local order timelines and catalog and shipment changes. [Catalog and Klaviyo archive PR #38](https://github.com/MrGKanev/Shopify-ops/pull/38), [local timelines and refresh recovery PR #39](https://github.com/MrGKanev/Shopify-ops/pull/39).
 - **Warehouse receipt and package evidence.** Return/RMA compares independently recorded physical receipts with Shopify restocks by return line and location. Package weight reconciliation compares measured, declared, and billed values where evidence is available. [Warehouse receipts PR #39](https://github.com/MrGKanev/Shopify-ops/pull/39), [package reconciliation PR #40](https://github.com/MrGKanev/Shopify-ops/pull/40), [merchant reports of accidental restocks](https://community.shopify.com/t/please-please-please-disable-default-restock-item-its-so-fustrating/45529?page=2).
 - **MCP rollups and archive maintenance.** Show daily and weekly local shipment coverage, delivery counts, daily SLA snapshots, and archive coverage. Rebuild affected older days when recent billing updates or shipment checks supply late evidence. Configure separate retention periods and preview direct and cascading expiry before pruning. [MCP local data audit and operating guide](docs/mcp-local-data-roadmap.md).
@@ -33,6 +37,10 @@ All notable changes to this project are documented here. Versions match the git 
 - Bulk ignore rejects malformed order numbers with a validation error instead of failing with a server error.
 
 ### Tests
+
+- Added regression coverage for carrier claim payment precision and evidence fields, and for duplicate columns or unsupported sorting in pick-list templates. Rejected requests leave payments and saved templates intact. [December 4 test review follow-ups](TODO.md#follow-up-tasks-from-the-2026-12-04-test-review).
+
+- Added regression coverage for duplicate order numbers after remediation input normalization, rejected remediation confirmations, and billing review updates that omit a refund due date. Rejected requests leave drafts and billing records intact and dispatch no remediation work. [December 4 test review follow-ups](TODO.md#follow-up-tasks-from-the-2026-12-04-test-review).
 
 - Added rejection coverage for package measurements, rate quote conditions and selection, workflow deadlines and escalation, stock movement quantities, ignored-order CSV uploads, and inbound stock quantities and dates. The tests verify that rejected requests leave records and dispatch state intact. [December 4 test review follow-ups](TODO.md#follow-up-tasks-from-the-2026-12-04-test-review).
 

@@ -68,6 +68,7 @@ use App\Http\Controllers\PushToShipStationController;
 use App\Http\Controllers\ReadinessController;
 use App\Http\Controllers\Reports\RateShoppingController;
 use App\Http\Controllers\Reports\RunAuditController;
+use App\Http\Controllers\Reports\SalesReconciliationController;
 use App\Http\Controllers\ReportTrendController;
 use App\Http\Controllers\ReturnReceiptController;
 use App\Http\Controllers\RunLogController;
@@ -244,6 +245,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/packaging/report/export', [PackagingReportController::class, 'export'])->middleware('throttle:packing-slip')->name('packaging.report.export');
             Route::get('/packaging/{material}', [PackagingMaterialController::class, 'show'])->whereNumber('material')->name('packaging.show');
             Route::put('/packaging/{material}', [PackagingMaterialController::class, 'update'])->whereNumber('material')->name('packaging.update');
+            Route::put('/packaging/{material}/recipes', [PackagingMaterialController::class, 'saveRecipe'])->whereNumber('material')->name('packaging.recipes.save');
             Route::put('/packaging/{material}/levels', [PackagingMaterialController::class, 'updateLevel'])->whereNumber('material')->name('packaging.levels.update');
             Route::post('/packaging/{material}/entries', [PackagingMaterialController::class, 'storeEntry'])->whereNumber('material')->name('packaging.entries.store');
             Route::post('/packaging/{material}/entries/{entry}/reverse', [PackagingMaterialController::class, 'reverseEntry'])->whereNumber(['material', 'entry'])->name('packaging.entries.reverse');
@@ -261,6 +263,12 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/reports/rate-shopping', [RateShoppingController::class, 'store'])->middleware('throttle:audit-report')->name('reports.rate-shopping.store');
             Route::get('/reports/rate-shopping/{snapshot}', [RateShoppingController::class, 'show'])->whereNumber('snapshot')->name('reports.rate-shopping.result');
             Route::post('/reports/rate-shopping/{snapshot}/select', [RateShoppingController::class, 'select'])->whereNumber('snapshot')->middleware('throttle:push-order')->name('rate-quote-selections.store');
+            Route::post('/reports/sales-reconciliation/period', [SalesReconciliationController::class, 'period'])
+                ->middleware('throttle:audit-report')->name('reports.sales-reconciliation-period.store');
+            Route::get('/reports/sales-reconciliation/period/result', [SalesReconciliationController::class, 'period'])
+                ->name('reports.sales-reconciliation-period.result');
+            Route::post('/reports/sales-reconciliation/reviews', [SalesReconciliationController::class, 'review'])
+                ->middleware('throttle:audit-report')->name('sales-reconciliation.reviews.store');
             Route::view('/reports', 'reports.index')->name('audits.index');
             Route::get('/reports/run-audit', [RunAuditController::class, 'create'])->name('reports.run-audit');
             Route::post('/reports/run-audit', [RunAuditController::class, 'store'])->middleware('throttle:audit-report')->name('reports.run-audit.store');

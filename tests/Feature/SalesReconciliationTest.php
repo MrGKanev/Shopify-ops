@@ -67,6 +67,67 @@ class SalesReconciliationTest extends TestCase
         $this->assertDatabaseHas('report_runs', ['store_id' => $store->id, 'tool' => 'sales_reconciliation', 'status' => 'completed']);
     }
 
+    public function test_review_marks_one_finding_and_changed_evidence_is_open_again(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        [$other] = $this->userWithStore(true);
+        $data = $this->collected();
+        $data['order']['transactions'][] = $this->payment('12', 'CAPTURE', '10.00', '2026-10-10T09:00:00Z', status: 'PENDING');
+        $data['order']['transactions'][] = $this->payment('13', 'CAPTURE', '25.00', '2026-10-10T09:00:00Z', status: 'PENDING');
+        $changed = $data;
+        $changed['order']['transactions'][1]['amountSet']['presentmentMoney']['amount'] = '12.00';
+        $this->mock(ShopifyOrderReconciliation::class)->shouldReceive('collect')->twice()->andReturn($data, $changed);
+
+        $url = route('reports.sales-reconciliation.store');
+        $result = $this->actingAs($operator)->post($url, ['order_number' => '1001'])->assertOk();
+        $fingerprints = $result->viewData('fingerprints');
+        $first = $fingerprints[array_search('gid://shopify/OrderTransaction/12', array_column($result->viewData('result')->rows, 'reference'), true)];
+        $second = $fingerprints[array_search('gid://shopify/OrderTransaction/13', array_column($result->viewData('result')->rows, 'reference'), true)];
+        $run = $store->reportRuns()->sole();
+        $review = route('sales-reconciliation.reviews.store');
+        $input = ['report_run' => $run->id, 'finding' => $first];
+        $this->actingAs($other)->post($review, $input)->assertNotFound();
+        $this->actingAs($operator)->post($review, [...$input, 'finding' => str_repeat('a', 64)])->assertNotFound();
+        $savedUrl = route('reports.sales-reconciliation.result', ['report_run' => $run->id, 'order_number' => '1001']);
+        $this->post($review, $input)->assertRedirect($savedUrl);
+        $this->post($review, [...$input, 'finding' => $second])->assertRedirect($savedUrl);
+        $this->get($savedUrl)->assertOk()->assertViewHas('reviewed', fn (array $reviewed): bool => isset($reviewed[$first], $reviewed[$second]));
+
+        $this->post($url, ['order_number' => '1001'])->assertOk()
+            ->assertViewHas('reviewed', fn (array $reviewed): bool => ! isset($reviewed[$first]) && isset($reviewed[$second]));
+        $this->assertDatabaseCount('sales_reconciliation_reviews', 2);
+    }
+
+    public function test_event_period_uses_event_dates_for_older_orders_balance_records_and_payouts(): void
+    {
+        [$operator, $store] = $this->userWithStore(true, ['shopify_timezone' => 'Europe/Sofia']);
+        $data = $this->collected();
+        $data['order']['transactions'][] = $this->payment('12', 'REFUND', '20.00', '2026-10-09T21:15:00Z');
+        $orders = $this->mock(ShopifyOrderReconciliation::class);
+        $orders->shouldReceive('periodCandidates')->once()->andReturn(['timezone' => 'Europe/Sofia', 'orders' => [self::ORDER_GID], 'truncated' => true]);
+        $orders->shouldReceive('historicalOrder')->once()->withArgs(fn (Store $selected, string $id, string $timezone): bool => $selected->is($store) && $id === self::ORDER_GID && $timezone === 'Europe/Sofia')->andReturn($data);
+        $transport = $this->mock(ShopifyTransport::class);
+        $connection = fn (array $nodes): array => ['nodes' => $nodes, 'pageInfo' => ['hasNextPage' => false]];
+        $period = "processed_at:>='2026-10-09T21:00:00Z' processed_at:<'2026-10-10T21:00:00Z'";
+        $transport->shouldReceive('graphql')->once()->withArgs(fn (Store $selected, string $query, array $variables): bool => $selected->is($store) && str_contains($query, 'FinancialPayoutTransactions') && $variables['query'] === $period)
+            ->andReturn(['data' => ['shopifyPaymentsAccount' => ['balanceTransactions' => $connection([
+                $this->ledgerEntry('2', 'REFUND', '12', '-20.00', '0.00', '-20.00', at: '2026-10-09T21:15:00Z'),
+                $this->ledgerEntry('3', 'CHARGE', '13', '5.00', '0.00', '5.00', at: '2026-10-10T21:00:00Z'),
+            ])]]]);
+        $transport->shouldReceive('graphql')->once()->withArgs(fn (Store $selected, string $query, array $variables): bool => $selected->is($store) && str_contains($query, 'FinancialPayouts') && str_starts_with($variables['query'], 'issued_at:'))
+            ->andReturn(['data' => ['shopifyPaymentsAccount' => ['payouts' => $connection([$this->payoutRecord('77', '2026-10-10T13:00:00Z')])]]]);
+
+        $response = $this->actingAs($operator)->post(route('reports.sales-reconciliation-period.store'), [
+            'start_date' => '2026-10-10', 'end_date' => '2026-10-10',
+        ])->assertOk()->assertSeeText('The order candidate scan reached its 10-order limit.');
+        $result = $response->viewData('period');
+        $this->assertTrue($result->truncated);
+        $this->assertSame(['balance', 'balance', 'balance', 'order', 'payout'], array_column($result->rows, 'source'));
+        $this->assertSame(['2026-10-10'], array_values(array_unique(array_column($result->rows, 'date'))));
+        $this->assertSame('refund_paid', $result->rows[3]['event']);
+        $this->assertCount(5, $result->meta['totals']);
+    }
+
     public function test_csv_export_contains_the_bridge_and_neutralizes_formulas_without_scanning_twice(): void
     {
         [$operator] = $this->userWithStore(true);

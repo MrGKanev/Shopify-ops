@@ -13,6 +13,9 @@ use Throwable;
  * payouts only from the Shopify Payments ledger, so no amount is counted twice. Every entry keeps
  * its own event date and currency. Nothing is converted, guessed or corrected.
  */
+/**
+ * @phpstan-type FinancialEntry array{date: string|null, at: string, section: string, category: string, reference: string, currency: string, amount: string|null, detail: string, quantity: int|null, related: string, payout_id: string}
+ */
 class SalesReconciliationAnalyzer
 {
     private const array SALE_LINE_TYPES = ['PRODUCT', 'SHIPPING', 'TIP', 'GIFT_CARD', 'DUTY', 'FEE', 'ADDITIONAL_FEE', 'ADJUSTMENT'];
@@ -25,7 +28,7 @@ class SalesReconciliationAnalyzer
 
     private const string TOLERANCE = '0.01';
 
-    /** @var list<array<string, mixed>> */
+    /** @var list<FinancialEntry> */
     private array $entries = [];
 
     /** @var list<array{code: string, message: string, reference: string}> */
@@ -46,7 +49,7 @@ class SalesReconciliationAnalyzer
 
     /**
      * @param  array<string, mixed>  $data  collected by ShopifyOrderReconciliation
-     * @return array{entries: list<array<string, mixed>>, summaries: list<array<string, mixed>>, settlement: list<array<string, mixed>>, findings: list<array{code: string, message: string, reference: string}>}
+     * @return array{entries: list<FinancialEntry>, summaries: list<array<string, mixed>>, settlement: list<array<string, mixed>>, findings: list<array{code: string, message: string, reference: string}>}
      */
     public function analyze(array $data): array
     {

@@ -10,6 +10,7 @@ use App\Models\PackagingMaterial;
 use App\Models\Store;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -81,6 +82,7 @@ class PackagingMaterialController extends Controller
             'balances' => $balances,
             'locations' => $store->packagingEntries()->distinct()->orderBy('location')->pluck('location'),
             'submissionKey' => (string) Str::uuid(),
+            'recipes' => DB::table('packaging_material_recipes')->where('packaging_material_id', $model->id)->orderBy('package_type')->get(),
         ]);
     }
 
@@ -92,6 +94,27 @@ class PackagingMaterialController extends Controller
         $this->log($request, $store, 'packaging_material_update', ['material_id' => $model->getKey(), 'changes' => array_keys($model->getChanges())]);
 
         return redirect()->route('packaging.show', $model->getKey())->with('status', __('Material saved.'));
+    }
+
+    public function saveRecipe(Request $request, int $material): RedirectResponse
+    {
+        $store = $this->resolveStore($request);
+        $model = $store->packagingMaterials()->findOrFail($material);
+        $input = $request->validate([
+            'package_type' => ['required', 'string', 'max:80'],
+            'recipe_quantity' => ['required', 'integer', 'between:0,1000000'],
+        ]);
+        $packageType = Str::lower(trim($input['package_type']));
+        $identity = ['packaging_material_id' => $model->id, 'package_type' => $packageType];
+        if ((int) $input['recipe_quantity'] === 0) {
+            DB::table('packaging_material_recipes')->where($identity)->delete();
+        } else {
+            DB::table('packaging_material_recipes')->upsert(
+                [$identity + ['quantity' => (int) $input['recipe_quantity']]], array_keys($identity), ['quantity'],
+            );
+        }
+
+        return redirect()->route('packaging.show', $model->id)->with('status', __('Packaging recipe saved.'));
     }
 
     public function updateLevel(PackagingLevelRequest $request, int $material): RedirectResponse

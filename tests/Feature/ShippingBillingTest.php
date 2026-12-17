@@ -53,6 +53,25 @@ class ShippingBillingTest extends TestCase
         $this->assertSame('none', $entry->fresh()->dispute_status);
     }
 
+    public function test_valid_refund_amount_requires_a_due_date_and_preserves_existing_review(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $entry = ShippingBillingEntry::factory()->forAccount($store)->create([
+            'dispute_status' => 'review', 'expected_refund' => '2.500000',
+            'refund_due_at' => '2026-12-31', 'review_note' => 'Existing review',
+        ]);
+
+        $this->actingAs($operator)->put(route('shipping-billing.update', $entry), [
+            'dispute_status' => 'submitted', 'expected_refund' => '12.125000',
+        ])->assertSessionHasErrors(['refund_due_at' => 'The refund due at field is required when expected refund is present.']);
+
+        $entry->refresh();
+        $this->assertSame('review', $entry->dispute_status);
+        $this->assertSame('2.500000', $entry->expected_refund);
+        $this->assertSame('2026-12-31', $entry->refund_due_at->toDateString());
+        $this->assertSame('Existing review', $entry->review_note);
+    }
+
     public function test_import_requires_an_operator_and_preview_does_not_write(): void
     {
         $this->travelTo('2026-10-23 12:00:00 UTC');

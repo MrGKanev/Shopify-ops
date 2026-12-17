@@ -27,6 +27,7 @@ class RunSalesReconciliationReport
             params: $params,
             meta: [
                 'found' => true,
+                'shop' => $store->shopify_store,
                 'order' => ['name' => (string) $data['order']['name'], 'id' => (string) $data['order']['legacyResourceId']],
                 'entries' => $analysis['entries'], 'summaries' => $analysis['summaries'], 'settlement' => $analysis['settlement'],
                 'notes' => $data['notes'], 'timezone' => $data['timezone'], 'checkedAt' => CarbonImmutable::now($data['timezone'])->toIso8601String(),

@@ -1,0 +1,7 @@
+query ReconciliationPeriodOrders($query: String!) {
+  shop { ianaTimezone }
+  orders(first: 10, query: $query, sortKey: UPDATED_AT) {
+    nodes { id name }
+    pageInfo { hasNextPage }
+  }
+}

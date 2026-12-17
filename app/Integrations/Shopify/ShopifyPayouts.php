@@ -4,6 +4,7 @@ namespace App\Integrations\Shopify;
 
 use App\Integrations\Shopify\Contracts\ShopifyTransport;
 use App\Models\Store;
+use Carbon\CarbonImmutable;
 use UnexpectedValueException;
 
 class ShopifyPayouts
@@ -65,6 +66,42 @@ class ShopifyPayouts
         }
 
         return ['payout' => $payout, 'transactions' => $transactions, 'complete' => $stable && $after === null, 'pages' => $pages, 'notes' => $notes];
+    }
+
+    /** @return array{nodes: list<array<string, mixed>>, complete: bool, pages: int} */
+    public function periodEvents(Store $store, CarbonImmutable $start, CarbonImmutable $end, bool $payouts): array
+    {
+        $field = $payouts ? 'issued_at' : 'processed_at';
+        $query = $field.":>='".$start->utc()->toIso8601ZuluString()."' ".$field.":<'".$end->utc()->toIso8601ZuluString()."'";
+        $operation = $payouts ? 'FinancialPayouts' : 'FinancialPayoutTransactions';
+        $path = $payouts ? 'payouts' : 'balanceTransactions';
+        $nodes = $cursors = [];
+        $after = null;
+        $pages = 0;
+        do {
+            $data = $this->transport->graphql($store, ShopifyQueries::get($operation), ['query' => $query, 'after' => $after]);
+            $page = $this->connection(data_get($data, 'data.shopifyPaymentsAccount.'.$path), $after);
+            foreach ($page['nodes'] as $node) {
+                if ($payouts) {
+                    $this->identity($node);
+                }
+                $id = $node['id'] ?? null;
+                if (! is_string($id) || $id === '' || isset($nodes[$id])) {
+                    throw new UnexpectedValueException('Shopify returned an invalid or repeated financial event identity.');
+                }
+                $nodes[$id] = $node;
+            }
+            $after = $page['next'];
+            if ($after !== null) {
+                if (isset($cursors[$after])) {
+                    throw new UnexpectedValueException('Shopify financial pagination did not advance.');
+                }
+                $cursors[$after] = true;
+            }
+            $pages++;
+        } while ($after !== null && $pages < 5);
+
+        return ['nodes' => array_values($nodes), 'complete' => $after === null, 'pages' => $pages];
     }
 
     /**

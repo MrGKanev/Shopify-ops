@@ -40,6 +40,22 @@
             </x-card>
         @endif
 
+        <x-card>
+            <h3 class="text-lg font-semibold">{{ __('Package recipes') }}</h3>
+            <p class="mt-1 text-sm text-slate-500">{{ __('Set units of this material per package type. Enter zero to remove a recipe.') }}</p>
+            @foreach ($recipes as $recipe)
+                <p class="mt-2 text-sm">{{ $recipe->package_type }} · {{ $recipe->quantity }} {{ $material->unit }}</p>
+            @endforeach
+            <form class="mt-4 flex flex-wrap items-end gap-4" method="POST" action="{{ route('packaging.recipes.save', $material->id) }}">
+                @csrf @method('PUT')
+                <label class="text-sm">{{ __('Package type') }}<input class="{{ $input }}" name="package_type" value="{{ old('package_type') }}" maxlength="80" required></label>
+                <label class="text-sm">{{ __('Units per package') }}<input class="{{ $input }}" name="recipe_quantity" type="number" min="0" max="1000000" value="{{ old('recipe_quantity') }}" required></label>
+                <x-button type="submit">{{ __('Save recipe') }}</x-button>
+            </form>
+            @error('package_type')<x-alert tone="error">{{ $message }}</x-alert>@enderror
+            @error('recipe_quantity')<x-alert tone="error">{{ $message }}</x-alert>@enderror
+        </x-card>
+
         @error('reversal')<x-alert tone="error">{{ $message }}</x-alert>@enderror
         @error('reason')<x-alert tone="error">{{ $message }}</x-alert>@enderror
 

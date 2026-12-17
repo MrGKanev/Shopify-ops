@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Application\Exports\CsvExporter;
+use App\Application\Operations\EstimatePackagingUsage;
 use App\Application\Operations\SummarizePackagingUsage;
 use App\Http\Requests\PackagingReportRequest;
 use App\Models\Store;
@@ -14,7 +15,7 @@ class PackagingReportController extends Controller
 {
     public function __construct(private readonly SummarizePackagingUsage $usage) {}
 
-    public function show(PackagingReportRequest $request): View
+    public function show(PackagingReportRequest $request, EstimatePackagingUsage $estimate): View
     {
         $store = $this->resolveStore($request);
         $filters = $this->filters($request);
@@ -22,6 +23,7 @@ class PackagingReportController extends Controller
         return view('packaging.report', [
             'rows' => $this->rows($store, $filters),
             'filters' => $filters,
+            'estimates' => $filters['location'] === null ? $estimate->handle($store, $filters['from'], $filters['to'], $filters['material']) : [],
             'materials' => $store->packagingMaterials()->orderBy('name')->get(),
             'locations' => $store->packagingEntries()->distinct()->orderBy('location')->pluck('location'),
         ]);

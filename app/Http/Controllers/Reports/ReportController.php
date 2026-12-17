@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Reports;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Http\Controllers\Controller;
+use App\Models\ReportRun;
 use App\Models\Store;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -18,12 +19,12 @@ abstract class ReportController extends Controller
      *
      * @param  class-string  $report
      * @param  list<mixed>  $arguments
-     * @param  Closure(ReportResult<array<string, mixed>>|null, bool): View  $view
+     * @param  Closure(ReportResult<array<string, mixed>>|null, bool, ReportRun|null): View  $view
      */
     protected function runQueued(QueuedReportRunner $reports, Request $request, Store $store, bool $configurationError, string $tool, string $report, array $arguments, ?string $startDate, ?string $endDate, Closure $view): View|RedirectResponse
     {
         if ($configurationError) {
-            return $view(null, false);
+            return $view(null, false, null);
         }
         $run = $reports->run($request, $store, $tool, $report, $arguments, $startDate, $endDate);
         if ($run->status === 'completed' && config('reports.tools.'.$tool.'.schedule_action') === $report && ! $run->result()?->truncated) {
@@ -33,6 +34,6 @@ abstract class ReportController extends Controller
             return $reports->redirectToResult($request);
         }
 
-        return $view($run->result(), $run->hasFailed());
+        return $view($run->result(), $run->hasFailed(), $run);
     }
 }

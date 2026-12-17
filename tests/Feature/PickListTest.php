@@ -47,6 +47,27 @@ class PickListTest extends TestCase
         $this->assertSame(['', '', 'Z9'], array_column($result['lines'], 'sku'));
     }
 
+    public function test_duplicate_columns_and_invalid_sort_leave_the_saved_template_intact(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $template = PickListTemplate::factory()->for($store)->create([
+            'name' => 'Warehouse', 'columns' => ['location', 'sku'], 'sort' => 'location', 'size' => 'normal',
+        ]);
+
+        $this->actingAs($operator)->post(route('print-queue.pick-list.templates.store'), [
+            'name' => 'Warehouse', 'columns' => ['sku', 'sku'], 'sort' => 'quantity', 'size' => 'large',
+        ])->assertSessionHasErrors([
+            'columns.1' => 'The columns.1 field has a duplicate value.',
+            'sort' => 'The selected sort is invalid.',
+        ]);
+
+        $this->assertSame($template->id, $store->pickListTemplates()->sole()->id);
+        $template->refresh();
+        $this->assertSame(['location', 'sku'], $template->columns);
+        $this->assertSame('location', $template->sort);
+        $this->assertSame('normal', $template->size);
+    }
+
     public function test_access_and_template_management_are_store_scoped(): void
     {
         $this->get('/print-queue/pick-list')->assertRedirect(route('login'));

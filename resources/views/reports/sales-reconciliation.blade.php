@@ -26,14 +26,33 @@
         ];
         $settlementTotals = ['gross' => 'Gross', 'fees' => 'Fees', 'net' => 'Net', 'paid_out' => 'Paid out', 'awaiting_payout' => 'Awaiting payout or unconfirmed'];
     @endphp
-    <x-report.layout eyebrow="Financial coverage" :title="__('Sales to Payments Reconciliation')" subtitle="Explain one order's sales, returns, exchanges, store credit, payments, fees and payouts by event date." :configuration-error="$configurationError" :report-failed="$reportFailed" failure-message="The report could not be completed. Check the order number, Shopify permissions and API health.">
+    <x-report.layout eyebrow="Financial coverage" :title="__('Sales to Payments Reconciliation')" subtitle="Review one order or inspect sales, payments and payouts by financial event date." :configuration-error="$configurationError" :report-failed="$reportFailed" failure-message="The report could not be completed. Check the order number, Shopify permissions and API health.">
         <x-slot:form>
             <x-report.params-form :action="route('reports.sales-reconciliation.store')" submit-label="Reconcile order" :fields="[
                 'order_number' => ['label' => 'Order number', 'value' => request('order_number'), 'maxlength' => 65, 'required' => true],
             ]" />
+            <x-report.params-form :action="route('reports.sales-reconciliation-period.store')" submit-label="Reconcile event period" :fields="[
+                'start_date' => ['type' => 'date', 'label' => 'From', 'value' => request('start_date'), 'required' => true],
+                'end_date' => ['type' => 'date', 'label' => 'To', 'value' => request('end_date'), 'required' => true],
+            ]" />
         </x-slot:form>
         <x-alert tone="warn">{{ __('Read-only review. Differences are findings to check, not accounting corrections. Sales are not expected to equal payouts, and currencies are never converted or combined.') }}</x-alert>
         <p class="text-sm text-slate-500 dark:text-slate-400">{{ __('Shopify Payments entries are read only around the payment dates of the order; later disputes or adjustments may be absent.') }}</p>
+        @isset($period)
+            <x-alert tone="warn">{{ __('Order events are limited to the bounded search of accessible updated orders. Balance movements and payouts are read separately by their own event dates. Amounts from these sources should not be added together.') }}</x-alert>
+            <p class="text-sm">{{ __('Event dates use the store time zone') }} · {{ $period->meta['timezone'] }}</p>
+            @foreach ($period->meta['notes'] as $note)<x-alert tone="warn">{{ __($note) }}</x-alert>@endforeach
+            <x-data-table :headers="['Source', 'Event', 'Currency', 'Amount']" :rows="$period->meta['totals']" empty="No confirmed amounts for this period.">
+                @foreach ($period->meta['totals'] as $total)
+                    <tr>@foreach (['source', 'event', 'currency', 'amount'] as $field)<td class="px-4 py-3">{{ $total[$field] }}</td>@endforeach</tr>
+                @endforeach
+            </x-data-table>
+            <x-data-table :headers="['Event date', 'Source', 'Event', 'Order', 'Reference', 'Amount', 'Currency']" :rows="$period->rows" empty="No confirmed events for this period.">
+                @foreach ($period->rows as $event)
+                    <tr>@foreach (['date', 'source', 'event', 'order', 'reference', 'amount', 'currency'] as $field)<td class="px-4 py-3">{{ $event[$field] }}</td>@endforeach</tr>
+                @endforeach
+            </x-data-table>
+        @endisset
         @if ($result)
             @if (! $result->meta['found'])
                 <x-alert tone="warn">{{ __('No order with this number was found.') }} {{ __('Orders older than 60 days require the read_all_orders permission.') }}</x-alert>
@@ -70,8 +89,28 @@
                     </div>
 
                     <h3 class="text-lg font-semibold">{{ __('Review findings') }}</h3>
-                    <x-data-table :headers="['Finding', 'Reference']" :rows="$result->rows" empty="No findings. This does not establish bank reconciliation or completeness.">
-                        @foreach ($result->rows as $row)<tr><td class="px-4 py-3">{{ __($row['message']) }}</td><td class="px-4 py-3 break-all">{{ $row['reference'] }}</td></tr>@endforeach
+                    <x-data-table :headers="['Finding', 'Reference', 'Review']" :rows="$result->rows" empty="No findings. This does not establish bank reconciliation or completeness.">
+                        @foreach ($result->rows as $index => $row)
+                            @php($fingerprint = $fingerprints[$index] ?? null)
+                            <tr>
+                                <td class="px-4 py-3">{{ __($row['message']) }}</td>
+                                <td class="px-4 py-3 break-all">{{ $row['reference'] }}</td>
+                                <td class="px-4 py-3">
+                                    @if ($fingerprint && isset($reviewed[$fingerprint]))
+                                        <x-badge tone="ok">{{ __('Reviewed') }}</x-badge>
+                                    @elseif ($fingerprint && isset($run))
+                                        <form method="POST" action="{{ route('sales-reconciliation.reviews.store') }}">
+                                            @csrf
+                                            <input type="hidden" name="report_run" value="{{ $run->id }}">
+                                            <input type="hidden" name="finding" value="{{ $fingerprint }}">
+                                            <x-button type="submit" variant="ghost" size="sm">{{ __('Mark as reviewed') }}</x-button>
+                                        </form>
+                                    @else
+                                        —
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
                     </x-data-table>
 
                     @foreach ($sections as $section => [$title, $empty])

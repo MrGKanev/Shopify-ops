@@ -49,6 +49,36 @@ class OrderRemediationTest extends TestCase
         $this->assertDatabaseCount('remediation_runs', 0);
     }
 
+    #[TestWith(['group_uuid', 'invalid', 'The group uuid field must be a valid UUID.'])]
+    #[TestWith(['confirmed', '0', 'The confirmed field must be accepted.'])]
+    public function test_invalid_confirmation_leaves_the_remediation_draft_and_dispatches_nothing(string $field, string $value, string $message): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $run = RemediationRun::factory()->for($store)->for($operator, 'user')->create();
+        Bus::fake();
+        $input = ['group_uuid' => $run->group_uuid, 'confirmed' => '1'];
+
+        $this->actingAs($operator)->post(route('orders.remediation.store'), [...$input, $field => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame('draft', $run->fresh()->status);
+        Bus::assertNothingDispatched();
+        Bus::assertBatchCount(0);
+    }
+
+    public function test_normalized_duplicate_orders_are_rejected_before_remediation_preview(): void
+    {
+        [$operator] = $this->userWithStore(true);
+        Bus::fake();
+
+        $this->actingAs($operator)->post(route('orders.remediation.preview'), [
+            'action' => 'add_tag', 'order_numbers' => '#1001; 1001', 'tag' => 'Review',
+        ])->assertSessionHasErrors(['order_numbers.1' => 'The order_numbers.1 field has a duplicate value.']);
+
+        $this->assertDatabaseCount('remediation_runs', 0);
+        Bus::assertNothingDispatched();
+    }
+
     public function test_sync_preview_is_read_only_then_updates_the_existing_order_and_resolves_its_issue(): void
     {
         [$operator, $store, $order, $ss] = $this->context();

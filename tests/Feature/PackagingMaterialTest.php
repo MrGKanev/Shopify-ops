@@ -2,11 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Application\Reports\RecordShipmentWeightDeclaration;
+use App\Models\PackageMeasurement;
 use App\Models\PackagingEntry;
 use App\Models\PackagingMaterial;
+use App\Models\PackingSession;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -76,6 +80,39 @@ class PackagingMaterialTest extends TestCase
             ->assertSessionHasErrors(['quantity' => $message]);
 
         $this->assertSame(0, $material->entries()->count());
+    }
+
+    public function test_recipes_estimate_only_current_account_confirmed_single_packages_without_writing_stock(): void
+    {
+        [$operator, $material, $store] = $this->operatorWithMaterial();
+        $this->travelTo('2026-12-10 12:00:00 UTC');
+        $this->actingAs($operator)->put(route('packaging.recipes.save', $material->id), [
+            'package_type' => ' Box ', 'recipe_quantity' => 3,
+        ])->assertSessionHasNoErrors();
+
+        $session = PackingSession::factory()->for($store)->create(['order_number' => '#1001']);
+        $record = app(RecordShipmentWeightDeclaration::class);
+        foreach ([[1, 'ONE', 1], [2, 'MULTI', 2], [3, 'UNLINKED', 1]] as [$id, $tracking, $packages]) {
+            $record->handle($store, '1001', '42', ['shipmentId' => $id, 'trackingNumber' => $tracking, 'packageCount' => $packages]);
+            if ($tracking === 'UNLINKED') {
+                continue;
+            }
+            $hash = PackageMeasurement::trackingHash($tracking);
+            $measurement = PackageMeasurement::factory()->create([
+                'packing_session_id' => $session->id,
+                'label_tracking_hash' => $hash, 'package_type' => 'BOX',
+            ]);
+            DB::table('package_label_links')->insert([
+                'declaration_id' => DB::table('shipment_weight_declarations')->where('shipment_id', (string) $id)->value('id'),
+                'measurement_id' => $measurement->id, 'label_tracking_hash' => $hash, 'confirmed_at' => now(),
+            ]);
+        }
+
+        $this->get(route('packaging.report', ['from' => '2026-12-10', 'to' => '2026-12-10']))
+            ->assertOk()->assertViewHas('estimates', fn (array $rows): bool => count($rows) === 1 && $rows[0]['packages'] === 1 && $rows[0]['estimated'] === 3);
+        $this->assertSame(0, $material->entries()->count());
+        $this->put(route('packaging.recipes.save', $material->id), ['package_type' => 'box', 'recipe_quantity' => 0])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('packaging_material_recipes', 0);
     }
 
     public function test_pages_require_the_run_audits_gate(): void

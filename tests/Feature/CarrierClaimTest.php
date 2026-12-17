@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
 
@@ -113,6 +114,23 @@ class CarrierClaimTest extends TestCase
             ->assertSessionHasErrors('evidence');
 
         $this->assertSame(0, $store->carrierClaims()->count());
+    }
+
+    #[TestWith(['amount', '0.000000', 'The amount field format is invalid.'])]
+    #[TestWith(['amount', '0.1234567', 'The amount field format is invalid.'])]
+    #[TestWith(['source_note', null, 'The source note field is required.'])]
+    #[TestWith(['ledger_reference', ['refund-1'], 'The ledger reference field must be a string.'])]
+    public function test_invalid_claim_payment_evidence_is_rejected_without_recording_a_payment(string $field, mixed $value, string $message): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $claim = CarrierClaim::factory()->for($store)->create(['status' => 'approved', 'goods_approved' => '50', 'currency' => 'USD']);
+        $input = ['kind' => 'goods', 'amount' => '5', 'currency' => 'USD', 'received_on' => today()->toDateString(), 'source_note' => 'Carrier portal'];
+
+        $this->actingAs($operator)->post(route('carrier-claims.payments.store', $claim->id), [...$input, $field => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertDatabaseCount('carrier_claim_payments', 0);
+        $this->assertSame('approved', $claim->fresh()->status);
     }
 
     public function test_payments_are_partial_separate_and_never_double_count_a_ledger_posting(): void
