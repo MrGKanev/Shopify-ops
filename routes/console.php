@@ -31,6 +31,7 @@ Schedule::command('backup:clean')->dailyAt('03:30')->withoutOverlapping();
 Schedule::command('claims:prune-orphan-files')->weeklyOn(0, '04:00')->withoutOverlapping()->onOneServer();
 Schedule::command('backup:verify-latest')->weeklyOn(0, '03:00')->withoutOverlapping()->onOneServer();
 Schedule::command('reports:email-digest')->dailyAt('08:00')->withoutOverlapping();
+Schedule::command('reports:email-digest --recover')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('reports:queue-scheduled-audits')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('reports:queue-scheduled-reports')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('operations:process-issue-workflows')->everyFiveMinutes()->withoutOverlapping()->onOneServer();

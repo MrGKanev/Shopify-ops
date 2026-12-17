@@ -100,6 +100,20 @@ class ReportNotifier
      */
     public function emailDigest(Store $store, array $sections): int
     {
+        $recipients = $this->digestRecipients($store, $sections);
+        foreach ($recipients as $recipient => $matched) {
+            Notification::route('mail', $recipient)->notify(new ReportDigestNotification($store->label, $matched));
+        }
+
+        return count($recipients);
+    }
+
+    /**
+     * @param  list<array{tool: string, rows: int, summary?: array<string, mixed>, snapshot_url?: string}>  $sections
+     * @return array<string, list<array{tool: string, rows: int, summary?: array<string, mixed>, snapshot_url?: string}>>
+     */
+    public function digestRecipients(Store $store, array $sections): array
+    {
         $recipients = [];
         foreach ($sections as $section) {
             $rule = $store->email_rules->forTool($section['tool']);
@@ -111,11 +125,20 @@ class ReportNotifier
                 $recipients[$recipient][] = $section;
             }
         }
-        foreach ($recipients as $recipient => $matched) {
-            Notification::route('mail', $recipient)->notify(new ReportDigestNotification($store->label, $matched));
-        }
 
-        return count($recipients);
+        return $recipients;
+    }
+
+    /** @param list<array{tool: string, rows: int, summary?: array<string, mixed>, snapshot_url?: string}> $sections */
+    public function deliverDigest(Store $store, string $recipient, array $sections): bool
+    {
+        $matched = $this->digestRecipients($store, $sections)[$recipient] ?? [];
+        if ($matched === []) {
+            return false;
+        }
+        Notification::route('mail', $recipient)->notifyNow(new ReportDigestNotification($store->label, $matched));
+
+        return true;
     }
 
     public function emailRuleMatches(EmailRule $rule, int $rows): bool

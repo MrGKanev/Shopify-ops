@@ -43,6 +43,22 @@ class IgnoredOrderControllerTest extends TestCase
         $this->assertSame(['1001', '1002'], $store->ignoredOrders()->orderBy('order_number')->pluck('order_number')->all());
     }
 
+    public function test_invalid_csv_imports_leave_the_ignore_list_empty(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $this->actingAs($operator);
+        $url = route('ignored-orders.import');
+
+        $this->post($url, ['file' => UploadedFile::fake()->createWithContent('orders.pdf', '%PDF-1.7')])
+            ->assertSessionHasErrors(['file' => 'The file field must be a file of type: csv, txt.']);
+        $this->post($url, ['file' => UploadedFile::fake()->create('orders.csv', 2049, 'text/csv')])
+            ->assertSessionHasErrors(['file' => 'The file field must not be greater than 2048 kilobytes.']);
+        $this->post($url, ['file' => UploadedFile::fake()->createWithContent('orders.csv', "order_number\n1001\n"), 'reason' => str_repeat('a', 1001)])
+            ->assertSessionHasErrors(['reason' => 'The reason field must not be greater than 1000 characters.']);
+
+        $this->assertSame(0, $store->ignoredOrders()->count());
+    }
+
     public function test_bulk_ignore_by_selection_with_a_shared_reason(): void
     {
         [$operator, $store] = $this->userWithStore(true);

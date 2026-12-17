@@ -2,15 +2,21 @@
 
 namespace Tests\Feature\Console\Commands;
 
+use App\Application\Notifications\ReportDigestOutbox;
 use App\Application\Reports\QueuedReportRunner;
+use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunOperationalDigest;
 use App\Jobs\BuildOperationalDigestEmail;
+use App\Models\ReportDigestDelivery;
+use App\Models\ReportDigestExecution;
 use App\Models\RunLog;
 use App\Models\Store;
 use App\Notifications\ReportDigestNotification;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -152,17 +158,21 @@ class SendReportDigestTest extends TestCase
     public function test_the_operational_digest_is_queued_once_a_day_and_again_after_it_failed(): void
     {
         Queue::fake([BuildOperationalDigestEmail::class]);
-        $this->store(['operational_digest' => ['mode' => 'digest', 'threshold' => 1, 'include_zero' => false, 'email' => '']]);
+        $store = $this->store(['operational_digest' => ['mode' => 'digest', 'threshold' => 1, 'include_zero' => false, 'email' => '']]);
 
         $this->artisan('reports:email-digest')->assertExitCode(0);
         $this->artisan('reports:email-digest')->assertExitCode(0);
 
         Queue::assertPushed(BuildOperationalDigestEmail::class, 1);
 
+        Queue::releaseUniqueJobLocks();
         Queue::pushed(BuildOperationalDigestEmail::class)->sole()->failed(null);
         $this->artisan('reports:email-digest')->assertExitCode(0);
 
         Queue::assertPushed(BuildOperationalDigestEmail::class, 2);
+        $run = $store->reportRuns()->sole();
+        Queue::assertPushed(BuildOperationalDigestEmail::class, fn (BuildOperationalDigestEmail $job): bool => $job->reportRunId === $run->id);
+        $this->assertSame('queued', $run->status);
     }
 
     public function test_operational_report_failure_without_an_email_releases_the_day(): void
@@ -176,6 +186,126 @@ class SendReportDigestTest extends TestCase
         Notification::assertNothingSent();
         $this->assertSame('failed', $store->reportRuns()->sole()->status);
         $this->assertNull($store->fresh()->report_digest_sent_on);
+    }
+
+    #[TestWith(['database'])]
+    #[TestWith(['redis'])]
+    public function test_recovery_after_midnight_delivers_each_recipient_once_even_when_a_job_is_requeued(string $driver): void
+    {
+        if ($driver === 'redis') {
+            $port = getenv('DIGEST_TEST_REDIS_PORT');
+            if ($port === false) {
+                $this->markTestSkipped('Set DIGEST_TEST_REDIS_PORT to an isolated local Redis instance.');
+            }
+            config([
+                'database.redis.client' => 'predis', 'database.redis.default.url' => null,
+                'database.redis.default.host' => '127.0.0.1', 'database.redis.default.port' => (int) $port,
+                'database.redis.default.username' => null, 'database.redis.default.password' => null,
+                'database.redis.default.database' => 0,
+                'database.redis.options.prefix' => 'report-digest-test:'.bin2hex(random_bytes(8)).':',
+            ]);
+            config(['database.redis.horizon' => config('database.redis.default')]);
+        }
+        config(['queue.default' => $driver, 'queue.connections.database.after_commit' => true]);
+        Notification::fake();
+        $store = $this->store($this->digestRules([
+            'email_check' => ['mode' => 'digest', 'threshold' => 1, 'include_zero' => false, 'email' => 'second@example.com'],
+        ]));
+        foreach (['run_audit' => 4, 'email_check' => 7] as $tool => $rows) {
+            RunLog::create(['store_id' => $store->id, 'tool' => $tool, 'status' => 'ok', 'rows_found' => $rows]);
+        }
+
+        $outbox = app(ReportDigestOutbox::class);
+        $day = CarbonImmutable::today();
+        $execution = $outbox->create($store, $day);
+        $this->assertNotNull($execution);
+        $this->assertNull($outbox->create($store->fresh(), $day));
+        $this->assertSame(0, Queue::connection($driver)->size('notifications'));
+
+        $this->travel(1)->day();
+        $this->artisan('reports:email-digest --recover')->assertSuccessful();
+        $this->assertSame(2, Queue::connection($driver)->size('notifications'));
+        $this->artisan('queue:work', ['connection' => $driver, '--queue' => 'notifications', '--once' => true])->assertSuccessful();
+        Notification::assertSentOnDemandTimes(ReportDigestNotification::class, 1);
+
+        $this->travel(11)->minutes();
+        $this->artisan('reports:email-digest --recover')->assertSuccessful();
+        $this->assertSame(2, Queue::connection($driver)->size('notifications'));
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $this->artisan('queue:work', ['connection' => $driver, '--queue' => 'notifications', '--once' => true])->assertSuccessful();
+        }
+
+        Notification::assertSentOnDemandTimes(ReportDigestNotification::class, 2);
+        foreach (['ops@example.com' => ['tool' => 'run_audit', 'rows' => 4], 'second@example.com' => ['tool' => 'email_check', 'rows' => 7]] as $recipient => $section) {
+            Notification::assertSentOnDemand(ReportDigestNotification::class, fn ($notice, $channels, $notifiable): bool => $notifiable->routes['mail'] === $recipient && $notice->sections === [$section]);
+        }
+        $this->assertSame(['processed', 'processed'], ReportDigestDelivery::query()->orderBy('id')->pluck('status')->all());
+        $this->assertSame($day->toDateString(), $execution->fresh()->day);
+    }
+
+    public function test_recovery_uses_the_completed_report_and_leaves_an_interrupted_send_for_review(): void
+    {
+        Notification::fake();
+        Queue::fake();
+        $store = $this->store($this->digestRules([
+            'operational_digest' => ['mode' => 'digest', 'threshold' => 0, 'include_zero' => true, 'email' => ''],
+        ]));
+        $outbox = app(ReportDigestOutbox::class);
+        $execution = $outbox->create($store, CarbonImmutable::today());
+        $run = $execution->reportRun;
+        $run->storeResult(new ReportResult(rows: [], scanned: 3));
+
+        $this->mock(RunOperationalDigest::class)->shouldNotReceive('handle');
+        $outbox->build($execution->id, $execution->revision, $run->id);
+        $delivery = ReportDigestDelivery::query()->sole();
+        $this->assertSame($run->id, ReportDigestExecution::query()->sole()->report_run_id);
+        $this->assertSame('operational_digest', $delivery->sections[0]['tool']);
+
+        $delivery->update(['status' => 'sending', 'started_at' => now()]);
+        $this->travel(11)->minutes();
+        $this->artisan('reports:email-digest --recover')->assertSuccessful();
+        $this->artisan('reports:email-digest --status')->expectsOutputToContain('ambiguous')->assertSuccessful();
+        $this->assertSame('ambiguous', $delivery->fresh()->status);
+        $this->assertSame(1, $store->reportRuns()->count());
+        Queue::assertCount(1);
+        Notification::assertNothingSent();
+    }
+
+    public function test_legacy_daily_claim_is_respected_when_no_outbox_record_exists(): void
+    {
+        Notification::fake();
+        $store = $this->store($this->digestRules());
+        $this->assertTrue($store->claimReportDigest(today()->toDateString()));
+        RunLog::create(['store_id' => $store->id, 'tool' => 'run_audit', 'status' => 'ok', 'rows_found' => 4]);
+
+        $this->artisan('reports:email-digest')->assertSuccessful();
+
+        Notification::assertNothingSent();
+        $this->assertDatabaseCount('report_digest_executions', 0);
+    }
+
+    public function test_an_empty_day_can_be_reconsidered_without_rebuilding_its_completed_report(): void
+    {
+        Notification::fake();
+        $store = $this->store($this->digestRules([
+            'operational_digest' => ['mode' => 'digest', 'threshold' => 1, 'include_zero' => false, 'email' => ''],
+        ]));
+        $outbox = app(ReportDigestOutbox::class);
+        $execution = $outbox->create($store, CarbonImmutable::today());
+        $run = $execution->reportRun;
+        $run->storeResult(new ReportResult(rows: [], scanned: 3));
+        $this->mock(RunOperationalDigest::class)->shouldNotReceive('handle');
+
+        $outbox->build($execution->id, $execution->revision, $run->id);
+        $this->assertSame('empty', $execution->fresh()->status);
+        Notification::assertNothingSent();
+        RunLog::create(['store_id' => $store->id, 'tool' => 'run_audit', 'status' => 'ok', 'rows_found' => 4]);
+
+        $this->artisan('reports:email-digest')->assertSuccessful();
+
+        Notification::assertSentOnDemandTimes(ReportDigestNotification::class, 1);
+        $this->assertSame($run->id, $store->reportRuns()->sole()->id);
+        $this->assertSame([['tool' => 'run_audit', 'rows' => 4]], ReportDigestDelivery::query()->sole()->sections);
     }
 
     public function test_failed_report_creation_releases_the_claim_before_the_command_fails(): void

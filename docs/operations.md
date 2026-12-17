@@ -33,11 +33,19 @@ Current scheduled work includes:
 - Full backup weekly on Sunday at 01:45
 - Backup monitoring hourly and cleanup daily
 - Activity-log cleanup and health-history pruning daily
-- Email report digest daily at 08:00
+- Email report digest daily at 08:00, with outbox recovery every five minutes
 - ShipStation subscription reconciliation and missed-shipment catch-up every 15 minutes, only for stores with monitoring explicitly enabled
 - Horizon metrics snapshot every five minutes when Redis queues are active
 
 Times use `APP_TIMEZONE`.
+
+### Daily report digest recovery
+
+The 08:00 command records the store, day, report run, and sections before dispatch. Recovery via `php artisan reports:email-digest --recover` also handles previous days. Queue submission can be repeated after ten minutes if the recipient job has not started. Each job claims its recipient record before handing mail to the transport. A second queued copy cannot send after the first has claimed it.
+
+Use `php artisan reports:email-digest --status` to see pending preparations and outstanding or ambiguous recipient jobs. For an ambiguous delivery, check the mail provider's logs before deciding whether a manual follow-up is necessary. A transport exception or an interrupted send can leave the outcome unknown. Recovery leaves those deliveries for review. A processed job means the mail channel returned without an error. It does not confirm inbox delivery. Exactly-once delivery requires mail-provider idempotency.
+
+A day with no matching recipients can be run again. A completed operational snapshot is reused while preparing that day's digest. Existing daily markers suppress duplicate sends for work created before the outbox migration. Old queued digest jobs still run through their original path.
 
 ## Health, logs, and backups
 

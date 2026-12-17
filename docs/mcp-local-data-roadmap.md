@@ -1,81 +1,34 @@
-# План за локални данни от MCP, API и webhooks
+# Local MCP data
 
-Целта е Shopify Ops да отговаря на оперативни въпроси от вече проверени данни, да показва кога са наблюдавани и да знае кога е нужна нова заявка. За всеки набор определяме източник, полета, срок, идентичност и решение, което данните подпомагат.
+## Archive and access
 
-## Текущо състояние
+- **Shopify Catalog.** The archive stores selected product and variant observations for shops enabled through `SHOPIFY_CATALOG_ARCHIVE_STORES`. Local lookup supports SKU and variant ID. A product's absence from search results does not establish that it was removed. [Shopify Catalog](https://shopify.dev/docs/agents/catalog)
+- **Klaviyo.** The archive stores campaign and flow metadata and aggregate metrics by OAuth authorization. Individual profiles and recipient activity stay out of the archive. Reports are comparable when their account, scope, grouping, period, currency, time zone, metric, and attribution are compatible. [Klaviyo Reporting API](https://developers.klaviyo.com/en/reference/reporting)
+- **Operational history.** Local MCP tools show order timelines, data freshness, and catalog and shipment transitions. Transition history starts with the first recorded transition. Earlier catalog versions cannot reliably reconstruct intermediate changes.
+- **Returns and packages.** Local warehouse receipts are reconciled with Shopify RESTOCKED dispositions by return line and location. Discrepancies with supporting evidence can be reviewed in an operational case. Where package evidence is sufficient, the reconciliation compares measured, declared, and billed weights.
 
-- **В master.** PR #38 добави архив на Shopify Catalog наблюдения за разрешени магазини, Klaviyo метаданни и агрегати, локално четене и обновяване на избрани справки. Вече пазим и Shopify order наблюдения, ShipStation push logs и текущи shipment observations, packing и история на казуси.
-- **В draft PR #39.** Хронология на поръчката, свежест, състояние на обновяването, локални промени и запис на новите каталожни и логистични преходи.
-- **Връщания и опаковки в PR #39.** Return/RMA сравнява физическите приемания с Shopify RESTOCKED по ред и локация. Разликата с налични локални доказателства се преглежда в казус. Packing пази измерените тегло и размери по пакет и поколение. Свързването с декларирани или фактурирани стойности остава отделна интеграция.
-- **Остава за потвърждение.** Форматите на реалните Shopify Catalog и Klaviyo отговори, обем и разход на заявките. Историята на преходите започва при включване на миграцията и първото ново наблюдение. От стария архив се виждат първите наблюдения на версии, а междинните преходи не могат да се възстановят надеждно. Логистичните преходи в първия етап идват от съществуващата проверка на пратки.
+## Refresh and retention
 
-## Практики от други системи
+`MCP_ARCHIVE_REFRESH_PROFILES` is a JSON list with `connection_id`, `target` (Shopify shop slug or Klaviyo account), `tool`, `arguments`, and `interval_hours`. The list is empty by default. Catalog search refreshes process one page per run. Observations and the checkpoint are saved in one transaction. Invalid pagination metadata produces `schema_mismatch`. An account change or loss of access prevents the page from being saved.
 
-| Практика | Приложение в Shopify Ops |
+| Command | Purpose |
 | --- | --- |
-| Инкрементална синхронизация по курсор и дедупликация по стабилен ключ | Пазим позиция по магазин, акаунт и обхват. Когато източникът го поддържа, четем само промененото. Повторно получена страница е безопасна за обработка. [Airbyte incremental sync](https://docs.airbyte.com/platform/connector-development/connector-builder-ui/incremental-sync), [Airbyte sync modes](https://docs.airbyte.com/platform/using-airbyte/core-concepts/sync-modes) |
-| Текущ изглед и история на състоянието | Текущият запис обслужва бързите справки. Историята пази кога състоянието е наблюдавано и заменено, включително връщане към стара стойност. Изтриване се отбелязва при потвърдено събитие или завършено сверяване на същия авторитетен обхват. [Fivetran system columns and history](https://fivetran.com/docs/core-concepts/syncoverview/system-columns-and-tables) |
-| Webhook събития плюс периодично сверяване | Обработваме повторени и закъснели събития. Ограничено сверяване попълва пропуските. За tracking първо проверяваме как конкретният ShipStation акаунт може да доставя удостоверими събития. [Shopify webhook delivery](https://shopify.dev/docs/apps/build/webhooks/verify-deliveries), [ShipStation tracking](https://docs.shipstation.com/tracking) |
-| Одитни метаданни с подробно съдържание по изключение | Пазим кой инструмент е извикан, кога, за кой акаунт и как е завършил. Оперативният архив пази подбрани полета, а телеметрията пази метаданни за изпълнението. [OpenTelemetry conventions](https://opentelemetry.io/docs/specs/semconv/how-to-write-conventions/) |
+| `php artisan mcp:refresh-archive --status` | Shows configured profile status and the last successful run. The `archive-refresh-status-tool` also shows recent attempts, pending pages, and the number of observations the operator can access. |
+| `php artisan mcp:refresh-archive --backfill=0` | Restarts profile 0. Subsequent pages resume on the configured schedule. |
+| `php artisan mcp:refresh-archive --reindex` | Populates the SKU and variant ID index for existing observations. |
+| `php artisan mcp:refresh-archive --preview-retention` | Counts records directly eligible for deletion and separately counts additional catalog transitions that would be deleted along with their observations. |
 
-## Какво да вземаме и пазим
+`MCP_ARCHIVE_RETENTION_DAYS` defaults to 365 days from the last observation. `MCP_ARCHIVE_ATTEMPT_RETENTION_DAYS` can set a separate retention period for completed attempts. Pruning the attempt journal preserves the checkpoint and the last successful run.
 
-| Област и източник | Какво пазим | Оперативна употреба |
-| --- | --- | --- |
-| **Каталог.** Shopify Storefront Catalog MCP и Shopify Admin | Product/variant ID, SKU, пазар, валута, цена в най-малката парична единица, наличност и продаваемост. Admin е източник за управленските атрибути. Storefront наблюдението е за конкретния пазар и обхват. Архивирането на Catalog MCP остава за магазини с разрешение. | Съпоставяне между поръчка, етикет и каталог. История на цена, наличност и разлики между пазари. [Shopify Catalog](https://shopify.dev/docs/agents/catalog) |
-| **Наличности и снабдяване.** Shopify Admin, WMS или импорт | Variant ID, inventory item ID, локация, тип количество, количество и час. Текущите количества плюс съществени преходи и дневни обобщения. Входящите доставки имат отделен статус и очаквана дата. | „Къде липсва артикулът?“, дни без наличност и разминавания между системи и локации. Shopify и WMS остават източници за собствените си количества. |
-| **Поръчки, изпълнение и плащания.** Shopify webhooks и Admin API | ID на поръчка, fulfillment, ред и транзакция, количества, статуси, суми и валути, причина за анулиране, време и версия на записа, ако е налична. | Частично изпълнение, забавено изпращане, редакция след ShipStation push и сверяване на възстановявания. |
-| **Пратки и етикети.** ShipStation API, tracking webhooks и ограничено сверяване | ID на пратка, етикет и поръчка, превозвач, код на събитието, час на превозвача, час на получаване и източник. Tracking номерът остава в ограничената оперативна таблица и към общия MCP излиза референция или маскирана стойност. | Приемане, движение, изключение, опит за доставка и доставка. Нов статус може да обнови съществуващ казус чрез правилата на приложението. [ShipStation tracking](https://docs.shipstation.com/tracking) |
-| **Опаковки.** ShipStation и локалното packing приложение | Тегло, размери и единици по пакет, тип опаковка, поколение на packing сесията и причина за рестарт. Отбелязваме дали стойността е декларирана, измерена или фактурирана. | Липсващи размери, повтарящи се packing проблеми и разлики между измерено и таксувано. |
-| **Физически връщания.** Локално приемане, WMS или 3PL при бъдеща интеграция | Stable event ID, Shopify Return ID и ред, вариант, количество и локация, време, резултат и оператор или система. Корекциите са отделни записи. Shopify refund и restock са отделни доказателства. | Сверяване на физически получено, възстановено и върнато в наличност. При липса на независимо приемане случаят остава непотвърден. |
-| **Кампании и автоматизации.** Разрешени Klaviyo read-only инструменти | ID и статус на кампания/flow, канал и агрегирани показатели. За отчетите пазим точен период, часова зона, настройки за атрибуция, метрика за конверсия, валута и покритие, когато ги имаме. | Дневни и седмични трендове по акаунт и канал. Корекции в атрибуционния прозорец преизчисляват засегнатите периоди. [Klaviyo Reporting API](https://developers.klaviyo.com/en/reference/reporting) |
-| **Такси и рекламации.** Съществуващи импорти и потвърдени API | Shipment/claim ID, период, валута, такса, корекция, възстановена сума, ред от импорт и хеш за дедупликация. Финансовите справки пазят период и обхват на завършената сверка. | Изненадващи добавки, възстановени суми по рекламации и сравнение между прогнозна и фактурирана доставка. |
-| **Поддръжка.** Бъдещ helpdesk конектор след доказана нужда | Ticket ID, връзка към поръчката, категория, състояние, SLA срок и препратка към системата. Пълният текст, файловете и личните данни остават в helpdesk. | Показваме отворен ticket до поръчката и откриваме повтарящи се причини за контакт. |
+`MCP_ARCHIVE_CATALOG_TRANSITION_RETENTION_DAYS`, `MCP_ARCHIVE_SHIPMENT_TRANSITION_RETENTION_DAYS`, and `MCP_ARCHIVE_DAILY_ROLLUP_RETENTION_DAYS` are optional. Deleting a linked catalog observation can also delete a transition. Preview the counts before enabling separate retention periods.
 
-## Политика за локално пазене
+## Operational rollups
 
-Сроковете долу са предложения за пилот. Действащият общ срок за Shopify Catalog и Klaviyo MCP наблюденията е 365 дни от последното наблюдение. Новите срокове влизат в сила с отделна промяна след проверка на обема и условията на доставчиците.
+- `ops:refresh-local-rollups` refreshes the last 14 store-local calendar days. For billing entries updated within the last two days and deliveries observed in checks within that same window, it refreshes up to 31 distinct older days per store for each source. To rebuild an explicit range of up to 31 days, use `--store=ID --start=YYYY-MM-DD --end=YYYY-MM-DD`.
+- `local-operations-trends-tool` compares two completed periods of equal length. Daily and weekly shipment summaries show local coverage. Checks are counted by label and day, observed deliveries by delivery date, and weights by the date the declaration was first observed locally.
+- For each day, the rollup shows the latest completed and saved SLA report with its order date range, threshold, number of orders scanned, and number at or above the threshold. Reports with overlapping date ranges are shown separately.
 
-| Вид запис | Начално правило |
-| --- | --- |
-| Текущо оперативно състояние | Пази се докато източникът, разрешението и работният процес са активни. На всеки изглед показваме свежест и покритие. |
-| Значими преходи | 365 дни от събитието за каталожни и логистични промени. Пазим цена, продаваемост, статус, количество или друга стойност, върху която операторът може да действа. |
-| Временни и шумни наблюдения | 30–90 дни според обема. Временни тарифи, ETA и повторени непроменени резултати се обобщават или изтичат по-бързо. |
-| Дневни и седмични агрегати | Начално 13 месеца за сравнение година към година, ако договореният срок за данните го позволява. Срокът за финансовите записи се определя отделно. |
-| Журнал на повиквания и синхронизации | Начално 180 дни. Пазим provider, tool, акаунт, корелационен ID, статус, продължителност, страници/брой записи, версия на схемата и категория грешка. |
-| Сурови отговори и грешки | Изключени от общия архив. При конкретна диагностика временно разрешен, редактиран образец със срок до 7 дни. Токени, профили, нерелевантен свободен текст и файлове остават извън диагностичния запис. |
+## Open verification
 
-При изключване на връзка или отнемане на разрешение прекратяваме обновяването и достъпа през MCP веднага. Планът за изтриване обхваща производни индекси, кеш, записи от графика и резервни копия според техния срок. Агрегати се запазват само ако договорените правила и обхватът им позволяват това.
-
-## Общ модел за синхронизация и сравнение
-
-1. **Разделяме време на източника от време на наблюдението.** Всеки факт носи магазин, доставчик, външен акаунт, тип и ID на запис, обхват, версия на нормализатора, час на събитието/версията от източника и час на получаване. Когато липсва надежден час на промяна, показваме интервала, в който е наблюдавана.
-2. **Текущ запис плюс преходи.** Дедупликацията на съдържание пести място. Отделно пазим преходи A → B → A с идентификатор на наблюдението или изпълнението. Закъснял стар запис не връща текущия статус назад.
-3. **Съпоставим обхват.** Контекстът включва пазар, канал, валута, права, филтри или отчетен прозорец. Курсорът и номерът на страницата описват извличането. Те не стават част от бизнес идентичността, ако страниците гарантирано покриват един и същ обхват. Обединяваме старите scope hashes само когато еквивалентността може да се докаже.
-4. **Атомарна контролна точка.** Една страница е обработена след трайно записани данни и контролна точка. PR #39 добавя таблици за контролни точки и опити с транзакционно обновяване и явно състояние. Налична кеш позиция се пренася при следващото изпълнение. Броят получени редове и броят архивирани записи се показват отделно. Изтекъл курсор стартира повторно същия обхват без дубликати. Частичен резултат не изтрива съществуващ запис.
-5. **Свежест и достъп.** MCP връща източник, последно наблюдение, последно успешно изпълнение и покритие. Операции, които променят данни, използват прясна проверка и съществуващото потвърждение. Локалните справки следват магазина, текущия акаунт и правата на оператора.
-6. **Избираме канал по предназначение.** Външен MCP е подходящ за проверка и подбрани отчети. За масово и регулярно четене предпочитаме официален API, webhook или импорт с ясни идентификатори и ограничения. Локалният MCP дава търсене, сравнение и препратки върху обработените данни.
-
-## Работа с обновяването
-
-- `php artisan mcp:refresh-archive --status` показва състоянието на конфигурираните профили. Локалният MCP инструмент показва и скорошните опити за личната връзка.
-- `php artisan mcp:refresh-archive --backfill=0` започва отново профил с индекс 0 и обработва най-много една страница при това извикване. Следващите стъпки продължават по съществуващия график. Старите наблюдения остават достъпни.
-- При прекъсване преди commit страницата и контролната точка остават за повторение. При прекъсване след commit следващият опит започва от записаната позиция. Промяна на акаунт или загуба на право по време на заявката прекратява записа.
-
-## Дневни обобщения и сравнения
-
-- `ops:refresh-local-rollups` обновява последните 14 локални календарни дни и ограничен брой по-стари декларации при скорошно променен billing ред. За по-стар период може да се пусне `--store=ID --start=YYYY-MM-DD --end=YYYY-MM-DD` с до 31 дни.
-- `local-operations-trends-tool` сравнява два завършени периода с еднаква дължина. Пратките се броят по етикет и ден. Историята на тези проверки започва от новите записани проверки. Теглата са по ден на първото локално наблюдение на декларацията и могат да се преизчислят с късно получени billing данни. Няма процент при нулев знаменател.
-- Klaviyo сравнява само запазени отчети за същия акаунт, обхват, групиране, валута, часова зона, метрика и атрибуция. За пълни календарни дни приемаме край в 23:59:59 според отчетната часова зона. Архиви без достатъчни метаданни остават достъпни като отделни отчети. [Klaviyo Reporting API](https://developers.klaviyo.com/en/reference/reporting)
-
-## Ред за реализация
-
-| Етап | Какво се имплементира | Критерий за приемане |
-| --- | --- | --- |
-| **1. Преходи в каталога и пратките** | Записваме действителното преминаване между наблюдавани версии и нормализирани събития на пратки. Разширяваме local-changes-tool и хронологията. | A → B → A дава два прехода. Повторено събитие не дава дубликат, а закъсняло събитие не презаписва по-нов статус. Справката сочи поръчката или съществуващия казус. |
-| **2. Трайно изпълнение и сверяване** | Журнал за изпълнения и контролни точки, ограничен backfill, възобновяване след прекъсване, метрики за покритие и обработка на промяна в схемата. | Тестове за прекъсване преди/след commit, повторена страница, изтекъл курсор, липсваща страница и смяна на акаунт. Виждаме колко записи реално са покрити и какво остава. |
-| **3. Връщания и опаковки** | Регистър за физическо приемане, връзка с Return/RMA и значими packing/пакетни събития. Използваме локални действия и съществуващи импорти. | Един receipt не се отчита два пъти. Всяко разминаване свързва двата факта и позволява човек да запише резултата от проверката. |
-| **4. Агрегати и оперативен обзор** | Дневни/седмични агрегати за Klaviyo, доставки, пратки, опаковки и SLA. Използваме Operations Review и MCP справки върху същите локални таблици. | Късна корекция преизчислява само засегнатия период. Несъвместими валути, периоди или настройки за атрибуция не се сумират. |
-| **5. Нови конектори при доказана нужда** | Избираме WMS/3PL, helpdesk или източник на фактури след преглед на реални образци, права и ограничения. Първо read-only пилот за един магазин. | Източникът добавя факт, който вече липсва, и има стабилен ключ за свързване. Има локална справка, която хората реално използват. |
-
-За пилота сравняваме с базов период **дял на справките, обслужени локално**, **външни заявки на магазин**, **закъснение на данните**, **незавършени обхвати**, **размер на архива** и **дял на сигналите, прегледани от оператор**. Отделно тестваме границите между акаунти и магазини при извличане, кеш, backfill, отнемане на достъп и възстановяване от резервно копие.
+- **Live-account pilot.** Confirm the Shopify Catalog and Klaviyo response formats and the completeness of ShipStation observations. Before expanding the refresh schedule, measure archive size, external request volume, freshness, incomplete scopes, and the share of requests served locally.
+- **Ideas to evaluate after the pilot.** Assess whether tracking webhooks, inventory history by location, or additional rollups are needed. A WMS, 3PL, helpdesk, or billing connector is worth piloting when it supplies a missing fact, has a reliable key for matching records, and has confirmed access for the pilot store.

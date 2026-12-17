@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
 
@@ -60,6 +61,20 @@ class PackagingMaterialTest extends TestCase
             ->assertSessionHasErrors('to');
 
         $this->assertSame(1, $store->packagingMaterials()->count());
+        $this->assertSame(0, $material->entries()->count());
+    }
+
+    #[TestWith(['receipt', 1000001, 'The quantity field must not be greater than 1000000.'])]
+    #[TestWith(['adjustment', -1000001, 'The quantity field must be at least -1000000.'])]
+    #[TestWith(['opening', -1, 'The quantity field must be at least 0.'])]
+    #[TestWith(['count', -1, 'The quantity field must be at least 0.'])]
+    public function test_quantity_outside_the_range_for_the_entry_type_does_not_change_stock(string $type, int $quantity, string $message): void
+    {
+        [$operator, $material] = $this->operatorWithMaterial();
+
+        $this->record($operator, $material, $type, $quantity, ['note' => 'Warehouse check'])
+            ->assertSessionHasErrors(['quantity' => $message]);
+
         $this->assertSame(0, $material->entries()->count());
     }
 

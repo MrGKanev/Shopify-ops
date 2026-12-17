@@ -27,13 +27,44 @@ class LocalOperationsRollups
         $from = Carbon::parse($date, $timezone)->startOfDay();
         $until = $from->copy()->addDay()->utc();
         $from->utc();
-        $checked = DB::table('shipment_daily_checks')->where('store_id', $store->id)->where('timezone', $timezone)
-            ->where('account_fingerprint', ShipmentMovementObservation::accountFingerprint($store))->where('day', $date);
+        $movementAccount = ShipmentMovementObservation::accountFingerprint($store);
+        $deliveries = ShipmentMovementObservation::query()->where('store_id', $store->id)
+            ->where('account_fingerprint', $movementAccount)
+            ->where('delivered_at', '>=', $from)->where('delivered_at', '<', $until)
+            ->select('carrier')->selectRaw('count(*) as total')->groupBy('carrier')->orderBy('carrier')->toBase()->get()
+            ->map(fn (object $row): array => ['carrier' => $row->carrier, 'count' => (int) $row->total]);
+        $shipmentStatuses = DB::table('shipment_daily_checks as checks')
+            ->leftJoin('shipment_movement_observations as observations', function ($join): void {
+                $join->on('observations.store_id', '=', 'checks.store_id')
+                    ->on('observations.account_fingerprint', '=', 'checks.account_fingerprint')
+                    ->on('observations.identity', '=', 'checks.identity');
+            })
+            ->where('checks.store_id', $store->id)->where('checks.timezone', $timezone)
+            ->where('checks.account_fingerprint', $movementAccount)->where('checks.day', $date)
+            ->select('observations.carrier', 'checks.classification')->selectRaw('count(*) as total')
+            ->groupBy('observations.carrier', 'checks.classification')
+            ->orderBy('observations.carrier')->orderBy('checks.classification')->get()
+            ->map(fn (object $row): array => ['carrier' => $row->carrier, 'status' => $row->classification, 'count' => (int) $row->total]);
+        $slaRun = $store->reportRuns()->where('tool', 'fulfillment_sla')->where('status', 'completed')
+            ->where('finished_at', '>=', $from)->where('finished_at', '<', $until)
+            ->latest('finished_at')->latest('id')->first();
+        $sla = $slaRun?->result();
+        $threshold = $sla?->params['threshold'] ?? null;
         $weights = $this->overview->packaging($store, $from, $until, firstObserved: true);
         $receipts = WarehouseReceipt::query()->where('store_id', $store->id)->where('created_at', '>=', $from)->where('created_at', '<', $until);
         $metrics = [
-            'shipment_checks' => (clone $checked)->count(),
-            'shipment_exceptions' => $checked->whereIn('classification', LocalOperationsOverview::SHIPMENT_EXCEPTIONS)->count(),
+            'shipment_checks' => $shipmentStatuses->sum('count'),
+            'shipment_exceptions' => $shipmentStatuses->whereIn('status', LocalOperationsOverview::SHIPMENT_EXCEPTIONS)->sum('count'),
+            'shipment_statuses' => $shipmentStatuses->all(),
+            'observed_deliveries' => $deliveries->all(),
+            'fulfillment_sla' => $sla !== null && is_int($threshold) ? [
+                'threshold_days' => $threshold,
+                'cohort_start' => $slaRun->start_date?->toDateString(),
+                'cohort_end' => $slaRun->end_date?->toDateString(),
+                'orders_scanned' => $sla->scanned,
+                'orders_at_or_over_threshold' => count($sla->rows),
+                'truncated' => $sla->truncated,
+            ] : null,
             'weight_declared' => $weights['declared'], 'weight_examined' => $weights['examined'],
             'weight_compared' => $weights['compared'], 'weight_different' => $weights['different'],
             'carrier_actual_compared' => $weights['actual_compared'], 'carrier_actual_different' => $weights['actual_different'],
@@ -82,11 +113,36 @@ class LocalOperationsRollups
 
         arsort($evidenceGaps);
 
+        $daily = collect($days)->keyBy('day');
+        $weeks = [];
+        for ($day = $from->copy(); $day->lte($through); $day->addDay()) {
+            $week = $day->copy()->startOfWeek(Carbon::MONDAY)->toDateString();
+            $weeks[$week] ??= [
+                'week_start' => $week, 'days_in_window' => 0, 'materialized_days' => 0,
+                'days_with_local_shipment_checks' => 0, 'days_with_delivery_breakdown' => 0,
+                'shipment_checks' => 0, 'shipment_exceptions' => 0, 'observed_deliveries' => 0,
+            ];
+            $weeks[$week]['days_in_window']++;
+            $record = $daily->get($day->toDateString());
+            if ($record === null) {
+                continue;
+            }
+
+            $weeks[$week]['materialized_days']++;
+            $weeks[$week]['days_with_local_shipment_checks'] += (int) ($record['shipment_checks'] > 0);
+            $weeks[$week]['shipment_checks'] += $record['shipment_checks'];
+            $weeks[$week]['shipment_exceptions'] += $record['shipment_exceptions'];
+            if (isset($record['observed_deliveries'])) {
+                $weeks[$week]['days_with_delivery_breakdown']++;
+                $weeks[$week]['observed_deliveries'] += array_sum(array_column($record['observed_deliveries'], 'count'));
+            }
+        }
+
         return [
             'start' => $from->toDateString(), 'end' => $through->toDateString(),
             'calendar_days' => (int) $from->diffInDays($through) + 1,
             'materialized_days' => count($days), 'days_with_local_shipment_checks' => $daysWithChecks, 'partial_weight_days' => $partial,
-            'totals' => $totals, 'daily' => $days,
+            'totals' => $totals, 'daily' => $days, 'weekly_shipments' => array_values($weeks),
             'weight_evidence_gap_counts' => (object) $evidenceGaps, 'days_with_weight_gap_breakdown' => $daysWithGapBreakdown,
         ];
     }

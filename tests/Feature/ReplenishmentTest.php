@@ -38,6 +38,23 @@ class ReplenishmentTest extends TestCase
         $this->assertSame(0, $store->replenishmentItems()->count());
     }
 
+    public function test_invalid_inbound_stock_cannot_change_replenishment_inputs(): void
+    {
+        [$admin, $store] = $this->admin();
+        $url = route('admin.replenishment.inbound.store');
+        $valid = ['sku' => 'A', 'quantity' => 5, 'expected_on' => '2026-12-20'];
+
+        $this->actingAs($admin)->post($url, [...$valid, 'quantity' => 1.5])
+            ->assertSessionHasErrors(['quantity' => 'The quantity field must be an integer.']);
+        $this->post($url, [...$valid, 'quantity' => 1000001, 'expected_on' => '2026-02-30'])
+            ->assertSessionHasErrors([
+                'quantity' => 'The quantity field must not be greater than 1000000.',
+                'expected_on' => 'The expected on field must match the format Y-m-d.',
+            ]);
+
+        $this->assertSame(0, $store->inboundStocks()->count());
+    }
+
     /** Sold 60 in 30 days over 10+5+30 days needs 90; inbound counts when due within 15 days. */
     #[DataProvider('calculations')]
     public function test_the_quantity_follows_demand_stock_inbound_minimum_and_case_size(int $stock, ?int $minimum, ?int $pack, array $inbound, int $expected): void

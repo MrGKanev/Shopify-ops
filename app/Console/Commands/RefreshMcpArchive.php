@@ -8,7 +8,6 @@ use App\Integrations\Mcp\ArchiveRefreshState;
 use App\Integrations\Mcp\RemoteMcpClient;
 use App\Models\McpCatalogObservation;
 use App\Models\McpConnection;
-use App\Models\McpKlaviyoObservation;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Console\Isolatable;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +18,7 @@ use Throwable;
 
 class RefreshMcpArchive extends Command implements Isolatable
 {
-    protected $signature = 'mcp:refresh-archive {--backfill= : Restart one configured profile by its zero-based index} {--status : Show refresh status without calling providers} {--prune : Remove expired observations} {--reindex : Index existing catalog variants}';
+    protected $signature = 'mcp:refresh-archive {--backfill= : Restart one configured profile by its zero-based index} {--status : Show refresh status without calling providers} {--prune : Remove expired archive records} {--preview-retention : Count expired records without deleting them} {--reindex : Index existing catalog variants}';
 
     protected $description = 'Refresh approved read-only MCP archive profiles and manage local retention';
 
@@ -30,23 +29,8 @@ class RefreshMcpArchive extends Command implements Isolatable
 
             return self::SUCCESS;
         }
-        if ($this->option('prune')) {
-            $days = (int) config('mcp-archive.retention_days');
-            if ($days < 1) {
-                $this->error('Set an archive retention period of at least one day.');
-
-                return self::INVALID;
-            }
-            $cutoff = now()->subDays($days);
-            foreach ([McpCatalogObservation::class, McpKlaviyoObservation::class] as $model) {
-                $model::query()->where('observed_at', '<', $cutoff)->chunkById(500, fn ($rows) => $model::query()->whereKey($rows->modelKeys())->where('observed_at', '<', $cutoff)->delete());
-            }
-
-            DB::table('mcp_archive_refresh_attempts')->where('finished_at', '<', $cutoff)->chunkById(500, function ($attempts) use ($cutoff): void {
-                DB::table('mcp_archive_refresh_attempts')->whereIn('id', $attempts->pluck('id'))->where('finished_at', '<', $cutoff)->delete();
-            });
-
-            return self::SUCCESS;
+        if ($this->option('prune') || $this->option('preview-retention')) {
+            return $this->applyRetention(preview: (bool) $this->option('preview-retention'));
         }
 
         $profiles = config('mcp-archive.refresh_profiles');
@@ -133,9 +117,14 @@ class RefreshMcpArchive extends Command implements Isolatable
                 }
                 $state['rows'] = ($state['rows'] ?? 0) + $rowCount;
                 unset($state['failures'], $state['last_failure_category']);
+                $pagination = $isCatalog && $name === 'search_catalog' ? data_get($resultData, 'pagination') : null;
+                if ($pagination !== null && (! is_array($pagination) || ! is_bool($pagination['has_next_page'] ?? null))) {
+                    throw new RuntimeException('Provider returned an unrecognized archive pagination payload.');
+                }
+
                 $failure = 'invalid_cursor';
-                $cursor = data_get($resultData, 'pagination.cursor');
-                if ($isCatalog && $name === 'search_catalog' && data_get($resultData, 'pagination.has_next_page') === true) {
+                $cursor = $pagination['cursor'] ?? null;
+                if (($pagination['has_next_page'] ?? false) === true) {
                     if (! is_string($cursor) || $cursor === '' || strlen($cursor) > 4096 || $cursor === ($state['cursor'] ?? data_get($profile, 'arguments.catalog.pagination.cursor')) || ($state['pages'] ?? 0) >= 49) {
                         throw new RuntimeException('Invalid or exhausted pagination cursor.');
                     }
@@ -187,5 +176,65 @@ class RefreshMcpArchive extends Command implements Isolatable
         }
 
         return $failed ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function applyRetention(bool $preview): int
+    {
+        $observationDays = config('mcp-archive.retention_days');
+        $policies = [
+            'mcp_catalog_observations' => ['observed_at', $observationDays],
+            'mcp_klaviyo_observations' => ['observed_at', $observationDays],
+            'mcp_archive_refresh_attempts' => ['finished_at', config('mcp-archive.attempt_retention_days') ?? $observationDays],
+            'mcp_catalog_transitions' => ['observed_at', config('mcp-archive.catalog_transition_retention_days')],
+            'shipment_movement_transitions' => ['observed_at', config('mcp-archive.shipment_transition_retention_days')],
+            'local_operations_daily_rollups' => ['day', config('mcp-archive.daily_rollup_retention_days')],
+        ];
+
+        foreach ($policies as [$column, $days]) {
+            if ($days !== null && filter_var($days, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+                $this->error('Set retention periods to whole numbers of at least one day.');
+
+                return self::INVALID;
+            }
+        }
+
+        $now = now();
+        if ($preview && $observationDays !== null) {
+            $expiredObservations = DB::table('mcp_catalog_observations')->where('observed_at', '<', $now->copy()->subDays((int) $observationDays))->select('id');
+            $cascade = DB::table('mcp_catalog_transitions')->where(function ($query) use ($expiredObservations): void {
+                $query->whereIn('before_id', $expiredObservations)->orWhereIn('after_id', $expiredObservations);
+            });
+            $transitionDays = $policies['mcp_catalog_transitions'][1];
+            if ($transitionDays !== null) {
+                $cascade->where('observed_at', '>=', $now->copy()->subDays((int) $transitionDays));
+            }
+            $this->line("mcp_catalog_transitions: {$cascade->count()} additionally eligible through catalog observation deletion");
+        }
+
+        foreach ($policies as $table => [$column, $days]) {
+            if ($days === null) {
+                if ($preview) {
+                    $this->line("{$table}: no separate expiry configured");
+                }
+
+                continue;
+            }
+
+            $cutoff = $now->copy()->subDays((int) $days);
+            $expired = DB::table($table)->where($column, '<', $column === 'day' ? $cutoff->toDateString() : $cutoff);
+            if ($preview) {
+                $this->line("{$table}: {$expired->count()} directly eligible");
+            } elseif ($column === 'day') {
+                (clone $expired)->select('day')->distinct()->chunkById(31, function ($days) use ($expired): void {
+                    (clone $expired)->whereIn('day', $days->pluck('day'))->delete();
+                }, column: 'day');
+            } else {
+                (clone $expired)->select('id')->chunkById(500, function ($records) use ($expired): void {
+                    (clone $expired)->whereIn('id', $records->pluck('id'))->delete();
+                });
+            }
+        }
+
+        return self::SUCCESS;
     }
 }

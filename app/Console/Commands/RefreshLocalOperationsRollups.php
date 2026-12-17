@@ -3,10 +3,12 @@
 namespace App\Console\Commands;
 
 use App\Application\Reports\LocalOperationsRollups;
+use App\Models\ShipmentMovementObservation;
 use App\Models\ShippingBillingEntry;
 use App\Models\Store;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Console\Isolatable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -49,13 +51,13 @@ class RefreshLocalOperationsRollups extends Command implements Isolatable
                             ->on('bills.shipment_id', '=', 'declarations.shipment_id')->on('bills.order_id', '=', 'declarations.order_id');
                     })
                     ->where('declarations.store_id', $store->id)->where('declarations.account_fingerprint', $account)
-                    ->where('bills.updated_at', '>=', now()->subDays(2))
-                    ->whereNotNull('declarations.first_observed_at')->where('declarations.first_observed_at', '<', $start->copy()->utc())
-                    ->select('declarations.first_observed_at')->distinct()->oldest('declarations.first_observed_at')->limit(31)->pluck('first_observed_at');
-                foreach ($changedDeclarations as $observedAt) {
-                    $day = Carbon::parse($observedAt, 'UTC')->setTimezone($timezone)->startOfDay();
-                    $dates[$day->toDateString()] = $day;
-                }
+                    ->where('bills.updated_at', '>=', now()->subDays(2));
+                $changedDeliveries = ShipmentMovementObservation::query()
+                    ->where('store_id', $store->id)
+                    ->where('account_fingerprint', ShipmentMovementObservation::accountFingerprint($store))
+                    ->where('checked_at', '>=', now()->subDays(2))->toBase();
+                $dates += $this->olderDays($changedDeclarations, 'declarations.first_observed_at', $start);
+                $dates += $this->olderDays($changedDeliveries, 'delivered_at', $start);
             }
 
             foreach ($dates as $day) {
@@ -66,5 +68,27 @@ class RefreshLocalOperationsRollups extends Command implements Isolatable
         $this->info("Refreshed {$count} store-day rollups.");
 
         return self::SUCCESS;
+    }
+
+    /** @return array<string, Carbon> */
+    private function olderDays(Builder $records, string $timestamp, Carbon $start): array
+    {
+        $records->where($timestamp, '<', $start->copy()->utc())->oldest($timestamp);
+        $dates = [];
+        $nextDayStart = null;
+        for ($count = 0; $count < 31; $count++) {
+            $observedAt = (clone $records)
+                ->when($nextDayStart !== null, fn ($query) => $query->where($timestamp, '>=', $nextDayStart))
+                ->value($timestamp);
+            if ($observedAt === null) {
+                break;
+            }
+
+            $day = Carbon::parse($observedAt, 'UTC')->setTimezone($start->getTimezone())->startOfDay();
+            $dates[$day->toDateString()] = $day;
+            $nextDayStart = $day->copy()->addDay()->utc();
+        }
+
+        return $dates;
     }
 }

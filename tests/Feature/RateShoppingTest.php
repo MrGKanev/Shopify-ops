@@ -229,6 +229,43 @@ class RateShoppingTest extends TestCase
         $this->assertDatabaseCount('rate_quote_snapshots', 0);
     }
 
+    #[TestWith(['weight_value', 0, 'weight_value', 'The weight value field must be greater than 0.'])]
+    #[TestWith(['weight_unit', 'kilograms', 'weight_unit', 'The selected weight unit is invalid.'])]
+    #[TestWith(['length', 2001, 'length', 'The length field must not be greater than 2000.'])]
+    #[TestWith(['max_transit_days', 31, 'max_transit_days', 'The max transit days field must be between 1 and 30.'])]
+    #[TestWith(['allowed_services', 'Ground; ground', 'allowed_services.1', 'The allowed_services.1 field has a duplicate value.'])]
+    #[TestWith(['allowed_services', ['ground', 'express!'], 'allowed_services.1', 'The allowed_services.1 field format is invalid.'])]
+    public function test_invalid_quote_conditions_do_not_create_or_enqueue_a_snapshot(string $key, mixed $value, string $field, string $message): void
+    {
+        [$operator] = $this->userWithStore(true);
+        Queue::fake([CaptureRateQuoteSnapshot::class]);
+
+        $this->actingAs($operator)->post(route('reports.rate-shopping.store'), [...$this->input(), $key => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        Queue::assertNothingPushed();
+        $this->assertDatabaseCount('rate_quote_snapshots', 0);
+    }
+
+    #[TestWith(['confirmed', '0', 'The confirmed field must be accepted.'])]
+    #[TestWith(['service_code', 'Ground!', 'The service code field format is invalid.'])]
+    public function test_invalid_quote_selection_leaves_the_snapshot_ready(string $field, string $value, string $message): void
+    {
+        [$operator, $store, $order] = $this->context();
+        $this->fakeShipStation($order);
+        $this->actingAs($operator)->post(route('reports.rate-shopping.store'), $this->input())->assertRedirect();
+        $snapshot = $store->rateQuoteSnapshots()->sole();
+        Queue::fake([ApplyRateQuoteSelection::class]);
+        $input = ['service_code' => 'ground', 'confirmed' => '1'];
+
+        $this->post(route('rate-quote-selections.store', $snapshot->id), [...$input, $field => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame('ready', $snapshot->fresh()->status);
+        Queue::assertNothingPushed();
+        Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/orders/createorder'));
+    }
+
     public function test_rate_api_validates_cost_fields_and_preserves_the_read_only_request_payload(): void
     {
         Http::preventStrayRequests();

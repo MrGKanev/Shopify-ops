@@ -10,6 +10,7 @@ use App\Models\OperationalIssue;
 use App\Models\User;
 use App\Notifications\IssueAttention;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class IssueWorkflowTest extends TestCase
@@ -160,6 +161,27 @@ class IssueWorkflowTest extends TestCase
         $this->post(route('admin.issue-workflows.store'), [...$input, 'owner_user_id' => $outsider->id])->assertSessionHasErrors('owner_user_id');
         $this->delete(route('admin.issue-workflows.destroy', $store->issueWorkflowRules()->firstOrFail()))->assertRedirect();
         $this->assertSame(0, $store->issueWorkflowRules()->count());
+    }
+
+    #[TestWith(['source_tool', 'run-audit', 'The source tool field format is invalid.'])]
+    #[TestWith(['due_days', -1, 'The due days field must be between 0 and 365.'])]
+    #[TestWith(['due_days', 366, 'The due days field must be between 0 and 365.'])]
+    #[TestWith(['escalation_hours', 0, 'The escalation hours field must be between 1 and 8760.'])]
+    #[TestWith(['escalation_hours', 8761, 'The escalation hours field must be between 1 and 8760.'])]
+    #[TestWith(['escalation_user_id', null, 'The escalation user id field is required.'])]
+    #[TestWith(['enabled', 'invalid', 'The enabled field must be true or false.'])]
+    public function test_invalid_workflow_rules_are_rejected_without_saving(string $field, mixed $value, string $message): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $admin = User::factory()->admin()->create();
+        $store->users()->attach($admin);
+        $input = ['source_tool' => 'run_audit', 'owner_user_id' => $operator->id, 'due_days' => 1,
+            'escalation_hours' => 4, 'escalation_user_id' => $admin->id, 'enabled' => 1];
+
+        $this->actingAs($admin)->post(route('admin.issue-workflows.store'), [...$input, $field => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertDatabaseCount('issue_workflow_rules', 0);
     }
 
     public function test_disabled_rules_resolved_cases_and_removed_recipients_do_not_escalate(): void

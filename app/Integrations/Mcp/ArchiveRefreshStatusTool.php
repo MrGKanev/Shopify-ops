@@ -3,6 +3,8 @@
 namespace App\Integrations\Mcp;
 
 use App\Models\McpAccessToken;
+use App\Models\McpCatalogObservation;
+use App\Models\McpKlaviyoObservation;
 use App\Models\Store;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -14,13 +16,33 @@ class ArchiveRefreshStatusTool extends Tool
 {
     protected string $description = 'Read your configured archive refresh status, most recent successful finish and checkpoint progress for the token store. No external requests.';
 
-    public function handle(Request $request, ArchiveRefreshState $states): Response
+    public function handle(Request $request, ArchiveRefreshState $states, ArchiveCatalogSearch $catalog): Response
     {
         $store = request()->attributes->get('activeStore');
         $token = request()->attributes->get('mcpToken');
         abort_unless($store instanceof Store && $token instanceof McpAccessToken, 401);
 
-        return Response::json(['profiles' => $this->profiles($states, $store, $token->user_id)]);
+        $connections = $store->mcpConnections()->where('user_id', $token->user_id);
+        $shop = (string) $store->shopify_store;
+        $catalogCount = $catalog->enabled($shop) ? McpCatalogObservation::query()
+            ->whereIn('mcp_connection_id', (clone $connections)->where('provider', 'shopify_catalog')->select('id'))
+            ->where('shop', $shop)->count() : 0;
+        $klaviyo = (clone $connections)->where('provider', 'klaviyo')->first();
+        $authorization = $klaviyo?->credentials['authorization_id'] ?? null;
+        $klaviyoCount = is_string($authorization) && $authorization !== '' ? McpKlaviyoObservation::query()
+            ->where('mcp_connection_id', $klaviyo->id)->where('authorization_id', $authorization)->count() : 0;
+        $profiles = $this->profiles($states, $store, $token->user_id);
+
+        return Response::json([
+            'profiles' => $profiles,
+            'coverage' => [
+                'catalog_observations' => $catalogCount,
+                'klaviyo_observations' => $klaviyoCount,
+                'configured_profiles' => count($profiles),
+                'profiles_without_success' => count(array_filter($profiles, fn (array $profile): bool => ! isset($profile['last_success_at']))),
+                'profiles_with_pending_pages' => count(array_filter($profiles, fn (array $profile): bool => $profile['has_pending_page'])),
+            ],
+        ]);
     }
 
     /** @return list<array<string,mixed>> */

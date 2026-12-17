@@ -7,6 +7,7 @@ use App\Models\McpAccessToken;
 use App\Models\PackingSession;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
 
@@ -128,6 +129,28 @@ class PackingSessionTest extends TestCase
         ])->assertOk()->assertJsonPath('result.isError', false)->assertSee('package_measurements')->assertSee('weight_g')->assertDontSee($input['submission_id']);
 
         $this->post(route('packing.measure', PackingSession::factory()->create()), $input)->assertNotFound();
+    }
+
+    #[TestWith(['generation', 0, 'The generation field must be at least 1.'])]
+    #[TestWith(['submission_id', 'invalid', 'The submission id field must be a valid UUID.'])]
+    #[TestWith(['package_number', 101, 'The package number field must not be greater than 100.'])]
+    #[TestWith(['weight_g', 1.5, 'The weight g field must be an integer.'])]
+    #[TestWith(['weight_g', 1000001, 'The weight g field must not be greater than 1000000.'])]
+    #[TestWith(['length_mm', 0, 'The length mm field must be at least 1.'])]
+    #[TestWith(['width_mm', 10001, 'The width mm field must not be greater than 10000.'])]
+    #[TestWith(['height_mm', null, 'The height mm field is required.'])]
+    #[TestWith(['package_tracking', ['tracking'], 'The package tracking field must be a string.'])]
+    public function test_invalid_measurements_are_rejected_without_recording_a_package(string $field, mixed $value, string $message): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $session = PackingSession::factory()->for($store)->create(['created_by' => $operator->id]);
+        $input = ['generation' => 1, 'submission_id' => (string) Str::uuid(), 'package_number' => 1,
+            'weight_g' => 600, 'length_mm' => 150, 'width_mm' => 100, 'height_mm' => 80];
+
+        $this->actingAs($operator)->post(route('packing.measure', $session), [...$input, $field => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame(0, $session->measurements()->count());
     }
 
     /** @return array<string, mixed> */

@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsReadOnly]
 class LocalOperationsTrendsTool extends Tool
 {
-    protected string $description = 'Compare two completed store-local calendar periods for shipments, package weights, warehouse receipts and compatible Klaviyo reports. Reads local data. Defaults to the last seven completed days and the preceding seven days.';
+    protected string $description = 'Compare two completed store-local calendar periods for shipments, package weights, warehouse receipts and compatible Klaviyo reports. Includes daily shipment status counts by carrier and the most recent saved fulfillment SLA scan for each day, if available. Reads local data. Defaults to the last seven completed days and the preceding seven days.';
 
     public function handle(Request $request, LocalOperationsRollups $rollups, CompareLocalKlaviyoPeriods $klaviyo): Response
     {
