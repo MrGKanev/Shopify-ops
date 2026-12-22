@@ -8,11 +8,62 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class WarehouseReceiptTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    /** @param array<string, mixed> $overrides */
+    #[DataProvider('invalidReceiptInputs')]
+    public function test_invalid_receipt_input_is_rejected_without_recording_evidence(array $overrides, string $field, string $message): void
+    {
+        [$operator] = $this->userWithStore(true);
+        $receipt = [
+            'reference' => 'warehouse-101',
+            'return_gid' => 'gid://shopify/Return/100',
+            'fulfillment_line_gid' => 'gid://shopify/FulfillmentLineItem/200',
+            'location_gid' => 'gid://shopify/Location/300',
+            'quantity' => 1,
+        ];
+
+        $this->actingAs($operator)->post(route('warehouse-receipts.store'), [...$receipt, ...$overrides])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertDatabaseCount('warehouse_receipts', 0);
+    }
+
+    /** @return array<string, array{array<string, mixed>, string, string}> */
+    public static function invalidReceiptInputs(): array
+    {
+        return [
+            'reference characters' => [['reference' => 'warehouse 101'], 'reference', 'The reference field format is invalid.'],
+            'reference length' => [['reference' => str_repeat('a', 91)], 'reference', 'The reference field must not be greater than 90 characters.'],
+            'return resource type' => [['return_gid' => 'gid://shopify/Order/100'], 'return_gid', 'The return gid field format is invalid.'],
+            'return id length' => [['return_gid' => 'gid://shopify/Return/'.str_repeat('1', 33)], 'return_gid', 'The return gid field format is invalid.'],
+            'fulfillment resource type' => [['fulfillment_line_gid' => 'gid://shopify/LineItem/200'], 'fulfillment_line_gid', 'The fulfillment line gid field format is invalid.'],
+            'location resource type' => [['location_gid' => 'gid://shopify/Order/300'], 'location_gid', 'The location gid field format is invalid.'],
+            'quantity zero' => [['quantity' => 0], 'quantity', 'The quantity field must be at least 1.'],
+            'quantity above maximum' => [['quantity' => 10001], 'quantity', 'The quantity field must not be greater than 10000.'],
+            'fractional quantity' => [['quantity' => 1.5], 'quantity', 'The quantity field must be an integer.'],
+        ];
+    }
+
+    public function test_receipt_requires_all_evidence_fields(): void
+    {
+        [$operator] = $this->userWithStore(true);
+
+        $this->actingAs($operator)->post(route('warehouse-receipts.store'), [])->assertSessionHasErrors([
+            'reference' => 'The reference field is required.',
+            'return_gid' => 'The return gid field is required.',
+            'fulfillment_line_gid' => 'The fulfillment line gid field is required.',
+            'location_gid' => 'The location gid field is required.',
+            'quantity' => 'The quantity field is required.',
+        ]);
+
+        $this->assertDatabaseCount('warehouse_receipts', 0);
+    }
 
     public function test_local_receipts_are_idempotent_reversible_and_compared_with_independent_shopify_evidence(): void
     {

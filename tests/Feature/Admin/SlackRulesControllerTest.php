@@ -5,11 +5,30 @@ namespace Tests\Feature\Admin;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class SlackRulesControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    #[TestWith(['audit_min_missing', -1, 'The audit min missing field must be at least 0.'])]
+    #[TestWith(['audit_min_missing', 100001, 'The audit min missing field must not be greater than 100000.'])]
+    #[TestWith(['audit_min_missing', 1.5, 'The audit min missing field must be an integer.'])]
+    #[TestWith(['scan_min_rows', 0, 'The scan min rows field must be at least 1.'])]
+    #[TestWith(['scan_min_rows', 100001, 'The scan min rows field must not be greater than 100000.'])]
+    #[TestWith(['scan_min_rows', 1.5, 'The scan min rows field must be an integer.'])]
+    public function test_invalid_thresholds_preserve_slack_rules(string $field, mixed $value, string $message): void
+    {
+        [$admin, $store] = $this->makeUserAndStore(true);
+        $original = $store->slack_rules->toArray();
+        $input = ['audit_min_missing' => 0, 'scan_min_rows' => 1];
+
+        $this->actingAs($admin)->put('/admin/slack-rules', [...$input, $field => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame($original, $store->fresh()->slack_rules->toArray());
+    }
 
     public function test_array_mentions_are_rejected_without_replacing_saved_rules(): void
     {

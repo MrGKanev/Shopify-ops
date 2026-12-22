@@ -9,6 +9,7 @@ use App\Models\OperationalField;
 use App\Models\OperationalFieldFilter;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Support\ShipStationFixtures;
 use Tests\Support\ShopifyFixtures;
@@ -17,6 +18,45 @@ use Tests\TestCase;
 class OperationalFieldTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    /** @param array<string, mixed> $overrides */
+    #[DataProvider('invalidFieldInputs')]
+    public function test_invalid_field_input_does_not_save_a_field(array $overrides, string $key, string $message): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $input = ['alias' => 'PO', 'source_type' => 'metafield', 'source' => 'custom.po'];
+
+        $this->actingAs($operator)->post(route('operational-fields.store'), [...$input, ...$overrides])
+            ->assertSessionHasErrors([$key => $message]);
+
+        $this->assertSame(0, $store->operationalFields()->count());
+    }
+
+    /** @return array<string, array{array<string, mixed>, string, string}> */
+    public static function invalidFieldInputs(): array
+    {
+        return [
+            'alias required' => [['alias' => null], 'alias', 'The alias field is required.'],
+            'alias length' => [['alias' => str_repeat('a', 81)], 'alias', 'The alias field must not be greater than 80 characters.'],
+            'source type' => [['source_type' => 'other'], 'source_type', 'The selected source type is invalid.'],
+            'metafield namespace' => [['source' => 'ab.key'], 'source', 'The source field format is invalid.'],
+            'metafield key' => [['source' => 'custom.a'], 'source', 'The source field format is invalid.'],
+            'custom source' => [['source_type' => 'ss_custom', 'source' => 'customField4'], 'source', 'The selected source is invalid.'],
+            'required flag' => [['required' => 'yes'], 'required', 'The required field must be true or false.'],
+        ];
+    }
+
+    public function test_contains_filter_requires_text_without_saving_a_filter(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $field = OperationalField::factory()->for($store)->create();
+
+        $this->actingAs($operator)->post(route('operational-fields.filters.store'), [
+            'name' => 'Search', 'field' => $field->id, 'condition' => 'contains',
+        ])->assertSessionHasErrors(['text' => 'The text field is required when condition is contains.']);
+
+        $this->assertSame(0, $store->operationalFieldFilters()->count());
+    }
 
     public function test_resolver_distinguishes_present_missing_and_unreadable(): void
     {

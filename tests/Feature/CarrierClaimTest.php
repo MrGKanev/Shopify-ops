@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
@@ -118,6 +119,12 @@ class CarrierClaimTest extends TestCase
 
     #[TestWith(['amount', '0.000000', 'The amount field format is invalid.'])]
     #[TestWith(['amount', '0.1234567', 'The amount field format is invalid.'])]
+    #[TestWith(['amount', '-1', 'The amount field format is invalid.'])]
+    #[TestWith(['amount', '1e3', 'The amount field format is invalid.'])]
+    #[TestWith(['amount', '1000000000000', 'The amount field format is invalid.'])]
+    #[TestWith(['kind', 'unknown', 'The selected kind is invalid.'])]
+    #[TestWith(['currency', 'US', 'The currency field format is invalid.'])]
+    #[TestWith(['received_on', 'not-a-date', 'The received on field must be a valid date.'])]
     #[TestWith(['source_note', null, 'The source note field is required.'])]
     #[TestWith(['ledger_reference', ['refund-1'], 'The ledger reference field must be a string.'])]
     public function test_invalid_claim_payment_evidence_is_rejected_without_recording_a_payment(string $field, mixed $value, string $message): void
@@ -131,6 +138,51 @@ class CarrierClaimTest extends TestCase
 
         $this->assertDatabaseCount('carrier_claim_payments', 0);
         $this->assertSame('approved', $claim->fresh()->status);
+    }
+
+    #[TestWith([null, 'The text field is required.'])]
+    #[TestWith([['message'], 'The text field must be a string.'])]
+    public function test_invalid_claim_communication_preserves_existing_notes(mixed $value, string $message): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $claim = CarrierClaim::factory()->for($store)->create();
+        $original = $claim->communications;
+
+        $this->actingAs($operator)->post(route('carrier-claims.communications.store', $claim->id), ['text' => $value])
+            ->assertSessionHasErrors(['text' => $message]);
+
+        $this->assertSame($original, $claim->fresh()->communications);
+    }
+
+    #[DataProvider('invalidPolicyFields')]
+    public function test_invalid_carrier_policy_is_not_saved(string $field, mixed $value, string $message): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $input = ['provider' => 'UPS', 'description' => '60 days', 'source_url' => 'https://example.test/terms', 'verified_on' => today()->toDateString()];
+
+        $this->actingAs($operator)->post(route('carrier-claims.policies.store'), [...$input, $field => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame(0, $store->carrierClaimPolicies()->count());
+    }
+
+    /** @return array<string, array{string, mixed, string}> */
+    public static function invalidPolicyFields(): array
+    {
+        return [
+            'provider required' => ['provider', null, 'The provider field is required.'],
+            'provider length' => ['provider', str_repeat('a', 81), 'The provider field must not be greater than 80 characters.'],
+            'account length' => ['account', str_repeat('a', 121), 'The account field must not be greater than 120 characters.'],
+            'service length' => ['service', str_repeat('a', 121), 'The service field must not be greater than 120 characters.'],
+            'description required' => ['description', null, 'The description field is required.'],
+            'description length' => ['description', str_repeat('a', 256), 'The description field must not be greater than 255 characters.'],
+            'source required' => ['source_url', null, 'The source url field is required.'],
+            'source insecure' => ['source_url', 'http://example.test/terms', 'The source url field must be a valid URL.'],
+            'source length' => ['source_url', 'https://example.test/'.str_repeat('a', 501), 'The source url field must not be greater than 500 characters.'],
+            'verified required' => ['verified_on', null, 'The verified on field is required.'],
+            'verified invalid' => ['verified_on', 'not-a-date', 'The verified on field must be a valid date.'],
+            'verified future' => ['verified_on', '2100-01-01', 'The verified on field must be a date before or equal to today.'],
+        ];
     }
 
     public function test_payments_are_partial_separate_and_never_double_count_a_ledger_posting(): void

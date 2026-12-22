@@ -5,12 +5,31 @@ namespace Tests\Feature\Admin;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
 
 class DiscordRulesControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    #[TestWith(['audit_min_missing', -1, 'The audit min missing field must be at least 0.'])]
+    #[TestWith(['audit_min_missing', 100001, 'The audit min missing field must not be greater than 100000.'])]
+    #[TestWith(['audit_min_missing', 1.5, 'The audit min missing field must be an integer.'])]
+    #[TestWith(['scan_min_rows', 0, 'The scan min rows field must be at least 1.'])]
+    #[TestWith(['scan_min_rows', 100001, 'The scan min rows field must not be greater than 100000.'])]
+    #[TestWith(['scan_min_rows', 1.5, 'The scan min rows field must be an integer.'])]
+    public function test_invalid_thresholds_preserve_discord_rules(string $field, mixed $value, string $message): void
+    {
+        [$admin, $store] = $this->makeUserAndStore(true);
+        $original = $store->discord_rules->toArray();
+        $input = ['audit_min_missing' => 0, 'scan_min_rows' => 1];
+
+        $this->actingAs($admin)->put('/admin/discord-rules', [...$input, $field => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame($original, $store->fresh()->discord_rules->toArray());
+    }
 
     public function test_only_admin_can_view_and_save_normalized_store_rules(): void
     {

@@ -5,11 +5,43 @@ namespace Tests\Feature\Admin;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class EmailRulesControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    /** @param array<string, mixed> $input */
+    #[DataProvider('invalidNotificationInputs')]
+    public function test_invalid_notification_rule_preserves_saved_settings(array $input, string $field, string $message): void
+    {
+        [$admin, $store] = $this->makeUserAndStore();
+        $original = $store->fresh()->email_rules->toArray();
+
+        $this->actingAs($admin)->put('/admin/email-rules', $input)->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame($original, $store->fresh()->email_rules->toArray());
+    }
+
+    /** @return array<string, array{array<string, mixed>, string, string}> */
+    public static function invalidNotificationInputs(): array
+    {
+        $rule = ['mode' => 'immediate', 'threshold' => 1, 'include_zero' => false, 'email' => 'ops@example.com'];
+
+        return [
+            'rules required' => [[], 'rules', 'The rules field is required.'],
+            'rules type' => [['rules' => 'invalid'], 'rules', 'The rules field must be an array.'],
+            'invalid tool key' => [['rules' => ['bad.key' => $rule]], 'rules', 'Invalid notification rule.'],
+            'mode required' => [['rules' => ['run_audit' => [...$rule, 'mode' => null]]], 'rules.run_audit.mode', 'The rules.run_audit.mode field is required.'],
+            'invalid mode' => [['rules' => ['run_audit' => [...$rule, 'mode' => 'later']]], 'rules.run_audit.mode', 'The selected rules.run_audit.mode is invalid.'],
+            'negative threshold' => [['rules' => ['run_audit' => [...$rule, 'threshold' => -1]]], 'rules.run_audit.threshold', 'The rules.run_audit.threshold field must be at least 0.'],
+            'threshold maximum' => [['rules' => ['run_audit' => [...$rule, 'threshold' => 100001]]], 'rules.run_audit.threshold', 'The rules.run_audit.threshold field must not be greater than 100000.'],
+            'threshold fraction' => [['rules' => ['run_audit' => [...$rule, 'threshold' => 1.5]]], 'rules.run_audit.threshold', 'The rules.run_audit.threshold field must be an integer.'],
+            'email required for digest' => [['rules' => ['run_audit' => [...$rule, 'mode' => 'digest', 'email' => '']]], 'rules.run_audit.email', 'The rules.run_audit.email field is required unless rules.run_audit.mode is in off.'],
+            'invalid default email' => [['rules' => ['run_audit' => $rule], 'default_alert_email' => 'invalid'], 'default_alert_email', 'The default alert email field must be a valid email address.'],
+        ];
+    }
 
     public function test_admin_can_save_validated_store_scoped_rules(): void
     {

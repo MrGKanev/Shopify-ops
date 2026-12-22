@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
@@ -66,6 +67,49 @@ class PackagingMaterialTest extends TestCase
 
         $this->assertSame(1, $store->packagingMaterials()->count());
         $this->assertSame(0, $material->entries()->count());
+    }
+
+    #[DataProvider('invalidMaterialFields')]
+    public function test_invalid_packaging_material_does_not_create_a_record(string $field, mixed $value, string $message): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $input = ['name' => 'Box', 'unit' => 'pcs'];
+
+        $this->actingAs($operator)->post(route('packaging.store'), [...$input, $field => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame(0, $store->packagingMaterials()->count());
+    }
+
+    /** @return array<string, array{string, mixed, string}> */
+    public static function invalidMaterialFields(): array
+    {
+        return [
+            'name required' => ['name', null, 'The name field is required.'],
+            'name length' => ['name', str_repeat('a', 121), 'The name field must not be greater than 120 characters.'],
+            'unit required' => ['unit', null, 'The unit field is required.'],
+            'unit length' => ['unit', str_repeat('a', 25), 'The unit field must not be greater than 24 characters.'],
+            'threshold negative' => ['low_stock_threshold', -1, 'The low stock threshold field must be at least 0.'],
+            'threshold maximum' => ['low_stock_threshold', 1000001, 'The low stock threshold field must not be greater than 1000000.'],
+            'threshold fractional' => ['low_stock_threshold', 1.5, 'The low stock threshold field must be an integer.'],
+            'target zero' => ['reorder_target', 0, 'The reorder target field must be at least 1.'],
+            'target maximum' => ['reorder_target', 1000001, 'The reorder target field must not be greater than 1000000.'],
+            'active type' => ['active', 'yes', 'The active field must be true or false.'],
+        ];
+    }
+
+    public function test_reorder_target_must_exceed_the_threshold_for_material_and_location(): void
+    {
+        [$operator, $material, $store] = $this->operatorWithMaterial();
+        $thresholds = ['low_stock_threshold' => 10, 'reorder_target' => 10];
+
+        $this->actingAs($operator)->post(route('packaging.store'), ['name' => 'Box', 'unit' => 'pcs', ...$thresholds])
+            ->assertSessionHasErrors(['reorder_target' => 'The reorder target field must be greater than 10.']);
+        $this->put(route('packaging.levels.update', $material->id), ['location' => 'Main', ...$thresholds])
+            ->assertSessionHasErrors(['reorder_target' => 'The reorder target field must be greater than 10.']);
+
+        $this->assertSame(1, $store->packagingMaterials()->count());
+        $this->assertDatabaseCount('packaging_location_levels', 0);
     }
 
     #[TestWith(['receipt', 1000001, 'The quantity field must not be greater than 1000000.'])]

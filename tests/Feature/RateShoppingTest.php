@@ -230,9 +230,27 @@ class RateShoppingTest extends TestCase
     }
 
     #[TestWith(['weight_value', 0, 'weight_value', 'The weight value field must be greater than 0.'])]
+    #[TestWith(['weight_value', 1000001, 'weight_value', 'The weight value field must not be greater than 1000000.'])]
     #[TestWith(['weight_unit', 'kilograms', 'weight_unit', 'The selected weight unit is invalid.'])]
+    #[TestWith(['dimension_unit', 'meters', 'dimension_unit', 'The selected dimension unit is invalid.'])]
+    #[TestWith(['carrier_code', 'ups!', 'carrier_code', 'The carrier code field format is invalid.'])]
+    #[TestWith(['warehouse_id', 0, 'warehouse_id', 'The warehouse id field must be at least 1.'])]
+    #[TestWith(['currency', 'US', 'currency', 'The currency field format is invalid.'])]
+    #[TestWith(['length', 0, 'length', 'The length field must be greater than 0.'])]
     #[TestWith(['length', 2001, 'length', 'The length field must not be greater than 2000.'])]
+    #[TestWith(['width', 0, 'width', 'The width field must be greater than 0.'])]
+    #[TestWith(['width', 2001, 'width', 'The width field must not be greater than 2000.'])]
+    #[TestWith(['height', 0, 'height', 'The height field must be greater than 0.'])]
+    #[TestWith(['height', 2001, 'height', 'The height field must not be greater than 2000.'])]
+    #[TestWith(['package_code', 'box!', 'package_code', 'The package code field format is invalid.'])]
+    #[TestWith(['confirmation', 'unknown', 'confirmation', 'The selected confirmation is invalid.'])]
+    #[TestWith(['residential', 'yes', 'residential', 'The residential field must be true or false.'])]
+    #[TestWith(['tracking_required', 'yes', 'tracking_required', 'The tracking required field must be true or false.'])]
+    #[TestWith(['max_transit_days', 0, 'max_transit_days', 'The max transit days field must be between 1 and 30.'])]
     #[TestWith(['max_transit_days', 31, 'max_transit_days', 'The max transit days field must be between 1 and 30.'])]
+    #[TestWith(['minimum_coverage', -1, 'minimum_coverage', 'The minimum coverage field must be at least 0.'])]
+    #[TestWith(['minimum_coverage', 1000001, 'minimum_coverage', 'The minimum coverage field must not be greater than 1000000.'])]
+    #[TestWith(['equivalence_confirmed', '0', 'equivalence_confirmed', 'The equivalence confirmed field must be accepted.'])]
     #[TestWith(['allowed_services', 'Ground; ground', 'allowed_services.1', 'The allowed_services.1 field has a duplicate value.'])]
     #[TestWith(['allowed_services', ['ground', 'express!'], 'allowed_services.1', 'The allowed_services.1 field format is invalid.'])]
     public function test_invalid_quote_conditions_do_not_create_or_enqueue_a_snapshot(string $key, mixed $value, string $field, string $message): void
@@ -242,6 +260,36 @@ class RateShoppingTest extends TestCase
 
         $this->actingAs($operator)->post(route('reports.rate-shopping.store'), [...$this->input(), $key => $value])
             ->assertSessionHasErrors([$field => $message]);
+
+        Queue::assertNothingPushed();
+        $this->assertDatabaseCount('rate_quote_snapshots', 0);
+    }
+
+    public function test_quote_requires_complete_comparison_conditions(): void
+    {
+        [$operator] = $this->userWithStore(true);
+        Queue::fake([CaptureRateQuoteSnapshot::class]);
+
+        $this->actingAs($operator)->post(route('reports.rate-shopping.store'), [])->assertSessionHasErrors([
+            'order_number' => 'The order number field is required.',
+            'carrier_code' => 'The carrier code field is required.',
+            'warehouse_id' => 'The warehouse id field is required.',
+            'currency' => 'The currency field is required.',
+            'weight_value' => 'The weight value field is required.',
+            'weight_unit' => 'The weight unit field is required.',
+            'dimension_unit' => 'The dimension unit field is required.',
+            'length' => 'The length field is required.',
+            'width' => 'The width field is required.',
+            'height' => 'The height field is required.',
+            'package_code' => 'The package code field is required.',
+            'confirmation' => 'The confirmation field is required.',
+            'residential' => 'The residential field is required.',
+            'tracking_required' => 'The tracking required field is required.',
+            'max_transit_days' => 'The max transit days field is required.',
+            'minimum_coverage' => 'The minimum coverage field is required.',
+            'allowed_services' => 'The allowed services field is required.',
+            'equivalence_confirmed' => 'The equivalence confirmed field is required.',
+        ]);
 
         Queue::assertNothingPushed();
         $this->assertDatabaseCount('rate_quote_snapshots', 0);

@@ -7,6 +7,7 @@ use App\Models\McpAccessToken;
 use App\Models\PackingSession;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
@@ -132,14 +133,26 @@ class PackingSessionTest extends TestCase
     }
 
     #[TestWith(['generation', 0, 'The generation field must be at least 1.'])]
+    #[TestWith(['generation', 1.5, 'The generation field must be an integer.'])]
     #[TestWith(['submission_id', 'invalid', 'The submission id field must be a valid UUID.'])]
     #[TestWith(['package_number', 101, 'The package number field must not be greater than 100.'])]
+    #[TestWith(['package_number', 0, 'The package number field must be at least 1.'])]
+    #[TestWith(['package_number', 1.5, 'The package number field must be an integer.'])]
     #[TestWith(['weight_g', 1.5, 'The weight g field must be an integer.'])]
+    #[TestWith(['weight_g', 0, 'The weight g field must be at least 1.'])]
     #[TestWith(['weight_g', 1000001, 'The weight g field must not be greater than 1000000.'])]
     #[TestWith(['length_mm', 0, 'The length mm field must be at least 1.'])]
+    #[TestWith(['length_mm', 10001, 'The length mm field must not be greater than 10000.'])]
+    #[TestWith(['length_mm', 1.5, 'The length mm field must be an integer.'])]
+    #[TestWith(['width_mm', 0, 'The width mm field must be at least 1.'])]
     #[TestWith(['width_mm', 10001, 'The width mm field must not be greater than 10000.'])]
+    #[TestWith(['width_mm', 1.5, 'The width mm field must be an integer.'])]
     #[TestWith(['height_mm', null, 'The height mm field is required.'])]
+    #[TestWith(['height_mm', 0, 'The height mm field must be at least 1.'])]
+    #[TestWith(['height_mm', 10001, 'The height mm field must not be greater than 10000.'])]
+    #[TestWith(['height_mm', 1.5, 'The height mm field must be an integer.'])]
     #[TestWith(['package_tracking', ['tracking'], 'The package tracking field must be a string.'])]
+    #[TestWith(['package_type', ['box'], 'The package type field must be a string.'])]
     public function test_invalid_measurements_are_rejected_without_recording_a_package(string $field, mixed $value, string $message): void
     {
         [$operator, $store] = $this->userWithStore(true);
@@ -151,6 +164,63 @@ class PackingSessionTest extends TestCase
             ->assertSessionHasErrors([$field => $message]);
 
         $this->assertSame(0, $session->measurements()->count());
+    }
+
+    public function test_measurements_require_all_mandatory_fields(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $session = PackingSession::factory()->for($store)->create(['created_by' => $operator->id]);
+
+        $this->actingAs($operator)->post(route('packing.measure', $session), [])->assertSessionHasErrors([
+            'generation' => 'The generation field is required.',
+            'submission_id' => 'The submission id field is required.',
+            'package_number' => 'The package number field is required.',
+            'weight_g' => 'The weight g field is required.',
+            'length_mm' => 'The length mm field is required.',
+            'width_mm' => 'The width mm field is required.',
+            'height_mm' => 'The height mm field is required.',
+        ]);
+
+        $this->assertSame(0, $session->measurements()->count());
+    }
+
+    #[DataProvider('oversizedMeasurementText')]
+    public function test_measurement_rejects_oversized_optional_text(string $field, string $value, string $message): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $session = PackingSession::factory()->for($store)->create(['created_by' => $operator->id]);
+        $input = ['generation' => 1, 'submission_id' => (string) Str::uuid(), 'package_number' => 1,
+            'weight_g' => 600, 'length_mm' => 150, 'width_mm' => 100, 'height_mm' => 80];
+
+        $this->actingAs($operator)->post(route('packing.measure', $session), [...$input, $field => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame(0, $session->measurements()->count());
+    }
+
+    /** @return array<string, array{string, string, string}> */
+    public static function oversizedMeasurementText(): array
+    {
+        return [
+            'tracking' => ['package_tracking', str_repeat('T', 101), 'The package tracking field must not be greater than 100 characters.'],
+            'package type' => ['package_type', str_repeat('B', 81), 'The package type field must not be greater than 80 characters.'],
+        ];
+    }
+
+    public function test_measurement_accepts_maximum_dimensions_and_optional_text_lengths(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $session = PackingSession::factory()->for($store)->create(['created_by' => $operator->id]);
+        $input = [
+            'generation' => 1, 'submission_id' => (string) Str::uuid(), 'package_number' => 100,
+            'weight_g' => 1000000, 'length_mm' => 10000, 'width_mm' => 10000, 'height_mm' => 10000,
+            'package_tracking' => str_repeat('T', 100), 'package_type' => str_repeat('B', 80),
+        ];
+
+        $this->actingAs($operator)->post(route('packing.measure', $session), $input)->assertSessionHasNoErrors();
+
+        unset($input['package_tracking']);
+        $this->assertDatabaseHas('package_measurements', ['packing_session_id' => $session->id, ...$input]);
     }
 
     /** @return array<string, mixed> */

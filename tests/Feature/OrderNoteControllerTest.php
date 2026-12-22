@@ -8,11 +8,38 @@ use App\Models\Store;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class OrderNoteControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    /** @param array<string, mixed> $overrides */
+    #[DataProvider('invalidNoteInputs')]
+    public function test_invalid_note_input_does_not_call_shopify(array $overrides, string $field, string $message): void
+    {
+        [$operator] = $this->makeUserAndStore(true);
+        $this->mock(SaveOrderNote::class)->shouldNotReceive('handle');
+        $input = ['order_id' => '123', 'order_number' => '1001', 'note' => 'Fragile'];
+
+        $this->actingAs($operator)->post(route('orders.note.update'), [...$input, ...$overrides])
+            ->assertSessionHasErrors([$field => $message]);
+    }
+
+    /** @return array<string, array{array<string, mixed>, string, string}> */
+    public static function invalidNoteInputs(): array
+    {
+        return [
+            'order id required' => [['order_id' => null], 'order_id', 'The order id field is required.'],
+            'order id too long' => [['order_id' => str_repeat('1', 21)], 'order_id', 'The order id field must be between 1 and 20 digits.'],
+            'order id nonnumeric' => [['order_id' => '12a'], 'order_id', 'The order id field must be between 1 and 20 digits.'],
+            'order number required after normalization' => [['order_number' => '#'], 'order_number', 'The order number field is required.'],
+            'order number type' => [['order_number' => ['1001']], 'order_number', 'The order number field must be a string.'],
+            'order number length' => [['order_number' => str_repeat('1', 65)], 'order_number', 'The order number field must not be greater than 64 characters.'],
+            'note length' => [['note' => str_repeat('a', 5001)], 'note', 'The note field must not be greater than 5000 characters.'],
+        ];
+    }
 
     public function test_only_an_operator_can_save_a_note(): void
     {

@@ -16,6 +16,72 @@ class ShippingBillingTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    /** @param array<string, mixed> $overrides */
+    #[DataProvider('invalidBillingMetadata')]
+    public function test_invalid_billing_import_metadata_is_rejected_without_writes(array $overrides, string $field, string $message): void
+    {
+        [$operator] = $this->userWithStore(true);
+        $input = ['file' => UploadedFile::fake()->createWithContent('billing.csv', 'header'), 'source_account' => 'account-1', 'statement_reference' => 'statement-1'];
+
+        $this->actingAs($operator)->post(route('shipping-billing.preview'), [...$input, ...$overrides])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertDatabaseCount('shipping_billing_entries', 0);
+    }
+
+    /** @return array<string, array{array<string, mixed>, string, string}> */
+    public static function invalidBillingMetadata(): array
+    {
+        return [
+            'file missing' => [['file' => null], 'file', 'The file field is required.'],
+            'account missing' => [['source_account' => null], 'source_account', 'The source account field is required.'],
+            'account format' => [['source_account' => '../account'], 'source_account', 'The source account field format is invalid.'],
+            'account length' => [['source_account' => str_repeat('a', 81)], 'source_account', 'The source account field must not be greater than 80 characters.'],
+            'reference missing' => [['statement_reference' => null], 'statement_reference', 'The statement reference field is required.'],
+            'reference length' => [['statement_reference' => str_repeat('a', 161)], 'statement_reference', 'The statement reference field must not be greater than 160 characters.'],
+        ];
+    }
+
+    public function test_oversized_billing_file_is_rejected_before_import(): void
+    {
+        [$operator] = $this->userWithStore(true);
+
+        $this->actingAs($operator)->post(route('shipping-billing.preview'), [
+            'file' => UploadedFile::fake()->create('billing.csv', 2049, 'text/csv'),
+            'source_account' => 'account-1', 'statement_reference' => 'statement-1',
+        ])->assertSessionHasErrors(['file' => 'The file field must not be greater than 2048 kilobytes.']);
+
+        $this->assertDatabaseCount('shipping_billing_entries', 0);
+    }
+
+    /** @param array<string, mixed> $overrides */
+    #[DataProvider('invalidBillingReview')]
+    public function test_invalid_review_preserves_existing_billing_entry(array $overrides, string $field, string $message): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $entry = ShippingBillingEntry::factory()->forAccount($store)->create(['dispute_status' => 'review', 'review_note' => 'Existing']);
+        $input = ['dispute_status' => 'submitted', 'excluded' => false];
+
+        $this->actingAs($operator)->put(route('shipping-billing.update', $entry), [...$input, ...$overrides])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame('review', $entry->fresh()->dispute_status);
+        $this->assertSame('Existing', $entry->fresh()->review_note);
+    }
+
+    /** @return array<string, array{array<string, mixed>, string, string}> */
+    public static function invalidBillingReview(): array
+    {
+        return [
+            'status' => [['dispute_status' => 'unknown'], 'dispute_status', 'The selected dispute status is invalid.'],
+            'exclusion note' => [['excluded' => true], 'review_note', 'The review note field is required.'],
+            'note length' => [['review_note' => str_repeat('a', 2001)], 'review_note', 'The review note field must not be greater than 2000 characters.'],
+            'refund precision' => [['expected_refund' => '1.1234567', 'refund_due_at' => '2026-12-31'], 'expected_refund', 'The expected refund field format is invalid.'],
+            'refund date missing' => [['expected_refund' => '1.25'], 'refund_due_at', 'The refund due at field is required when expected refund is present.'],
+            'refund date format' => [['expected_refund' => '1.25', 'refund_due_at' => '2026-02-30'], 'refund_due_at', 'The refund due at field must match the format Y-m-d.'],
+        ];
+    }
+
     public function test_billing_rejects_an_array_start_date_without_a_server_error(): void
     {
         [$operator] = $this->userWithStore(true);

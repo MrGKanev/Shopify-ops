@@ -55,6 +55,133 @@ class ReplenishmentTest extends TestCase
         $this->assertSame(0, $store->inboundStocks()->count());
     }
 
+    public function test_import_rejects_missing_unsupported_and_oversized_files_without_changing_items(): void
+    {
+        [$admin, $store] = $this->admin();
+        $supplier = Supplier::factory()->for($store)->create();
+        $item = ReplenishmentItem::factory()->for($store)->for($supplier)->create(['sku' => 'EXISTING', 'case_pack' => 3]);
+
+        $this->actingAs($admin)->post(route('admin.replenishment.items.import'), [])
+            ->assertSessionHasErrors(['file' => 'The file field is required.']);
+        $this->post(route('admin.replenishment.items.import'), ['file' => UploadedFile::fake()->create('items.pdf', 1, 'application/pdf')])
+            ->assertSessionHasErrors(['file' => 'The file field must have one of the following extensions: csv, txt.']);
+        $this->post(route('admin.replenishment.items.import'), ['file' => UploadedFile::fake()->create('items.csv', 513, 'text/csv')])
+            ->assertSessionHasErrors(['file' => 'The file field must not be greater than 512 kilobytes.']);
+
+        $this->assertSame(1, $store->replenishmentItems()->count());
+        $this->assertSame(3, $item->fresh()->case_pack);
+    }
+
+    #[DataProvider('invalidSupplierFields')]
+    public function test_invalid_supplier_fields_do_not_create_a_supplier(string $field, mixed $value, string $message): void
+    {
+        [$admin, $store] = $this->admin();
+        $input = ['name' => 'Acme', 'lead_time_days' => 7, 'safety_days' => 5, 'cover_days' => 30];
+
+        $this->actingAs($admin)->post(route('admin.replenishment.suppliers.store'), [...$input, $field => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame(0, $store->suppliers()->count());
+    }
+
+    /** @return array<string, array{string, mixed, string}> */
+    public static function invalidSupplierFields(): array
+    {
+        return [
+            'name control character' => ['name', "Acme\nInc", 'The name field format is invalid.'],
+            'name too long' => ['name', str_repeat('a', 101), 'The name field must not be greater than 100 characters.'],
+            'name type' => ['name', ['Acme'], 'The name field must be a string.'],
+            'lead negative' => ['lead_time_days', -1, 'The lead time days field must be at least 0.'],
+            'lead maximum' => ['lead_time_days', 731, 'The lead time days field must not be greater than 730.'],
+            'lead fractional' => ['lead_time_days', 1.5, 'The lead time days field must be an integer.'],
+            'safety negative' => ['safety_days', -1, 'The safety days field must be at least 0.'],
+            'safety maximum' => ['safety_days', 731, 'The safety days field must not be greater than 730.'],
+            'safety fractional' => ['safety_days', 1.5, 'The safety days field must be an integer.'],
+            'cover negative' => ['cover_days', -1, 'The cover days field must be at least 0.'],
+            'cover maximum' => ['cover_days', 731, 'The cover days field must not be greater than 730.'],
+            'cover fractional' => ['cover_days', 1.5, 'The cover days field must be an integer.'],
+        ];
+    }
+
+    public function test_supplier_requires_all_settings(): void
+    {
+        [$admin, $store] = $this->admin();
+
+        $this->actingAs($admin)->post(route('admin.replenishment.suppliers.store'), [])->assertSessionHasErrors([
+            'name' => 'The name field is required.',
+            'lead_time_days' => 'The lead time days field is required.',
+            'safety_days' => 'The safety days field is required.',
+            'cover_days' => 'The cover days field is required.',
+        ]);
+
+        $this->assertSame(0, $store->suppliers()->count());
+    }
+
+    public function test_supplier_accepts_boundary_settings(): void
+    {
+        [$admin, $store] = $this->admin();
+        $input = ['name' => str_repeat('a', 100), 'lead_time_days' => 0, 'safety_days' => 730, 'cover_days' => 730];
+
+        $this->actingAs($admin)->post(route('admin.replenishment.suppliers.store'), $input)->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('suppliers', ['store_id' => $store->id, ...$input]);
+    }
+
+    #[DataProvider('invalidItemFields')]
+    public function test_invalid_item_settings_do_not_create_a_replenishment_item(string $field, mixed $value, string $message): void
+    {
+        [$admin, $store] = $this->admin();
+        $supplier = Supplier::factory()->for($store)->create();
+        $input = ['sku' => 'SKU-1', 'supplier_id' => $supplier->id];
+
+        $this->actingAs($admin)->post(route('admin.replenishment.items.store'), [...$input, $field => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame(0, $store->replenishmentItems()->count());
+    }
+
+    /** @return array<string, array{string, mixed, string}> */
+    public static function invalidItemFields(): array
+    {
+        return [
+            'sku length' => ['sku', str_repeat('a', 256), 'The sku field must not be greater than 255 characters.'],
+            'supplier type' => ['supplier_id', 'abc', 'The supplier id field must be an integer.'],
+            'minimum zero' => ['minimum_quantity', 0, 'The minimum quantity field must be at least 1.'],
+            'minimum maximum' => ['minimum_quantity', 1000001, 'The minimum quantity field must not be greater than 1000000.'],
+            'minimum fractional' => ['minimum_quantity', 1.5, 'The minimum quantity field must be an integer.'],
+            'case zero' => ['case_pack', 0, 'The case pack field must be at least 1.'],
+            'case maximum' => ['case_pack', 1000001, 'The case pack field must not be greater than 1000000.'],
+            'case fractional' => ['case_pack', 1.5, 'The case pack field must be an integer.'],
+            'lead negative' => ['lead_time_days', -1, 'The lead time days field must be at least 0.'],
+            'safety maximum' => ['safety_days', 731, 'The safety days field must not be greater than 730.'],
+            'cover maximum' => ['cover_days', 731, 'The cover days field must not be greater than 730.'],
+        ];
+    }
+
+    #[DataProvider('invalidInboundFields')]
+    public function test_invalid_inbound_fields_do_not_record_stock(string $field, mixed $value, string $message): void
+    {
+        [$admin, $store] = $this->admin();
+        $input = ['sku' => 'SKU-1', 'quantity' => 5, 'expected_on' => '2026-12-20'];
+
+        $this->actingAs($admin)->post(route('admin.replenishment.inbound.store'), [...$input, $field => $value])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame(0, $store->inboundStocks()->count());
+    }
+
+    /** @return array<string, array{string, mixed, string}> */
+    public static function invalidInboundFields(): array
+    {
+        return [
+            'sku control character' => ['sku', "SKU\n1", 'The sku field format is invalid.'],
+            'sku length' => ['sku', str_repeat('a', 256), 'The sku field must not be greater than 255 characters.'],
+            'sku type' => ['sku', ['SKU'], 'The sku field must be a string.'],
+            'quantity zero' => ['quantity', 0, 'The quantity field must be at least 1.'],
+            'date format' => ['expected_on', '20/12/2026', 'The expected on field must match the format Y-m-d.'],
+        ];
+    }
+
     /** Sold 60 in 30 days over 10+5+30 days needs 90; inbound counts when due within 15 days. */
     #[DataProvider('calculations')]
     public function test_the_quantity_follows_demand_stock_inbound_minimum_and_case_size(int $stock, ?int $minimum, ?int $pack, array $inbound, int $expected): void

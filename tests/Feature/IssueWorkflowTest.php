@@ -10,12 +10,96 @@ use App\Models\OperationalIssue;
 use App\Models\User;
 use App\Notifications\IssueAttention;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class IssueWorkflowTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    /** @param array<string, mixed> $overrides */
+    #[DataProvider('invalidWorkCardInputs')]
+    public function test_invalid_work_card_input_preserves_case_and_history(array $overrides, string $field, string $message): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $issue = OperationalIssue::factory()->for($store)->create();
+        $revision = $issue->revision();
+        $input = ['expected_revision' => $revision, 'status' => 'open', 'priority' => 'normal'];
+
+        $this->actingAs($operator)->put(route('operational-issues.work-card', $issue), [...$input, ...$overrides])
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame($revision, $issue->fresh()->revision());
+        $this->assertSame(0, $issue->entries()->count());
+    }
+
+    /** @return array<string, array{array<string, mixed>, string, string}> */
+    public static function invalidWorkCardInputs(): array
+    {
+        return [
+            'revision length' => [['expected_revision' => 'stale'], 'expected_revision', 'The expected revision field must be 64 characters.'],
+            'invalid status' => [['status' => 'unknown'], 'status', 'The selected status is invalid.'],
+            'invalid priority' => [['priority' => 'unknown'], 'priority', 'The selected priority is invalid.'],
+            'owner type' => [['owner_user_id' => 'operator'], 'owner_user_id', 'The owner user id field must be an integer.'],
+            'due date' => [['due_date' => 'not-a-date'], 'due_date', 'The due date field must be a valid date.'],
+            'resolution length' => [['resolution_note' => str_repeat('a', 1001)], 'resolution_note', 'The resolution note field must not be greater than 1000 characters.'],
+            'waiting reason length' => [['waiting_reason' => str_repeat('a', 501)], 'waiting_reason', 'The waiting reason field must not be greater than 500 characters.'],
+            'past reminder' => [['reminder_at' => '2000-01-01'], 'reminder_at', 'The reminder at field must be a date after now.'],
+            'checklist type' => [['checklist' => 'task'], 'checklist', 'The checklist field must be an array.'],
+            'too many tasks' => [['checklist' => array_fill(0, 31, ['text' => 'Task', 'done' => false])], 'checklist', 'The checklist field must not have more than 30 items.'],
+            'unexpected task key' => [['checklist' => [['text' => 'Task', 'done' => false, 'extra' => 'x']]], 'checklist.0', 'The checklist.0 field must be an array.'],
+            'task text missing' => [['checklist' => [['done' => false]]], 'checklist.0.text', 'The checklist.0.text field is required.'],
+            'task text length' => [['checklist' => [['text' => str_repeat('a', 201), 'done' => false]]], 'checklist.0.text', 'The checklist.0.text field must not be greater than 200 characters.'],
+            'task done missing' => [['checklist' => [['text' => 'Task']]], 'checklist.0.done', 'The checklist.0.done field is required.'],
+            'task done type' => [['checklist' => [['text' => 'Task', 'done' => 'yes']]], 'checklist.0.done', 'The checklist.0.done field must be true or false.'],
+            'task remove type' => [['checklist' => [['text' => 'Task', 'done' => false, 'remove' => 'yes']]], 'checklist.0.remove', 'The checklist.0.remove field must be true or false.'],
+            'new task length' => [['new_task' => str_repeat('a', 201)], 'new_task', 'The new task field must not be greater than 200 characters.'],
+        ];
+    }
+
+    /** @param array<string, mixed> $input */
+    #[DataProvider('invalidCommentInputs')]
+    public function test_invalid_comment_does_not_create_history_or_notifications(array $input, string $field, string $message): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $issue = OperationalIssue::factory()->for($store)->create();
+
+        $this->actingAs($operator)->post(route('operational-issues.comments', $issue), $input)
+            ->assertSessionHasErrors([$field => $message]);
+
+        $this->assertSame(0, $issue->entries()->count());
+        $this->assertSame(0, $operator->notifications()->count());
+    }
+
+    /** @return array<string, array{array<string, mixed>, string, string}> */
+    public static function invalidCommentInputs(): array
+    {
+        return [
+            'body required' => [[], 'body', 'The body field is required.'],
+            'body type' => [['body' => ['text']], 'body', 'The body field must be a string.'],
+            'body length' => [['body' => str_repeat('a', 4001)], 'body', 'The body field must not be greater than 4000 characters.'],
+            'mentions type' => [['body' => 'Hello', 'mentions' => '1'], 'mentions', 'The mentions field must be an array.'],
+            'too many mentions' => [['body' => 'Hello', 'mentions' => range(1, 21)], 'mentions', 'The mentions field must not have more than 20 items.'],
+            'mention type' => [['body' => 'Hello', 'mentions' => ['person']], 'mentions.0', 'The mentions.0 field must be an integer.'],
+            'duplicate mentions' => [['body' => 'Hello', 'mentions' => [1, 1]], 'mentions.0', 'The mentions.0 field has a duplicate value.'],
+        ];
+    }
+
+    public function test_work_card_rejects_a_new_task_when_thirty_existing_tasks_remain(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $issue = OperationalIssue::factory()->for($store)->create();
+        $revision = $issue->revision();
+
+        $this->actingAs($operator)->put(route('operational-issues.work-card', $issue), [
+            'expected_revision' => $revision, 'status' => 'open', 'priority' => 'normal',
+            'checklist' => array_fill(0, 30, ['text' => 'Task', 'done' => false]), 'new_task' => 'One more',
+        ])->assertSessionHasErrors(['new_task' => 'A checklist can contain at most 30 tasks.']);
+
+        $this->assertSame($revision, $issue->fresh()->revision());
+        $this->assertSame(0, $issue->entries()->count());
+    }
 
     public function test_rules_assign_new_cases_and_escalate_once_without_resetting_manual_ownership(): void
     {
