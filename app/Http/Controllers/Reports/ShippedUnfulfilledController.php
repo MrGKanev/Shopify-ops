@@ -7,18 +7,14 @@ use App\Application\Orders\OperationalFieldExportColumns;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunShippedUnfulfilledReport;
-use App\Http\Controllers\Concerns\LogsReportFailure;
 use App\Http\Requests\DateRangeReportRequest;
 use App\Models\Store;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class ShippedUnfulfilledController extends ReportController
 {
-    use LogsReportFailure;
-
     public function create(): View
     {
         return view('reports.shipped-unfulfilled', $this->viewData());
@@ -26,7 +22,7 @@ class ShippedUnfulfilledController extends ReportController
 
     public function store(DateRangeReportRequest $request, RunShippedUnfulfilledReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
-        [$store,$start,$end] = $this->context($request);
+        [$store, $start, $end] = $this->context($request);
         $configurationError = $this->configurationError($store);
 
         return $this->runQueued($reports, $request, $store, $configurationError, 'shipped_unfulfilled', $report::class, [$start, $end], $start, $end, fn (?ReportResult $result, bool $reportFailed) => view('reports.shipped-unfulfilled', $this->viewData($start, $end, $result, $reportFailed, $configurationError)));
@@ -34,15 +30,13 @@ class ShippedUnfulfilledController extends ReportController
 
     public function export(DateRangeReportRequest $request, RunShippedUnfulfilledReport $report, CsvExporter $csv, QueuedReportRunner $reports, OperationalFieldExportColumns $operationalFields): StreamedResponse|RedirectResponse
     {
-        [$store,$start,$end] = $this->context($request);
+        [$store, $start, $end] = $this->context($request);
         if ($this->configurationError($store)) {
             return back()->withErrors(['export' => __('reports.integration_credentials_required')]);
-        }try {
-            $result = $reports->completedResult($store, 'shipped_unfulfilled', $report::class, [$start, $end]) ?? $report->handle($store, $start, $end);
-        } catch (Throwable $exception) {
-            $this->logFailure('Shipped/unfulfilled CSV failed.', $exception, $store);
-
-            return back()->withErrors(['export' => __('reports.export_failed')]);
+        }
+        $result = $this->exportResult($reports, $store, 'shipped_unfulfilled', $report::class, [$start, $end], fn () => $report->handle($store, $start, $end), 'Shipped/unfulfilled CSV failed.');
+        if ($result instanceof RedirectResponse) {
+            return $result;
         }
         $extra = $request->boolean('operational_fields') ? $operationalFields->handle($store, array_column($result->rows, 'order_number')) : ['headers' => [], 'cells' => [], 'fallback' => []];
         $rows = array_map(fn (array $row): array => [$row['order_number'], $row['order_date'], $row['customer'], $row['email'], 'shipped', $row['sh_fulfillment'], $row['sh_financial'], $row['total'], ...($extra['cells'][$row['order_number']] ?? $extra['fallback'])], $result->rows);
@@ -64,11 +58,10 @@ class ShippedUnfulfilledController extends ReportController
 
     /**
      * @param  ReportResult<array<string, mixed>>|null  $result
-     * @param  ReportResult<array<string, mixed>>|null  $result
      * @return array<string,mixed>
      */
     private function viewData(?string $start = null, ?string $end = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
     {
-        return compact('result', 'reportFailed', 'configurationError') + ['startDate' => $start ?? now()->subDays(30)->toDateString(), 'endDate' => $end ?? now()->toDateString()];
+        return compact('result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($start, $end);
     }
 }

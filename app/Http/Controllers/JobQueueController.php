@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ReportRun;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -18,16 +19,17 @@ class JobQueueController extends Controller
         $jobs = $usingRedis || ! $canManageQueue ? null : DB::table('jobs')->latest('id')->paginate(100, ['*'], 'jobs');
         $failed = $canManageQueue ? DB::table('failed_jobs')->latest('id')->paginate(100, ['*'], 'failed') : null;
         $store = $request->attributes->get('activeStore');
-        $auditJobs = $store->auditJobs()->latest()->limit(100)->get();
+        $auditRuns = $store->reportRuns()->where('tool', 'run_audit')->latest('id')->limit(100)
+            ->get(['id', 'store_id', 'status', 'start_date', 'end_date', 'failure_reason', 'created_at', 'finished_at']);
         $rowsFoundByRange = $store->runLogs()->where('tool', 'run_audit')->get()->keyBy(fn ($run): string => $run->start_date->toDateString().'|'.$run->end_date->toDateString())->map(fn ($run): int => (int) $run->rows_found);
-        $auditJobs->each(function ($auditJob) use ($rowsFoundByRange): void {
-            $auditJob->rows_found = $rowsFoundByRange[$auditJob->start_date->toDateString().'|'.$auditJob->end_date->toDateString()] ?? null;
+        $auditRuns->each(function (ReportRun $auditRun) use ($rowsFoundByRange): void {
+            $auditRun->setAttribute('rows_found', $rowsFoundByRange[$auditRun->start_date?->toDateString().'|'.$auditRun->end_date?->toDateString()] ?? null);
         });
 
         $remediationGroups = $store->remediationRuns()->select('group_uuid')->groupBy('group_uuid')->orderByRaw('MAX(id) DESC')->limit(10)->pluck('group_uuid');
 
         return view('jobs.index', [
-            'auditJobs' => $auditJobs,
+            'auditRuns' => $auditRuns,
             'remediationGroups' => $store->remediationRuns()->whereIn('group_uuid', $remediationGroups)->latest('id')->get(['id', 'group_uuid', 'action', 'status'])->groupBy('group_uuid'),
             'jobs' => $jobs,
             'failed' => $failed,

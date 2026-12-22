@@ -6,17 +6,13 @@ use App\Application\Exports\CsvExporter;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunAuthorizationExposureReport;
-use App\Http\Controllers\Concerns\LogsReportFailure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class AuthorizationExposureController extends ReportController
 {
-    use LogsReportFailure;
-
     private const DEFAULT_DAYS = 3;
 
     public function create(): View
@@ -40,12 +36,9 @@ class AuthorizationExposureController extends ReportController
         if ($store->missingShopifyCredentials()) {
             return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
         }
-        try {
-            $result = $reports->completedResult($store, 'authorization_exposure', $report::class, [$days]) ?? $report->handle($store, $days);
-        } catch (Throwable $exception) {
-            $this->logFailure('Authorization exposure CSV export failed.', $exception, $store);
-
-            return back()->withErrors(['export' => __('reports.export_failed')]);
+        $result = $this->exportResult($reports, $store, 'authorization_exposure', $report::class, [$days], fn () => $report->handle($store, $days), 'Authorization exposure CSV export failed.');
+        if ($result instanceof RedirectResponse) {
+            return $result;
         }
         $rows = array_map(fn (array $row): array => [$row['order_number'], $row['order_id'], $row['state'], $row['reason'], $row['amount'], $row['currency'], $row['expires_at'], $row['gateway'], $row['transaction_id'], $row['financial'], $row['fulfillment'], implode('; ', $row['notes']), $result->meta['checkedAt']], $result->rows);
 

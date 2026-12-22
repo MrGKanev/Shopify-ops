@@ -2,25 +2,22 @@
 
 namespace App\Integrations\Mcp;
 
-use App\Models\McpAccessToken;
 use App\Models\McpCatalogObservation;
 use App\Models\McpKlaviyoObservation;
 use App\Models\Store;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class ArchiveRefreshStatusTool extends Tool
+class ArchiveRefreshStatusTool extends StoreTool
 {
     protected string $description = 'Read your configured archive refresh status, most recent successful finish and checkpoint progress for the token store. No external requests.';
 
     public function handle(Request $request, ArchiveRefreshState $states, ArchiveCatalogSearch $catalog): Response
     {
-        $store = request()->attributes->get('activeStore');
-        $token = request()->attributes->get('mcpToken');
-        abort_unless($store instanceof Store && $token instanceof McpAccessToken, 401);
+        $store = $this->activeStore();
+        $token = $this->mcpToken();
 
         $connections = $store->mcpConnections()->where('user_id', $token->user_id);
         $shop = (string) $store->shopify_store;

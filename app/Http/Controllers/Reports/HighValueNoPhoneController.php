@@ -13,14 +13,13 @@ class HighValueNoPhoneController extends ReportController
 {
     public function create(): View
     {
-        return view('reports.high-value-no-phone', ['startDate' => now()->subDays(30)->toDateString(), 'endDate' => now()->toDateString(), 'minimum' => 200, 'currency' => 'USD', 'result' => null, 'reportFailed' => false]);
+        return view('reports.high-value-no-phone', [...$this->dateRangeViewData(), 'minimum' => 200, 'currency' => 'USD', 'result' => null, 'reportFailed' => false]);
     }
 
     public function store(HighValueNoPhoneRequest $request, RunHighValueNoPhoneReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $startDate = (string) $request->validated('start_date');
-        $endDate = (string) $request->validated('end_date');
+        [$startDate, $endDate] = $this->dateRange($request);
         $minimum = (float) $request->validated('minimum');
         $currency = $request->validated('currency') === null ? null : (string) $request->validated('currency');
 

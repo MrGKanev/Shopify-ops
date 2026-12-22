@@ -13,11 +13,10 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class LocalChangesTool extends Tool
+class LocalChangesTool extends StoreTool
 {
     protected string $description = 'Find newly observed Shopify Catalog variant changes in comparable request scopes and newly opened or reopened shipment movement cases. Reads local records only. Dates are inclusive; start defaults to yesterday.';
 
@@ -26,14 +25,13 @@ class LocalChangesTool extends Tool
         $input = $request->validate([
             'since' => ['nullable', 'date_format:Y-m-d'],
             'until' => ['nullable', 'date_format:Y-m-d'],
-            'catalog_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
-            'catalog_transition_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
-            'shipment_transition_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
-            'shipment_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'catalog_page' => self::PAGE_RULE,
+            'catalog_transition_page' => self::PAGE_RULE,
+            'shipment_transition_page' => self::PAGE_RULE,
+            'shipment_page' => self::PAGE_RULE,
         ]);
-        $store = request()->attributes->get('activeStore');
-        $token = request()->attributes->get('mcpToken');
-        abort_unless($store instanceof Store && $token instanceof McpAccessToken, 401);
+        $store = $this->activeStore();
+        $token = $this->mcpToken();
 
         $since = isset($input['since']) ? Carbon::parse($input['since'])->startOfDay() : today()->subDay();
         $until = isset($input['until']) ? Carbon::parse($input['until'])->addDay()->startOfDay() : today()->addDay();

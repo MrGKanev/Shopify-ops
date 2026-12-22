@@ -12,6 +12,7 @@ use App\Models\OperationalIssue;
 use App\Models\Store;
 use App\Models\User;
 use App\Notifications\ReportDigestNotification;
+use App\ReportRunStatus;
 use App\Support\UiFormat;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -149,7 +150,7 @@ class OperationalDigestTest extends TestCase
             return count($notice->sections) === 2 && $notice->sections[1]['summary']['counts']['paid_pending'] === 2 && str_contains($notice->sections[1]['snapshot_url'], '/saved-reports/') && $notifiable->routeNotificationFor('mail') === 'ops@example.com';
         });
         $run = $store->reportRuns()->sole();
-        $this->assertSame('completed', $run->status);
+        $this->assertSame(ReportRunStatus::Completed, $run->status);
         $this->assertSame(['2026-09-08', '2026-10-07', 3], $run->arguments);
     }
 
@@ -177,7 +178,7 @@ class OperationalDigestTest extends TestCase
         BuildOperationalDigestEmail::dispatchSync($store->id, $run->id);
 
         Notification::assertNothingSent();
-        $this->assertSame('failed', $run->fresh()->status);
+        $this->assertSame(ReportRunStatus::Failed, $run->fresh()->status);
     }
 
     public function test_failed_digest_job_marks_only_its_own_pending_run(): void
@@ -189,8 +190,8 @@ class OperationalDigestTest extends TestCase
 
         (new BuildOperationalDigestEmail($store->id, $first->id))->failed(new RuntimeException('Timeout'));
 
-        $this->assertSame('failed', $first->fresh()->status);
-        $this->assertSame('queued', $second->fresh()->status);
+        $this->assertSame(ReportRunStatus::Failed, $first->fresh()->status);
+        $this->assertSame(ReportRunStatus::Queued, $second->fresh()->status);
     }
 
     public function test_digest_notification_queue_failure_does_not_release_the_day_after_dispatch_begins(): void

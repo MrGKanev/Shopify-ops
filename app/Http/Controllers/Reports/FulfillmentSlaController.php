@@ -6,24 +6,20 @@ use App\Application\Exports\CsvExporter;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunFulfillmentSlaReport;
-use App\Http\Controllers\Concerns\LogsReportFailure;
-use App\Http\Requests\FulfillmentSlaRequest;
+use App\Http\Requests\DateRangeDaysThresholdRequest;
 use App\Models\Store;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class FulfillmentSlaController extends ReportController
 {
-    use LogsReportFailure;
-
     public function create(): View
     {
         return view('reports.fulfillment-sla', $this->viewData());
     }
 
-    public function store(FulfillmentSlaRequest $request, RunFulfillmentSlaReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    public function store(DateRangeDaysThresholdRequest $request, RunFulfillmentSlaReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         [$store, $startDate, $endDate, $threshold] = $this->context($request);
         $configurationError = $this->configurationError($store);
@@ -31,18 +27,15 @@ class FulfillmentSlaController extends ReportController
         return $this->runQueued($reports, $request, $store, $configurationError, 'fulfillment_sla', $report::class, [$startDate, $endDate, $threshold], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.fulfillment-sla', $this->viewData($startDate, $endDate, $threshold, $result, $reportFailed, $configurationError)));
     }
 
-    public function export(FulfillmentSlaRequest $request, RunFulfillmentSlaReport $report, CsvExporter $csv, QueuedReportRunner $reports): StreamedResponse|RedirectResponse
+    public function export(DateRangeDaysThresholdRequest $request, RunFulfillmentSlaReport $report, CsvExporter $csv, QueuedReportRunner $reports): StreamedResponse|RedirectResponse
     {
         [$store, $startDate, $endDate, $threshold] = $this->context($request);
         if ($this->configurationError($store)) {
             return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
         }
-        try {
-            $result = $reports->completedResult($store, 'fulfillment_sla', $report::class, [$startDate, $endDate, $threshold]) ?? $report->handle($store, $startDate, $endDate, $threshold);
-        } catch (Throwable $exception) {
-            $this->logFailure('Fulfillment SLA CSV export failed.', $exception, $store);
-
-            return back()->withErrors(['export' => __('reports.export_failed')]);
+        $result = $this->exportResult($reports, $store, 'fulfillment_sla', $report::class, [$startDate, $endDate, $threshold], fn () => $report->handle($store, $startDate, $endDate, $threshold), 'Fulfillment SLA CSV export failed.');
+        if ($result instanceof RedirectResponse) {
+            return $result;
         }
         $rows = array_map(fn (array $row): array => [$row['order_number'], $row['created_at'], $row['fulfilled_at'], $row['days'], $row['method'], $row['region'], $row['order_type'], $row['email'], $row['total'], $row['financial'], $row['fulfillment']], $result->rows);
 
@@ -50,7 +43,7 @@ class FulfillmentSlaController extends ReportController
     }
 
     /** @return array{Store, string, string, int} */
-    private function context(FulfillmentSlaRequest $request): array
+    private function context(DateRangeDaysThresholdRequest $request): array
     {
 
         return [$this->resolveStore($request), (string) $request->validated('start_date'), (string) $request->validated('end_date'), (int) $request->validated('threshold')];
@@ -63,11 +56,10 @@ class FulfillmentSlaController extends ReportController
 
     /**
      * @param  ReportResult<array<string, mixed>>|null  $result
-     * @param  ReportResult<array<string, mixed>>|null  $result
      * @return array<string, mixed>
      */
     private function viewData(?string $startDate = null, ?string $endDate = null, int $threshold = 3, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
     {
-        return compact('threshold', 'result', 'reportFailed', 'configurationError') + ['startDate' => $startDate ?? now()->subDays(30)->toDateString(), 'endDate' => $endDate ?? now()->toDateString()];
+        return compact('threshold', 'result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($startDate, $endDate);
     }
 }

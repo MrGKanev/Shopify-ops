@@ -11,6 +11,7 @@ use App\Integrations\ShipStation\ShipStationTrackingClient;
 use App\Models\ShipmentMovementObservation;
 use App\Models\Store;
 use App\Models\User;
+use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -133,7 +134,7 @@ class ShipmentMovementMonitorTest extends TestCase
         $this->tracking();
         $this->post(route('admin.report-schedules.run', $schedule))->assertRedirect();
         $run = $schedule->runs()->sole();
-        $this->assertSame('completed', $run->status);
+        $this->assertSame(ReportRunStatus::Completed, $run->status);
         $this->assertFalse($schedule->fresh()->enabled);
         $this->get(route('reports.shipment-movement-monitor.result', ['report_run' => $run->id]))->assertSeeText('TRACK-1');
         $this->get(route('reports.shipment-movement-monitor.result', ['report_run' => $run->id]))->assertSeeText('Labels checked');

@@ -2,8 +2,12 @@
 
 namespace App\Domain\Orders;
 
+use App\Domain\Reports\Concerns\NormalizesText;
+
 class TrackingFeedBuilder
 {
+    use NormalizesText;
+
     /**
      * @param list<array<string, mixed>> $orders
      * @param list<array<string, mixed>> $shipments
@@ -16,8 +20,8 @@ class TrackingFeedBuilder
             return ['number' => $number, 'found' => false, 'shipments' => []];
         }
 
-        $orderId = $this->scalar($order['orderId'] ?? '');
-        $status = $this->scalar($order['orderStatus'] ?? '');
+        $orderId = $this->text($order['orderId'] ?? '');
+        $status = $this->text($order['orderStatus'] ?? '');
         $rows = $shipments === [] ? [[]] : $shipments;
 
         return [
@@ -36,9 +40,9 @@ class TrackingFeedBuilder
      * @return array<string, string|null> */
     private function shipment(array $shipment, string $fallbackOrderId, string $fallbackStatus): array
     {
-        $carrier = $this->scalar($shipment['carrierCode'] ?? '');
-        $tracking = $this->scalar($shipment['trackingNumber'] ?? '');
-        $orderId = $this->scalar($shipment['orderId'] ?? $fallbackOrderId);
+        $carrier = $this->text($shipment['carrierCode'] ?? '');
+        $tracking = $this->text($shipment['trackingNumber'] ?? '');
+        $orderId = $this->text($shipment['orderId'] ?? $fallbackOrderId);
         $baseUrl = [
             'usps' => 'https://tools.usps.com/go/TrackConfirmAction?tLabels=',
             'stamps_com' => 'https://tools.usps.com/go/TrackConfirmAction?tLabels=',
@@ -51,18 +55,13 @@ class TrackingFeedBuilder
 
         return [
             'orderId' => $orderId,
-            'orderStatus' => $this->scalar($shipment['orderStatus'] ?? $fallbackStatus),
+            'orderStatus' => $this->text($shipment['orderStatus'] ?? $fallbackStatus),
             'carrierCode' => $carrier,
-            'serviceCode' => $this->scalar($shipment['serviceCode'] ?? ''),
+            'serviceCode' => $this->text($shipment['serviceCode'] ?? ''),
             'trackingNumber' => $tracking,
-            'shipDate' => $this->scalar($shipment['shipDate'] ?? ''),
+            'shipDate' => $this->text($shipment['shipDate'] ?? ''),
             'trackingUrl' => $baseUrl !== null && $tracking !== '' ? $baseUrl.urlencode($tracking) : null,
             'ssUrl' => ctype_digit($orderId) ? 'https://app.shipstation.com/#!/orders/order-details/'.$orderId : null,
         ];
-    }
-
-    private function scalar(mixed $value): string
-    {
-        return is_scalar($value) ? trim((string) $value) : '';
     }
 }

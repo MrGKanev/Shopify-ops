@@ -11,6 +11,7 @@ use App\Models\ReportSchedule;
 use App\Models\Store;
 use App\Models\User;
 use App\Notifications\ReportEmailNotification;
+use App\ReportRunStatus;
 use App\UserRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -67,7 +68,7 @@ class ScheduledReportExecutionTest extends TestCase
         (new RunQueuedReport($run->id))->handle(app(RecordRun::class));
         (new RunQueuedReport($run->id))->handle(app(RecordRun::class));
 
-        $this->assertSame('completed', $run->fresh()->status);
+        $this->assertSame(ReportRunStatus::Completed, $run->fresh()->status);
         $this->assertSame(1, $schedule->store->runLogs()->count());
         $this->assertNull(Context::get('report_schedule_id'));
         Notification::assertSentOnDemand(ReportEmailNotification::class, fn ($notification, $channels, $recipient): bool => $recipient->routes['mail'] === 'scheduled@example.com');
@@ -91,7 +92,7 @@ class ScheduledReportExecutionTest extends TestCase
 
         (new RunQueuedReport($run->id))->handle(app(RecordRun::class));
 
-        $this->assertSame('completed', $run->fresh()->status);
+        $this->assertSame(ReportRunStatus::Completed, $run->fresh()->status);
         Notification::assertNothingSent();
     }
 
@@ -150,7 +151,7 @@ class ScheduledReportExecutionTest extends TestCase
 
         (new RunQueuedReport($run->id))->handle(app(RecordRun::class));
 
-        $this->assertSame('cancelled', $run->fresh()->status);
+        $this->assertSame(ReportRunStatus::Cancelled, $run->fresh()->status);
         $this->assertSame(0, $schedule->store->runLogs()->count());
         Notification::assertNothingSent();
     }
@@ -172,7 +173,7 @@ class ScheduledReportExecutionTest extends TestCase
 
         (new RunQueuedReport($run->id))->handle(app(RecordRun::class));
 
-        $this->assertSame('failed', $run->fresh()->status);
+        $this->assertSame(ReportRunStatus::Failed, $run->fresh()->status);
         $this->assertNull($run->fresh()->result());
         $this->actingAs($schedule->user)->get('/admin/report-schedules')->assertSeeText('Report execution failed. Check run history.')->assertDontSeeText('private-token');
         Notification::assertNothingSent();
@@ -188,7 +189,7 @@ class ScheduledReportExecutionTest extends TestCase
 
         (new RunQueuedReport($run->id))->handle(app(RecordRun::class));
 
-        $this->assertSame('failed', $run->fresh()->status);
+        $this->assertSame(ReportRunStatus::Failed, $run->fresh()->status);
         $this->assertNull($run->fresh()->result());
     }
 
@@ -210,18 +211,6 @@ class ScheduledReportExecutionTest extends TestCase
             'weekly Monday' => ['weekly', '2026-10-23 04:00:00 UTC', '2026-10-26 05:30:00'],
             'monthly next month' => ['monthly', '2026-10-23 04:00:00 UTC', '2026-11-15 05:30:00'],
         ];
-    }
-
-    public function test_legacy_daily_audit_is_superseded_even_by_a_paused_independent_audit_schedule(): void
-    {
-        $this->travelTo('2026-10-23 08:30:00 UTC');
-        $schedule = $this->schedule(['tool' => 'run_audit', 'enabled' => false]);
-        $schedule->store->update(['scheduled_audit_enabled' => true, 'scheduled_audit_time' => '08:30']);
-        Queue::fake();
-
-        $this->artisan('reports:queue-scheduled-audits')->expectsOutput('Queued 0 scheduled audit(s).')->assertSuccessful();
-
-        Queue::assertNothingPushed();
     }
 
     public function test_paused_operational_digest_schedule_prevents_legacy_digest_generation(): void

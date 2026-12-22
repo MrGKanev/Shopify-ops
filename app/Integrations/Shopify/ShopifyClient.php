@@ -2,6 +2,7 @@
 
 namespace App\Integrations\Shopify;
 
+use App\Domain\Reports\Concerns\NormalizesText;
 use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
 use App\Models\Store;
 use Carbon\CarbonImmutable;
@@ -11,6 +12,8 @@ use InvalidArgumentException;
 
 class ShopifyClient
 {
+    use NormalizesText;
+
     public const API_VERSION = ShopifyGraphqlTransport::API_VERSION;
 
     private readonly ShopifyNestedConnections $nestedConnections;
@@ -47,7 +50,7 @@ class ShopifyClient
         }
 
         return [
-            'shop_name' => is_scalar($shop['name'] ?? null) ? trim((string) $shop['name']) : '',
+            'shop_name' => $this->text($shop['name'] ?? null),
             'timezone' => is_string($shop['ianaTimezone'] ?? null) ? trim($shop['ianaTimezone']) : '',
             'scopes' => array_values(array_unique($scopes)),
             'requested_version' => self::API_VERSION,
@@ -258,7 +261,7 @@ class ShopifyClient
 
             return [
                 ...$this->orderNormalizer->normalize($node),
-                'discount_codes' => array_values(array_map(fn (array $application): array => ['code' => is_scalar($application['code'] ?? null) ? trim((string) $application['code']) : ''], $codes)),
+                'discount_codes' => array_values(array_map(fn (array $application): array => ['code' => $this->text($application['code'] ?? null)], $codes)),
             ];
         });
     }
@@ -268,7 +271,7 @@ class ShopifyClient
     {
         return $this->paginateOrderNodes('SameIpCandidates', $this->paidOrdersCreated($startDate, $endDate), map: fn (array $node): array => [
             ...$this->orderNormalizer->normalize($node),
-            'client_ip' => is_scalar($node['clientIp'] ?? null) ? trim((string) $node['clientIp']) : '',
+            'client_ip' => $this->text($node['clientIp'] ?? null),
         ]);
     }
 
@@ -456,11 +459,6 @@ class ShopifyClient
             'unidentified_lines' => $unidentified,
             'address' => ['name' => $this->nullableText($address['name'] ?? null), 'company' => $this->nullableText($address['company'] ?? null), 'street_1' => $this->nullableText($address['address1'] ?? null), 'street_2' => $this->nullableText($address['address2'] ?? null), 'city' => $this->nullableText($address['city'] ?? null), 'state' => $this->nullableText($address['provinceCode'] ?? null), 'postal_code' => $this->nullableText($address['zip'] ?? null), 'country' => $this->nullableText($address['countryCodeV2'] ?? null), 'phone' => $this->nullableText($address['phone'] ?? null)],
         ];
-    }
-
-    private function nullableText(mixed $value): ?string
-    {
-        return is_scalar($value) && trim((string) $value) !== '' ? trim((string) $value) : null;
     }
 
     /** @return list<array<string, mixed>> */

@@ -2,7 +2,9 @@
 
 namespace App\Application\Operations;
 
+use App\Models\ReportSchedule;
 use App\Models\Store;
+use App\ReportRunStatus;
 
 class DetectOperationalAnomalies
 {
@@ -97,21 +99,40 @@ class DetectOperationalAnomalies
         ];
     }
 
+    /**
+     * The state of the store's automatic core audits: "overdue" once a due run_audit schedule has not
+     * produced a completed run within an hour, "waiting" while its latest occurrence is still on time.
+     */
     private function scheduledAuditState(Store $store): string
     {
-        if (! $store->scheduled_audit_enabled
-            || $store->scheduled_audit_time === null
-            || $store->missingShopifyCredentials()
-            || $store->missingShipStationCredentials()) {
+        if ($store->missingShopifyCredentials() || $store->missingShipStationCredentials()) {
             return 'disabled';
         }
 
-        if ($store->auditJobs()->whereDate('end_date', today())->where('status', 'completed')->exists()) {
-            return 'completed';
+        $states = $store->reportSchedules()->where('tool', 'run_audit')->where('enabled', true)->get()
+            ->map(fn (ReportSchedule $schedule): string => $this->scheduleState($schedule));
+
+        foreach (['overdue', 'waiting', 'completed'] as $state) {
+            if ($states->contains($state)) {
+                return $state;
+            }
         }
 
-        $scheduledAt = today()->setTimeFromTimeString($store->scheduled_audit_time->format('H:i:s'));
+        return 'disabled';
+    }
 
-        return $scheduledAt->lte(now()->subHour()) ? 'overdue' : 'waiting';
+    private function scheduleState(ReportSchedule $schedule): string
+    {
+        $graceStart = now()->subHour();
+        if ($schedule->next_run_at !== null && $schedule->next_run_at->lte($graceStart)) {
+            return 'overdue';
+        }
+
+        $latest = $schedule->runs()->whereNotNull('scheduled_for')->latest('id')->first();
+        if ($latest === null || $latest->status === ReportRunStatus::Completed) {
+            return $latest === null ? 'waiting' : 'completed';
+        }
+
+        return $latest->isPending() && $latest->scheduled_for?->gt($graceStart) ? 'waiting' : 'overdue';
     }
 }

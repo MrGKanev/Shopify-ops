@@ -6,6 +6,7 @@ use App\Integration;
 use App\Models\ReportRun;
 use App\Models\ReportSchedule;
 use App\Models\Store;
+use App\ReportRunStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -17,7 +18,7 @@ class ScheduledReportPlan
     public function supports(ReportRun $run): bool
     {
         return $this->registry->find($run->tool)?->scheduleAction === $run->report
-            && $run->status === 'completed' && $run->result()?->truncated === false
+            && $run->status === ReportRunStatus::Completed && $run->result()?->truncated === false
             && empty($run->parameters['after'])
             && ($run->tool !== 'product_sync' || ($run->parameters['mode'] ?? null) === 'catalog');
     }

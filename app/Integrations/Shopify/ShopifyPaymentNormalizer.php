@@ -2,11 +2,15 @@
 
 namespace App\Integrations\Shopify;
 
+use App\Domain\Reports\Concerns\NormalizesText;
+
 /**
  * Normalizes Shopify refund, dispute and gift card nodes into the arrays the payment reports read.
  */
 class ShopifyPaymentNormalizer
 {
+    use NormalizesText;
+
     /**
      * @return list<array{created_at: string, note: string, total_refunded: float, transactions: list<array{kind: string, status: string, amount: float}>, refund_line_items: list<array{quantity: int, subtotal: float, line_item: array{name: string, sku: string}}>}>
      */
@@ -67,8 +71,8 @@ class ShopifyPaymentNormalizer
         $order = is_array($node['order'] ?? null) ? $node['order'] : [];
         $reason = is_array($node['reasonDetails'] ?? null) ? $node['reasonDetails'] : [];
         $amount = is_array($node['amount'] ?? null) ? $node['amount'] : [];
-        $id = is_scalar($node['legacyResourceId'] ?? null) ? trim((string) $node['legacyResourceId']) : '';
-        $orderId = is_scalar($order['legacyResourceId'] ?? null) ? trim((string) $order['legacyResourceId']) : '';
+        $id = $this->text($node['legacyResourceId'] ?? null);
+        $orderId = $this->text($order['legacyResourceId'] ?? null);
 
         return [
             'id' => ctype_digit($id) ? $id : '',

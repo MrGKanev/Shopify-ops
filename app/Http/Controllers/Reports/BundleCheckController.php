@@ -6,18 +6,14 @@ use App\Application\Exports\CsvExporter;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunBundleCheckReport;
-use App\Http\Controllers\Concerns\LogsReportFailure;
 use App\Http\Requests\DateRangeReportRequest;
 use App\Models\Store;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class BundleCheckController extends ReportController
 {
-    use LogsReportFailure;
-
     public function create(): View
     {
         return view('reports.bundle-check', $this->viewData());
@@ -37,12 +33,9 @@ class BundleCheckController extends ReportController
         if ($this->configurationError($store)) {
             return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
         }
-        try {
-            $result = $reports->completedResult($store, 'bundle_check', $report::class, [$startDate, $endDate]) ?? $report->handle($store, $startDate, $endDate);
-        } catch (Throwable $exception) {
-            $this->logFailure('Bundle check CSV export failed.', $exception, $store);
-
-            return back()->withErrors(['export' => __('reports.export_failed')]);
+        $result = $this->exportResult($reports, $store, 'bundle_check', $report::class, [$startDate, $endDate], fn () => $report->handle($store, $startDate, $endDate), 'Bundle check CSV export failed.');
+        if ($result instanceof RedirectResponse) {
+            return $result;
         }
         $rows = array_map(fn (array $row): array => [$row['order_number'], $row['created_at'], $row['order_type'], $row['missing_text'], $row['fulfillment_status'], $row['financial_status'], $row['email'], $row['total']], $result->rows);
 
@@ -63,11 +56,10 @@ class BundleCheckController extends ReportController
 
     /**
      * @param  ReportResult<array<string, mixed>>|null  $result
-     * @param  ReportResult<array<string, mixed>>|null  $result
      * @return array<string, mixed>
      */
     private function viewData(?string $startDate = null, ?string $endDate = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
     {
-        return compact('result', 'reportFailed', 'configurationError') + ['startDate' => $startDate ?? now()->subDays(30)->toDateString(), 'endDate' => $endDate ?? now()->toDateString(), 'description' => config('order-types.bundle_check_description'), 'ruleNames' => array_column(array_filter(config('order-types.rules', []), fn (mixed $rule): bool => is_array($rule) && ($rule['required_items'] ?? []) !== []), 'name')];
+        return compact('result', 'reportFailed', 'configurationError') + [...$this->dateRangeViewData($startDate, $endDate), 'description' => config('order-types.bundle_check_description'), 'ruleNames' => array_column(array_filter(config('order-types.rules', []), fn (mixed $rule): bool => is_array($rule) && ($rule['required_items'] ?? []) !== []), 'name')];
     }
 }

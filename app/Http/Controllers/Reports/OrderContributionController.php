@@ -19,8 +19,7 @@ class OrderContributionController extends ReportController
     public function store(OrderContributionRequest $request, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $start = (string) $request->validated('start_date');
-        $end = (string) $request->validated('end_date');
+        [$start, $end] = $this->dateRange($request);
         $after = $request->validated('after');
         $configurationError = $store->missingShopifyCredentials();
 
@@ -31,6 +30,6 @@ class OrderContributionController extends ReportController
      * @return array<string, mixed> */
     private function viewData(?string $start = null, ?string $end = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
     {
-        return ['startDate' => $start ?? now()->subDays(30)->toDateString(), 'endDate' => $end ?? now()->toDateString(), 'result' => $result, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError];
+        return [...$this->dateRangeViewData($start, $end), 'result' => $result, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError];
     }
 }

@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Reports;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunInventoryForecastReport;
-use App\Http\Requests\InventoryForecastRequest;
+use App\Http\Requests\ReportRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -16,7 +16,7 @@ class InventoryForecastController extends ReportController
         return view('reports.inventory-forecast', ['result' => null, 'reportFailed' => false, 'configurationError' => false]);
     }
 
-    public function store(InventoryForecastRequest $request, RunInventoryForecastReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    public function store(ReportRequest $request, RunInventoryForecastReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
         $endDate = now()->toDateString();

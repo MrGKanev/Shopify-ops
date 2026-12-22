@@ -2,11 +2,14 @@
 
 namespace App\Application\Orders;
 
+use App\Domain\Reports\Concerns\NormalizesText;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\Models\Store;
 
 class SearchOrdersByTag
 {
+    use NormalizesText;
+
     public function __construct(private readonly ShopifyOrders $shopify) {}
 
     public function handle(Store $store, string $tag, ?string $startDate, ?string $endDate): OrderTagSearchResult
@@ -46,10 +49,5 @@ class SearchOrdersByTag
             'total_price' => $this->text($order['total_price'] ?? ''),
             'currency' => $this->text($order['currency'] ?? ''),
         ];
-    }
-
-    private function text(mixed $value): string
-    {
-        return is_scalar($value) ? trim((string) $value) : '';
     }
 }

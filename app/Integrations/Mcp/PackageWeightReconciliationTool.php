@@ -3,15 +3,13 @@
 namespace App\Integrations\Mcp;
 
 use App\Application\Reports\ReconcilePackageWeights;
-use App\Models\Store;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class PackageWeightReconciliationTool extends Tool
+class PackageWeightReconciliationTool extends StoreTool
 {
     protected string $description = 'Compare locally recorded packing measurements, ShipStation shipment declarations, carrier actual weight and carrier billable weight by exact order number. Reports missing or ambiguous package evidence. No external calls.';
 
@@ -20,10 +18,9 @@ class PackageWeightReconciliationTool extends Tool
         $input = $request->validate([
             'order_number' => ['required', 'string', 'max:100', 'regex:/\A#?[a-zA-Z0-9_-]+\z/'],
             'shipment_id' => ['nullable', 'string', 'regex:/\A[0-9]{1,32}\z/'],
-            'page' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'page' => self::PAGE_RULE,
         ]);
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $store = $this->activeStore();
 
         return Response::json($reconciliation->handle($store, ltrim($input['order_number'], '#'), $input['page'] ?? 1, shipmentId: $input['shipment_id'] ?? null));
     }

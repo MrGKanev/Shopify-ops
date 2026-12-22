@@ -8,6 +8,7 @@ use App\Application\Reports\ScheduledReportPlan;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ReportScheduleRequest;
 use App\Models\ReportSchedule;
+use App\ReportRunStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -135,7 +136,7 @@ class ReportScheduleController extends Controller
     {
         $schedule = $this->resolveStore($request)->reportSchedules()->findOrFail($schedule);
         $run = $schedule->runs()->findOrFail($run);
-        abort_unless($run->status === 'completed', 404);
+        abort_unless($run->status === ReportRunStatus::Completed, 404);
         if (in_array($schedule->tool, ['shipment_backlog', 'shopify_backlog'], true)) {
             $date = $run->result()?->meta['counts']['captured_at'] ?? ($run->created_at?->toIso8601String() ?? now()->toIso8601String());
 

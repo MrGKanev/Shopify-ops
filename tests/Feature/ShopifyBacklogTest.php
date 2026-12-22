@@ -8,6 +8,7 @@ use App\Models\AuditSnapshot;
 use App\Models\ReportSchedule;
 use App\Models\Store;
 use App\Models\User;
+use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use LogicException;
 use Tests\TestCase;
@@ -118,7 +119,7 @@ class ShopifyBacklogTest extends TestCase
         $this->post(route('admin.report-schedules.run', $schedule))->assertRedirect();
 
         $run = $schedule->runs()->sole();
-        $this->assertSame('completed', $run->status);
+        $this->assertSame(ReportRunStatus::Completed, $run->status);
         $this->assertSame([], $run->arguments);
         $this->assertFalse($schedule->fresh()->enabled);
         $this->assertFalse($otherSchedule->fresh()->enabled);

@@ -6,18 +6,14 @@ use App\Application\Exports\CsvExporter;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunPostShipAddressChangeReport;
-use App\Http\Controllers\Concerns\LogsReportFailure;
 use App\Http\Requests\DateRangeReportRequest;
 use App\Models\Store;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class PostShipAddressChangeController extends ReportController
 {
-    use LogsReportFailure;
-
     public function create(): View
     {
         return view('reports.post-ship-address-changes', $this->viewData());
@@ -37,12 +33,9 @@ class PostShipAddressChangeController extends ReportController
         if ($this->configurationError($store)) {
             return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
         }
-        try {
-            $result = $reports->completedResult($store, 'post_ship_address_changes', $report::class, [$startDate, $endDate]) ?? $report->handle($store, $startDate, $endDate);
-        } catch (Throwable $exception) {
-            $this->logFailure('Post-ship address change CSV export failed.', $exception, $store);
-
-            return back()->withErrors(['export' => __('reports.export_failed')]);
+        $result = $this->exportResult($reports, $store, 'post_ship_address_changes', $report::class, [$startDate, $endDate], fn () => $report->handle($store, $startDate, $endDate), 'Post-ship address change CSV export failed.');
+        if ($result instanceof RedirectResponse) {
+            return $result;
         }
         $rows = array_map(fn (array $row): array => [$row['order_number'], $row['created_at'], $row['fulfillment_at'], $row['changed_at'], $row['mins_after_ship'], $row['email'], $row['addr_name'], $row['addr_line'], number_format((float) $row['total'], 2, '.', ''), $row['financial'], $row['fulfillment']], $result->rows);
 
@@ -63,11 +56,10 @@ class PostShipAddressChangeController extends ReportController
 
     /**
      * @param  ReportResult<array<string, mixed>>|null  $result
-     * @param  ReportResult<array<string, mixed>>|null  $result
      * @return array<string, mixed>
      */
     private function viewData(?string $startDate = null, ?string $endDate = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
     {
-        return compact('result', 'reportFailed', 'configurationError') + ['startDate' => $startDate ?? now()->subDays(30)->toDateString(), 'endDate' => $endDate ?? now()->toDateString()];
+        return compact('result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($startDate, $endDate);
     }
 }

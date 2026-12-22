@@ -6,11 +6,10 @@ use App\Models\McpKlaviyoObservation;
 use App\Models\Store;
 use App\Models\User;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class KlaviyoFlowsNeedingReviewTool extends Tool
+class KlaviyoFlowsNeedingReviewTool extends StoreTool
 {
     protected string $description = 'Review archived live Klaviyo flows with at least a 25% recipient drop or a 2 percentage point increase in the bounce share across comparable weeks. Includes sample counts and archive dates.';
 
@@ -18,9 +17,8 @@ class KlaviyoFlowsNeedingReviewTool extends Tool
 
     public function handle(): Response
     {
-        $store = request()->attributes->get('activeStore');
-        $operator = request()->user();
-        abort_unless($store instanceof Store && $operator instanceof User, 401);
+        $store = $this->activeStore();
+        $operator = $this->operator();
 
         return Response::json($this->report($store, $operator));
     }

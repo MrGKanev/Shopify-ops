@@ -19,8 +19,7 @@ class RefundTrackerController extends ReportController
     public function store(DateRangeReportRequest $request, RunRefundTrackerReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $startDate = (string) $request->validated('start_date');
-        $endDate = (string) $request->validated('end_date');
+        [$startDate, $endDate] = $this->dateRange($request);
         $shopifyConfigurationError = $store->missingShopifyCredentials();
         $shipStationConfigurationWarning = (trim((string) $store->shipstation_api_key) === '') !== (trim((string) $store->shipstation_api_secret) === '');
 
@@ -29,14 +28,10 @@ class RefundTrackerController extends ReportController
 
     /**
      * @param  ReportResult<array<string, mixed>>|null  $result
-     * @param  ReportResult<array<string, mixed>>|null  $result
      * @return array<string, mixed>
      */
     private function viewData(?string $startDate = null, ?string $endDate = null, ?ReportResult $result = null, bool $reportFailed = false, bool $shopifyConfigurationError = false, bool $shipStationConfigurationWarning = false): array
     {
-        return compact('result', 'reportFailed', 'shopifyConfigurationError', 'shipStationConfigurationWarning') + [
-            'startDate' => $startDate ?? now()->subDays(30)->toDateString(),
-            'endDate' => $endDate ?? now()->toDateString(),
-        ];
+        return compact('result', 'reportFailed', 'shopifyConfigurationError', 'shipStationConfigurationWarning') + $this->dateRangeViewData($startDate, $endDate);
     }
 }

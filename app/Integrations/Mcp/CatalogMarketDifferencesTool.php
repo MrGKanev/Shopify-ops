@@ -10,11 +10,10 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class CatalogMarketDifferencesTool extends Tool
+class CatalogMarketDifferencesTool extends StoreTool
 {
     protected string $description = 'Find differences in Shopify Catalog price or sellability across explicitly observed countries in the last 30 days. Compares the same variant and language, compares money only in the same currency, and includes observation dates.';
 
@@ -22,10 +21,9 @@ class CatalogMarketDifferencesTool extends Tool
 
     public function handle(Request $request): Response
     {
-        $input = $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
-        $store = request()->attributes->get('activeStore');
-        $operator = request()->user();
-        abort_unless($store instanceof Store && $operator instanceof User, 401);
+        $input = $request->validate(['page' => self::PAGE_RULE]);
+        $store = $this->activeStore();
+        $operator = $this->operator();
 
         return Response::json($this->report($store, $operator, (int) ($input['page'] ?? 1)));
     }

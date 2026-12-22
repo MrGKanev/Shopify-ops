@@ -7,11 +7,10 @@ use App\Models\Store;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class LocalOrdersTool extends Tool
+class LocalOrdersTool extends StoreTool
 {
     protected string $description = 'Browse the latest locally saved observation per Shopify order. Filter by exact order number, Shopify ID or observation date. No external requests. Results cover observed orders only.';
 
@@ -21,10 +20,9 @@ class LocalOrdersTool extends Tool
             'order_number' => ['nullable', 'string', 'max:100'],
             'shopify_id' => ['nullable', 'string', 'regex:/\A[0-9]{1,32}\z/'],
             'observed_since' => ['nullable', 'date_format:Y-m-d'],
-            'page' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'page' => self::PAGE_RULE,
         ]);
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $store = $this->activeStore();
 
         return Response::json($this->report($store, $input));
     }

@@ -15,14 +15,13 @@ class NoteFlagController extends ReportController
 
     public function create(): View
     {
-        return view('reports.note-flags', ['startDate' => now()->subDays(30)->toDateString(), 'endDate' => now()->toDateString(), 'keywords' => self::DEFAULT_KEYWORDS, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
+        return view('reports.note-flags', [...$this->dateRangeViewData(), 'keywords' => self::DEFAULT_KEYWORDS, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
     }
 
     public function store(NoteFlagRequest $request, RunNoteFlagReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $startDate = (string) $request->validated('start_date');
-        $endDate = (string) $request->validated('end_date');
+        [$startDate, $endDate] = $this->dateRange($request);
         $keywordsRaw = (string) $request->validated('keywords');
         $keywords = array_values(array_filter(array_map(fn (string $keyword): string => mb_strtolower(trim($keyword)), explode(',', $keywordsRaw))));
         $configurationError = $store->missingShopifyCredentials();

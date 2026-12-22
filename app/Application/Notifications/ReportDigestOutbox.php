@@ -11,6 +11,7 @@ use App\Models\ReportDigestDelivery;
 use App\Models\ReportDigestExecution;
 use App\Models\ReportRun;
 use App\Models\Store;
+use App\ReportRunStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -53,7 +54,7 @@ class ReportDigestOutbox
             $run = null;
             if ($this->notifier->hasDigestRule($store, 'operational_digest') && ! $store->reportSchedules()->where('tool', 'operational_digest')->exists()) {
                 $run = $execution?->reportRun;
-                if ($run?->status !== 'completed') {
+                if ($run?->status !== ReportRunStatus::Completed) {
                     $end = CarbonImmutable::now($store->shopTimezone());
                     $policy = $store->operationalDigestPolicy();
                     $start = $end->subDays($policy['lookback_days'] - 1)->toDateString();
@@ -104,13 +105,13 @@ class ReportDigestOutbox
         $run = $execution->reportRun;
         $sections = $execution->sections;
         if ($run !== null && $this->notifier->hasDigestRule($store, 'operational_digest')) {
-            if ($run->status === 'queued') {
+            if ($run->status === ReportRunStatus::Queued) {
                 RunQueuedReport::dispatchSync($run->id);
             }
-            if ($run->refresh()->status === 'running') {
-                ReportRun::query()->whereKey($run->id)->where('status', 'running')->where('started_at', '<=', now()->subMinutes(self::RETRY_MINUTES))
-                    ->update(['status' => 'failed', 'finished_at' => now()]);
-                if ($run->refresh()->status === 'running') {
+            if ($run->refresh()->status === ReportRunStatus::Running) {
+                ReportRun::query()->whereKey($run->id)->where('status', ReportRunStatus::Running)->where('started_at', '<=', now()->subMinutes(self::RETRY_MINUTES))
+                    ->update(['status' => ReportRunStatus::Failed, 'finished_at' => now()]);
+                if ($run->refresh()->status === ReportRunStatus::Running) {
                     return;
                 }
             }
@@ -119,7 +120,7 @@ class ReportDigestOutbox
                 $sections[] = ['tool' => 'operational_digest', 'rows' => count($result->rows), 'summary' => $result->meta, 'snapshot_url' => route('saved-reports.show', $run->id)];
             }
         } elseif ($run !== null) {
-            ReportRun::query()->whereKey($run->id)->where('status', 'queued')->update(['status' => 'failed', 'finished_at' => now()]);
+            ReportRun::query()->whereKey($run->id)->where('status', ReportRunStatus::Queued)->update(['status' => ReportRunStatus::Failed, 'finished_at' => now()]);
         }
 
         DB::transaction(function () use ($execution, $revision, $reportRunId, $sections): void {
@@ -175,8 +176,8 @@ class ReportDigestOutbox
             }
 
             // Preserve the saved result and remaining sections for recovery.
-            ReportRun::query()->whereKey($reportRunId)->where('status', 'running')->update(['status' => 'failed', 'finished_at' => now()]);
-            if ($current->sections === [] && $current->reportRun?->status === 'failed') {
+            ReportRun::query()->whereKey($reportRunId)->where('status', ReportRunStatus::Running)->update(['status' => ReportRunStatus::Failed, 'finished_at' => now()]);
+            if ($current->sections === [] && $current->reportRun?->status === ReportRunStatus::Failed) {
                 $current->update(['status' => 'empty', 'retry_at' => null]);
                 $store->releaseReportDigest($current->day);
 

@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Reports;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunOperationalDigest;
-use App\Http\Requests\FulfillmentSlaRequest;
+use App\Http\Requests\DateRangeDaysThresholdRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -20,7 +20,7 @@ class OperationalDigestController extends ReportController
         return view('reports.operational-digest', $this->viewData(now($store->shopTimezone())->subDays($policy['lookback_days'] - 1)->toDateString(), now($store->shopTimezone())->toDateString(), $policy['sla_days']));
     }
 
-    public function store(FulfillmentSlaRequest $request, QueuedReportRunner $reports): View|RedirectResponse
+    public function store(DateRangeDaysThresholdRequest $request, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
         $start = $request->validated('start_date');

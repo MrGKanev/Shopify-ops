@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Application\Reports\ReportResult;
 use App\Models\Concerns\BelongsToStore;
+use App\ReportRunStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
@@ -13,8 +14,6 @@ use Illuminate\Support\Facades\Crypt;
  * One queued execution of a report and, once finished, its JSON result.
  *
  * The result holds customer data, so it is stored compressed and encrypted.
- *
- * @return ReportResult<array<string, mixed>>|null
  */
 #[Fillable(['store_id', 'user_id', 'tool', 'report', 'arguments', 'arguments_hash', 'start_date', 'end_date', 'status', 'started_at', 'finished_at'])]
 #[Hidden(['result'])]
@@ -24,12 +23,12 @@ class ReportRun extends Model
 
     public function isPending(): bool
     {
-        return in_array($this->status, ['queued', 'running'], true);
+        return $this->status->isPending();
     }
 
     public function hasFailed(): bool
     {
-        return $this->status === 'failed';
+        return $this->status === ReportRunStatus::Failed;
     }
 
     /** @param ReportResult<array<string, mixed>> $result */
@@ -37,7 +36,7 @@ class ReportRun extends Model
     {
         $this->forceFill([
             'result' => Crypt::encryptString(base64_encode((string) gzcompress(json_encode($result->toArray(), JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)))),
-            'status' => 'completed',
+            'status' => ReportRunStatus::Completed,
             'failure_reason' => null,
             'finished_at' => now(),
         ])->save();
@@ -50,7 +49,7 @@ class ReportRun extends Model
      */
     public function result(): ?ReportResult
     {
-        if ($this->status !== 'completed' || ! is_string($this->result)) {
+        if ($this->status !== ReportRunStatus::Completed || ! is_string($this->result)) {
             return null;
         }
 
@@ -62,6 +61,7 @@ class ReportRun extends Model
     protected function casts(): array
     {
         return [
+            'status' => ReportRunStatus::class,
             'arguments' => 'array',
             'parameters' => 'array',
             'scheduled_for' => 'immutable_datetime',

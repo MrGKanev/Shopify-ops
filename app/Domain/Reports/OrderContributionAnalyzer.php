@@ -2,8 +2,12 @@
 
 namespace App\Domain\Reports;
 
+use App\Domain\Reports\Concerns\NormalizesText;
+
 class OrderContributionAnalyzer
 {
+    use NormalizesText;
+
     /**
      * @param  array<string, mixed>  $order
      * @param  array<string, mixed>|null  $analytics
@@ -166,10 +170,5 @@ class OrderContributionAnalyzer
     private function money(mixed $money, string $currency): ?float
     {
         return is_array($money) && ($money['currencyCode'] ?? null) === $currency ? $this->amount($money['amount'] ?? null) : null;
-    }
-
-    private function text(mixed $value): string
-    {
-        return is_scalar($value) ? trim((string) $value) : '';
     }
 }

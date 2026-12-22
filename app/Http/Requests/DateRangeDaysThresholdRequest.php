@@ -6,7 +6,10 @@ use App\Http\Requests\Concerns\AuthorizesRunAudits;
 use App\Http\Requests\Concerns\HasDateRangeRules;
 use Illuminate\Foundation\Http\FormRequest;
 
-class FulfillmentSlaRequest extends FormRequest
+/**
+ * Shared request for reports that take a start/end date range and a threshold of 1–365 days.
+ */
+class DateRangeDaysThresholdRequest extends FormRequest
 {
     use AuthorizesRunAudits, HasDateRangeRules;
 

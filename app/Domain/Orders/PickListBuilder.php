@@ -2,8 +2,12 @@
 
 namespace App\Domain\Orders;
 
+use App\Domain\Reports\Concerns\NormalizesText;
+
 class PickListBuilder
 {
+    use NormalizesText;
+
     public const COLUMNS = ['location' => 'Bin', 'sku' => 'SKU', 'name' => 'Item', 'options' => 'Variant', 'quantity' => 'Qty', 'orders' => 'Orders', 'image' => 'Image'];
 
     public const DEFAULT_COLUMNS = ['location', 'sku', 'name', 'options', 'quantity', 'orders'];
@@ -73,10 +77,5 @@ class PickListBuilder
         return collect(is_array($options) ? $options : [])->filter(fn (mixed $option): bool => is_array($option))
             ->map(fn (array $option): string => $this->text($option['name'] ?? '').': '.$this->text($option['value'] ?? ''))
             ->filter(fn (string $option): bool => $option !== ': ')->implode(', ');
-    }
-
-    private function text(mixed $value): string
-    {
-        return is_scalar($value) ? trim((string) $value) : '';
     }
 }

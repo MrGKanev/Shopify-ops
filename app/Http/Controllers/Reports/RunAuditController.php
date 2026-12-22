@@ -2,21 +2,19 @@
 
 namespace App\Http\Controllers\Reports;
 
+use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunAudit;
-use App\Http\Controllers\Concerns\LogsReportFailure;
 use App\Http\Requests\DateRangeReportRequest;
-use App\Jobs\RunAuditJob;
-use App\Models\AuditJob;
+use App\Jobs\RunQueuedReport;
 use App\Models\Store;
+use App\ReportRunStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 use Throwable;
 
 class RunAuditController extends ReportController
 {
-    use LogsReportFailure;
-
     public function create(): View
     {
         return view('reports.run-audit', $this->viewData());
@@ -40,18 +38,23 @@ class RunAuditController extends ReportController
         return view('reports.run-audit', $this->viewData($start, $end, $result, $reportFailed, $configurationError));
     }
 
-    public function queue(DateRangeReportRequest $request): RedirectResponse
+    public function queue(DateRangeReportRequest $request, QueuedReportRunner $reports): RedirectResponse
     {
         [$store, $start, $end] = $this->context($request);
         if ($this->configurationError($store)) {
             return back()->withErrors(['queue' => __('reports.integration_credentials_required')]);
         }
-        $pending = AuditJob::where('store_id', $store->getKey())->where('start_date', $start)->where('end_date', $end)->whereIn('status', ['queued', 'running'])->exists();
-        if ($pending) {
+        $run = $reports->createAuditRun($store, $start, $end, $request->user()?->getAuthIdentifier());
+        if ($run === null) {
             return back()->with('status', __('reports.audit_already_queued'));
         }
-        $auditJob = AuditJob::create(['store_id' => $store->getKey(), 'start_date' => $start, 'end_date' => $end]);
-        RunAuditJob::dispatch($store->getKey(), $start, $end, $auditJob->getKey());
+        try {
+            $run->forceFill(['parameters' => $request->validated()])->save();
+            RunQueuedReport::dispatch($run->getKey());
+        } catch (Throwable $exception) {
+            $store->reportRuns()->whereKey($run->getKey())->where('status', ReportRunStatus::Queued)->update(['status' => ReportRunStatus::Failed, 'finished_at' => now()]);
+            throw $exception;
+        }
         activity('operator-actions')->causedBy($request->user())->performedOn($store)
             ->withProperties(['start_date' => $start, 'end_date' => $end])->log('queue_audit');
 
@@ -75,6 +78,6 @@ class RunAuditController extends ReportController
      */
     private function viewData(?string $start = null, ?string $end = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
     {
-        return compact('result', 'reportFailed', 'configurationError') + ['startDate' => $start ?? now()->subDays(30)->toDateString(), 'endDate' => $end ?? now()->toDateString()];
+        return compact('result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($start, $end);
     }
 }

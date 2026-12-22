@@ -5,26 +5,23 @@ namespace App\Integrations\Mcp;
 use App\Application\Orders\LoadOrderForRemediation;
 use App\Application\Orders\RecordOrderObservation;
 use App\Models\OrderObservation;
-use App\Models\Store;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Throwable;
 
 #[IsReadOnly]
-class OrderLookupTool extends Tool
+class OrderLookupTool extends StoreTool
 {
     protected string $description = 'Read a Shopify order summary from the token store. Set local_only=true to read the latest saved observation without contacting Shopify. Live results are saved locally.';
 
     public function handle(Request $request, LoadOrderForRemediation $orders, RecordOrderObservation $observations): Response
     {
         $input = $request->validate(['order_number' => ['required', 'string', 'max:100'], 'local_only' => ['nullable', 'boolean']]);
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $store = $this->activeStore();
         if ($input['local_only'] ?? false) {
             $number = ltrim(trim($input['order_number']), '#');
             $observation = OrderObservation::query()->where('store_id', $store->id)->where('order_number', $number)

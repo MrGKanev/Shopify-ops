@@ -20,7 +20,7 @@ class CaptureShipmentBacklogsTest extends TestCase
     public function test_manual_capture_is_independent_of_legacy_automation_and_preserves_first_observation(): void
     {
         $this->travelTo('2026-10-23 16:15:00 UTC');
-        $store = Store::factory()->create(['scheduled_audit_enabled' => false, 'store_number' => '42', 'shopify_timezone' => 'Europe/Sofia']);
+        $store = Store::factory()->create(['store_number' => '42', 'shopify_timezone' => 'Europe/Sofia']);
         Http::fake(['ssapi.shipstation.com/orders*' => function (Request $request) {
             $this->assertSame('42', (string) $request['storeId']);
 

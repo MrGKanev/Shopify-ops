@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
+use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ShipStationFixtures;
@@ -25,7 +26,7 @@ class ShipmentReportTenantIsolationTest extends TestCase
 
         $response->assertSeeText('The integration returned an unexpected response.')->assertDontSeeText('PRIVATE-CARRIER');
         $run = $store->reportRuns()->where('tool', $tool)->sole();
-        $this->assertSame('failed', $run->status);
+        $this->assertSame(ReportRunStatus::Failed, $run->status);
         $this->assertNull($run->result());
         $this->assertDatabaseHas('run_logs', ['store_id' => $store->id, 'tool' => $tool, 'status' => 'error', 'rows_found' => 0]);
     }
@@ -57,7 +58,7 @@ class ShipmentReportTenantIsolationTest extends TestCase
 
         $this->actingAs($operator)->post(route('reports.'.$slug.'.store'), ['start_date' => '2026-06-01', 'end_date' => '2026-06-30', 'threshold' => 15])->assertSeeText('could not be completed');
 
-        $this->assertSame('failed', $store->reportRuns()->where('tool', $tool)->sole()->status);
+        $this->assertSame(ReportRunStatus::Failed, $store->reportRuns()->where('tool', $tool)->sole()->status);
     }
 
     public static function reports(): array

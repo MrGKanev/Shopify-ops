@@ -8,11 +8,10 @@ use App\Models\User;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class CatalogChangesTool extends Tool
+class CatalogChangesTool extends StoreTool
 {
     protected string $description = 'Read archived Shopify Catalog variant price and sellability changes within comparable scopes for the last seven store-local calendar days. Includes archive availability and the most recent saved observation.';
 
@@ -20,10 +19,9 @@ class CatalogChangesTool extends Tool
 
     public function handle(Request $request): Response
     {
-        $input = $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
-        $store = request()->attributes->get('activeStore');
-        $operator = request()->user();
-        abort_unless($store instanceof Store && $operator instanceof User, 401);
+        $input = $request->validate(['page' => self::PAGE_RULE]);
+        $store = $this->activeStore();
+        $operator = $this->operator();
 
         return Response::json($this->report($store, $operator, (int) ($input['page'] ?? 1)));
     }

@@ -13,14 +13,13 @@ class FraudRiskController extends ReportController
 {
     public function create(): View
     {
-        return view('reports.fraud-risk', ['startDate' => now()->subDays(30)->toDateString(), 'endDate' => now()->toDateString(), 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
+        return view('reports.fraud-risk', [...$this->dateRangeViewData(), 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
     }
 
     public function store(DateRangeReportRequest $request, RunFraudRiskReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $startDate = (string) $request->validated('start_date');
-        $endDate = (string) $request->validated('end_date');
+        [$startDate, $endDate] = $this->dateRange($request);
         $configurationError = $store->missingShopifyCredentials();
 
         return $this->runQueued($reports, $request, $store, $configurationError, 'fraud_risk', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $failed) => view('reports.fraud-risk', ['startDate' => $startDate, 'endDate' => $endDate, 'result' => $result, 'reportFailed' => $failed, 'configurationError' => $configurationError]));

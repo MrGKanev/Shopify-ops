@@ -19,8 +19,7 @@ class TagAuditController extends ReportController
     public function store(DateRangeReportRequest $request, RunTagAuditReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $startDate = (string) $request->validated('start_date');
-        $endDate = (string) $request->validated('end_date');
+        [$startDate, $endDate] = $this->dateRange($request);
         $configurationError = $store->missingShopifyCredentials();
 
         return $this->runQueued($reports, $request, $store, $configurationError, 'tag_audit', $report::class, [$startDate, $endDate, now()->subDays(90)->toDateString()], $startDate, $endDate, fn (?ReportResult $result, bool $failed) => view('reports.tag-audit', ['startDate' => $startDate, 'endDate' => $endDate, 'result' => $result, 'reportFailed' => $failed, 'configurationError' => $configurationError]));

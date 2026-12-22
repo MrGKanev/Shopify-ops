@@ -2,8 +2,12 @@
 
 namespace App\Domain\Reports;
 
+use App\Domain\Reports\Concerns\NormalizesText;
+
 class DeliveryExceptionAnalyzer
 {
+    use NormalizesText;
+
     /**
      * @param  list<array<string, mixed>>  $shipments
      * @return list<array{fingerprint:string,reference:string,title:string,priority:string,days:int,resolved:bool,payload:array<string,mixed>}>
@@ -13,7 +17,7 @@ class DeliveryExceptionAnalyzer
         $rows = [];
 
         foreach ($shipments as $shipment) {
-            $shipDate = is_scalar($shipment['shipDate'] ?? null) ? trim((string) $shipment['shipDate']) : '';
+            $shipDate = $this->text($shipment['shipDate'] ?? null);
             $shippedAt = $shipDate !== '' ? strtotime($shipDate) : false;
             if ($shippedAt === false || $shippedAt > $now) {
                 continue;

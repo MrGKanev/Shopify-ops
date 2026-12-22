@@ -2,10 +2,13 @@
 
 namespace App\Domain\Reports;
 
+use App\Domain\Reports\Concerns\NormalizesText;
 use CommerceGuys\Addressing\Country\CountryRepository;
 
 class CustomsReadinessAnalyzer
 {
+    use NormalizesText;
+
     private const string DISCOUNTED = 'The price paid after discounts is lower than the original price; confirm which value should be declared.';
 
     public function __construct(private readonly CountryRepository $countries = new CountryRepository) {}
@@ -314,10 +317,5 @@ class CustomsReadinessAnalyzer
     private function positive(mixed $value): ?float
     {
         return is_numeric($value) && is_finite((float) $value) && (float) $value > 0 ? (float) $value : null;
-    }
-
-    private function text(mixed $value): string
-    {
-        return is_scalar($value) ? trim((string) $value) : '';
     }
 }

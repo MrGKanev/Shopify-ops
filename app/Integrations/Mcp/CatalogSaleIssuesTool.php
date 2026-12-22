@@ -7,11 +7,10 @@ use App\Models\User;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class CatalogSaleIssuesTool extends Tool
+class CatalogSaleIssuesTool extends StoreTool
 {
     protected string $description = 'List variants with missing or invalid prices or unreported sellability in the latest observed Shopify Catalog markets in the last 30 days. Explicit unavailability is a known value.';
 
@@ -19,10 +18,9 @@ class CatalogSaleIssuesTool extends Tool
 
     public function handle(Request $request): Response
     {
-        $input = $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
-        $store = request()->attributes->get('activeStore');
-        $operator = request()->user();
-        abort_unless($store instanceof Store && $operator instanceof User, 401);
+        $input = $request->validate(['page' => self::PAGE_RULE]);
+        $store = $this->activeStore();
+        $operator = $this->operator();
 
         return Response::json($this->report($store, $operator, (int) ($input['page'] ?? 1)));
     }

@@ -6,6 +6,7 @@ use App\Models\ShipmentMovementObservation;
 use App\Models\ShippingBillingEntry;
 use App\Models\Store;
 use App\Models\WarehouseReceipt;
+use App\ReportRunStatus;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +46,7 @@ class LocalOperationsRollups
             ->groupBy('observations.carrier', 'checks.classification')
             ->orderBy('observations.carrier')->orderBy('checks.classification')->get()
             ->map(fn (object $row): array => ['carrier' => $row->carrier, 'status' => $row->classification, 'count' => (int) $row->total]);
-        $slaRun = $store->reportRuns()->where('tool', 'fulfillment_sla')->where('status', 'completed')
+        $slaRun = $store->reportRuns()->where('tool', 'fulfillment_sla')->where('status', ReportRunStatus::Completed)
             ->where('finished_at', '>=', $from)->where('finished_at', '<', $until)
             ->latest('finished_at')->latest('id')->first();
         $sla = $slaRun?->result();

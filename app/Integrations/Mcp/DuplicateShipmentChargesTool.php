@@ -10,11 +10,10 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class DuplicateShipmentChargesTool extends Tool
+class DuplicateShipmentChargesTool extends StoreTool
 {
     protected string $description = 'Find orders with multiple locally observed non-voided labels and shipments with multiple imported base label charges in the last 30 days. Shows refunds net of reversals. These are review candidates.';
 
@@ -22,9 +21,8 @@ class DuplicateShipmentChargesTool extends Tool
 
     public function handle(Request $request): Response
     {
-        $input = $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $input = $request->validate(['page' => self::PAGE_RULE]);
+        $store = $this->activeStore();
 
         return Response::json($this->report($store, (int) ($input['page'] ?? 1)));
     }

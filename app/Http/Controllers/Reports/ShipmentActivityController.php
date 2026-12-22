@@ -6,7 +6,6 @@ use App\Application\Exports\CsvExporter;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunShipmentActivityReport;
-use App\Http\Controllers\Concerns\LogsReportFailure;
 use App\Http\Requests\DateRangeReportRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,8 +15,6 @@ use Throwable;
 
 class ShipmentActivityController extends ReportController
 {
-    use LogsReportFailure;
-
     public function create(Request $request): View
     {
         $today = now($this->resolveStore($request)->shopTimezone());
@@ -28,8 +25,7 @@ class ShipmentActivityController extends ReportController
     public function store(DateRangeReportRequest $request, RunShipmentActivityReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $startDate = (string) $request->validated('start_date');
-        $endDate = (string) $request->validated('end_date');
+        [$startDate, $endDate] = $this->dateRange($request);
         $report->assertPeriod($store, $startDate, $endDate);
         $configurationError = $store->missingShopifyCredentials();
         if ($request->isMethod('GET') && $request->input('report_run') !== null) {
@@ -45,8 +41,7 @@ class ShipmentActivityController extends ReportController
     public function export(DateRangeReportRequest $request, RunShipmentActivityReport $report, QueuedReportRunner $reports, CsvExporter $csv): StreamedResponse|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $startDate = (string) $request->validated('start_date');
-        $endDate = (string) $request->validated('end_date');
+        [$startDate, $endDate] = $this->dateRange($request);
         $report->assertPeriod($store, $startDate, $endDate);
         $result = $reports->completedResult($store, 'shipment_activity', $report::class, [$startDate, $endDate]);
         if ($result === null && $store->missingShopifyCredentials()) {

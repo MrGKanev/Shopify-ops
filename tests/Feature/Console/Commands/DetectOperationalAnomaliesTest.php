@@ -2,11 +2,15 @@
 
 namespace Tests\Feature\Console\Commands;
 
+use App\Application\Reports\RunAudit;
 use App\IssuePriority;
 use App\IssueStatus;
 use App\Models\OperationalIssue;
+use App\Models\ReportRun;
+use App\Models\ReportSchedule;
 use App\Models\Store;
 use App\Models\WebhookEvent;
+use App\ReportRunStatus;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -79,31 +83,31 @@ class DetectOperationalAnomaliesTest extends TestCase
         $this->assertTrue($event->withoutOverlapping);
     }
 
-    public function test_it_flags_a_missed_scheduled_audit_and_resolves_it_after_success(): void
+    public function test_it_flags_a_scheduled_audit_that_was_not_dispatched_and_resolves_it_after_success(): void
     {
         $this->travelTo(Carbon::parse('2026-09-15 11:05:00'));
-        $store = Store::factory()->create(['scheduled_audit_enabled' => true, 'scheduled_audit_time' => '09:00']);
+        $schedule = $this->auditSchedule(Carbon::parse('2026-09-15 09:00:00'));
+        $store = $schedule->store;
         $this->artisan('operations:detect-anomalies')->assertSuccessful();
 
         $issue = $store->operationalIssues()->where('reference', 'scheduled_audit_stale')->sole();
         $this->assertSame(IssueStatus::Open, $issue->status);
         $this->assertSame('Scheduled audit has not completed', $issue->title);
 
-        $this->travelTo(Carbon::parse('2026-09-16 01:05:00'));
-        $this->artisan('operations:detect-anomalies')->assertSuccessful();
-        $this->assertSame(IssueStatus::Open, $issue->fresh()->status);
-
-        $this->travelTo(Carbon::parse('2026-09-16 10:05:00'));
-        $store->auditJobs()->create(['status' => 'completed', 'start_date' => today()->subDays(30), 'end_date' => today(), 'finished_at' => now()]);
+        $this->travelTo(Carbon::parse('2026-09-15 11:20:00'));
+        $this->scheduledRun($schedule, ReportRunStatus::Completed, Carbon::parse('2026-09-15 09:00:00'));
+        $schedule->update(['next_run_at' => Carbon::parse('2026-09-16 09:00:00')]);
         $this->artisan('operations:detect-anomalies')->assertSuccessful();
 
         $this->assertSame(IssueStatus::Resolved, $issue->fresh()->status);
     }
 
-    public function test_it_does_not_flag_an_early_morning_audit_before_its_scheduled_time(): void
+    public function test_it_waits_for_a_recent_scheduled_audit_and_flags_it_once_it_stalls(): void
     {
-        $this->travelTo(Carbon::parse('2026-09-15 00:05:00'));
-        $store = Store::factory()->create(['scheduled_audit_enabled' => true, 'scheduled_audit_time' => '00:30']);
+        $this->travelTo(Carbon::parse('2026-09-15 00:35:00'));
+        $schedule = $this->auditSchedule(Carbon::parse('2026-09-16 00:30:00'));
+        $store = $schedule->store;
+        $this->scheduledRun($schedule, ReportRunStatus::Running, Carbon::parse('2026-09-15 00:30:00'));
 
         $this->artisan('operations:detect-anomalies')->assertSuccessful();
         $this->assertFalse($store->operationalIssues()->where('reference', 'scheduled_audit_stale')->exists());
@@ -111,5 +115,34 @@ class DetectOperationalAnomaliesTest extends TestCase
         $this->travelTo(Carbon::parse('2026-09-15 01:35:00'));
         $this->artisan('operations:detect-anomalies')->assertSuccessful();
         $this->assertTrue($store->operationalIssues()->where('reference', 'scheduled_audit_stale')->exists());
+    }
+
+    public function test_a_failed_scheduled_audit_is_flagged_and_a_paused_schedule_is_not(): void
+    {
+        $this->travelTo(Carbon::parse('2026-09-15 12:00:00'));
+        $schedule = $this->auditSchedule(Carbon::parse('2026-09-16 09:00:00'));
+        $this->scheduledRun($schedule, ReportRunStatus::Failed, Carbon::parse('2026-09-15 09:00:00'));
+        $paused = $this->auditSchedule(Carbon::parse('2026-09-14 09:00:00'), enabled: false);
+
+        $this->artisan('operations:detect-anomalies')->assertSuccessful();
+
+        $this->assertTrue($schedule->store->operationalIssues()->where('reference', 'scheduled_audit_stale')->exists());
+        $this->assertFalse($paused->store->operationalIssues()->where('reference', 'scheduled_audit_stale')->exists());
+    }
+
+    private function auditSchedule(Carbon $nextRunAt, bool $enabled = true): ReportSchedule
+    {
+        return ReportSchedule::factory()->create(['tool' => 'run_audit', 'name' => 'Run Audit', 'uses_date_range' => true, 'enabled' => $enabled, 'next_run_at' => $nextRunAt]);
+    }
+
+    private function scheduledRun(ReportSchedule $schedule, ReportRunStatus $status, Carbon $scheduledFor): ReportRun
+    {
+        $run = $schedule->store->reportRuns()->create([
+            'tool' => 'run_audit', 'report' => RunAudit::class, 'arguments' => [], 'arguments_hash' => hash('sha256', (string) $scheduledFor),
+            'status' => $status, 'started_at' => $scheduledFor, 'finished_at' => $status->isPending() ? null : now(),
+        ]);
+        $run->forceFill(['report_schedule_id' => $schedule->id, 'scheduled_for' => $scheduledFor])->save();
+
+        return $run;
     }
 }

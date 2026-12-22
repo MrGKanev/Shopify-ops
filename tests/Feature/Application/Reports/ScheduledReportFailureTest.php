@@ -9,6 +9,7 @@ use App\Jobs\RunQueuedReport;
 use App\Models\ReportSchedule;
 use App\Models\Store;
 use App\Models\User;
+use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Context;
@@ -37,7 +38,7 @@ class ScheduledReportFailureTest extends TestCase
         }
 
         $run = $schedule->runs()->sole();
-        $this->assertSame('failed', $run->status);
+        $this->assertSame(ReportRunStatus::Failed, $run->status);
         $this->assertNotNull($run->finished_at);
         $this->assertNull($run->failure_reason);
         $this->assertSame('failed', $schedule->fresh()->last_run_status);
@@ -63,7 +64,7 @@ class ScheduledReportFailureTest extends TestCase
 
         (new RunQueuedReport($run->id))->handle(app(RecordRun::class));
 
-        $this->assertSame('failed', $run->fresh()->status);
+        $this->assertSame(ReportRunStatus::Failed, $run->fresh()->status);
         $this->assertNull($run->fresh()->result());
         $this->assertSame('failed', $schedule->fresh()->last_run_status);
         $this->assertSame('keep-me', Context::get('request-marker'));
@@ -90,7 +91,7 @@ class ScheduledReportFailureTest extends TestCase
 
         (new RunQueuedReport($run->id))->handle(app(RecordRun::class));
 
-        $this->assertSame('cancelled', $run->fresh()->status);
+        $this->assertSame(ReportRunStatus::Cancelled, $run->fresh()->status);
         $this->assertSame('completed', $foreign->fresh()->last_run_status);
         $this->assertNull($schedule->fresh()->last_run_status);
         $this->assertDatabaseCount('run_logs', 0);
@@ -110,7 +111,7 @@ class ScheduledReportFailureTest extends TestCase
         $this->travel(1)->hour();
         $job->failed(new RuntimeException('duplicate failure'));
 
-        $this->assertSame('failed', $run->fresh()->status);
+        $this->assertSame(ReportRunStatus::Failed, $run->fresh()->status);
         $this->assertSame('2026-10-25 12:00:00', $run->fresh()->finished_at->format('Y-m-d H:i:s'));
         $this->assertSame('2026-10-25 12:00:00', $schedule->fresh()->last_finished_at->format('Y-m-d H:i:s'));
         $this->assertNull($schedule->fresh()->last_run_error);
@@ -134,7 +135,7 @@ class ScheduledReportFailureTest extends TestCase
         $job->failed(new RuntimeException('late-worker-error'));
         $job->handle(app(RecordRun::class));
 
-        $this->assertSame($status, $run->fresh()->status);
+        $this->assertSame($status, $run->fresh()->status->value);
         $this->assertSame($original, $run->fresh()->getRawOriginal('result'));
         $this->assertSame('2026-10-25 12:00:00', $run->fresh()->finished_at->format('Y-m-d H:i:s'));
         $this->assertDatabaseCount('run_logs', 0);

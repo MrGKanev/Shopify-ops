@@ -13,7 +13,7 @@ class TaxAuditController extends ReportController
 {
     public function create(): View
     {
-        return view('reports.tax-audit', ['startDate' => now()->subDays(30)->toDateString(), 'endDate' => now()->toDateString(), 'minimum' => 5, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
+        return view('reports.tax-audit', [...$this->dateRangeViewData(), 'minimum' => 5, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
     }
 
     public function store(TaxAuditRequest $request, RunTaxAuditReport $report, QueuedReportRunner $reports): View|RedirectResponse

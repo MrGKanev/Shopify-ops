@@ -7,18 +7,14 @@ use App\Application\Orders\OperationalFieldExportColumns;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunNoTrackingReport;
-use App\Http\Controllers\Concerns\LogsReportFailure;
 use App\Http\Requests\NoTrackingRequest;
 use App\Models\Store;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class NoTrackingController extends ReportController
 {
-    use LogsReportFailure;
-
     public function create(): View
     {
         return view('reports.no-tracking', $this->viewData());
@@ -38,12 +34,9 @@ class NoTrackingController extends ReportController
         if ($this->configurationError($store)) {
             return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
         }
-        try {
-            $result = $reports->completedResult($store, 'no_tracking', $report::class, [$start, $end, $threshold]) ?? $report->handle($store, $start, $end, $threshold);
-        } catch (Throwable $exception) {
-            $this->logFailure('No-tracking CSV export failed.', $exception, $store);
-
-            return back()->withErrors(['export' => __('reports.export_failed')]);
+        $result = $this->exportResult($reports, $store, 'no_tracking', $report::class, [$start, $end, $threshold], fn () => $report->handle($store, $start, $end, $threshold), 'No-tracking CSV export failed.');
+        if ($result instanceof RedirectResponse) {
+            return $result;
         }
         $extra = $request->boolean('operational_fields') ? $operationalFields->handle($store, array_column($result->rows, 'order_number')) : ['headers' => [], 'cells' => [], 'fallback' => []];
         $rows = [];
@@ -70,11 +63,10 @@ class NoTrackingController extends ReportController
 
     /**
      * @param  ReportResult<array<string, mixed>>|null  $result
-     * @param  ReportResult<array<string, mixed>>|null  $result
      * @return array<string, mixed>
      */
     private function viewData(?string $start = null, ?string $end = null, int $threshold = 24, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
     {
-        return compact('threshold', 'result', 'reportFailed', 'configurationError') + ['startDate' => $start ?? now()->subDays(30)->toDateString(), 'endDate' => $end ?? now()->toDateString()];
+        return compact('threshold', 'result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($start, $end);
     }
 }

@@ -11,12 +11,11 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Spatie\Activitylog\Models\Activity;
 
 #[IsReadOnly]
-class OrderTimelineTool extends Tool
+class OrderTimelineTool extends StoreTool
 {
     private const SOURCES = ['shopify', 'shipstation_push', 'shipment_movement', 'shipment_transition', 'packing', 'package_measurement', 'case', 'case_entry'];
 
@@ -26,10 +25,9 @@ class OrderTimelineTool extends Tool
     {
         $input = $request->validate([
             'order_number' => ['required', 'string', 'max:100', 'regex:/\A#?[a-zA-Z0-9_-]+\z/'],
-            'page' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'page' => self::PAGE_RULE,
         ]);
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $store = $this->activeStore();
 
         $number = ltrim($input['order_number'], '#');
         $events = $this->events($store, $number);

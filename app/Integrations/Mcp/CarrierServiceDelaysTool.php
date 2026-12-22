@@ -5,18 +5,16 @@ namespace App\Integrations\Mcp;
 use App\Models\ShipmentMovementObservation;
 use App\Models\Store;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class CarrierServiceDelaysTool extends Tool
+class CarrierServiceDelaysTool extends StoreTool
 {
     protected string $description = 'Show median hours from label creation to first carrier scan and from carrier acceptance to confirmed delivery, grouped by carrier and service. Reports separate sample counts from the last 30 days of local checks.';
 
     public function handle(): Response
     {
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $store = $this->activeStore();
 
         return Response::json($this->report($store));
     }

@@ -1027,7 +1027,6 @@
     "Leave blank to keep the current secret.": "Оставете празно, за да запазите текущата тайна.",
     "Leave blank to keep the current token.": "Оставете празно, за да запазите текущия токен.",
     "Load timeline": "Зареди хронологията",
-    "Local run time": "Местен час за изпълнение",
     "Log only (no real email)": "Само запис в журнала (без реален имейл)",
     "Look up 1–30 orders and their actual ShipStation shipments.": "Потърси 1–30 поръчки и съответните им пратки в ShipStation.",
     "Look up 1–50 order numbers live in Shopify, ShipStation, or both. Separate numbers with spaces, commas, or new lines.": "Потърси на живо 1–50 номера на поръчки в Shopify, ShipStation или и двете системи. Раздели номерата с интервал, запетая или нов ред.",
@@ -1099,7 +1098,6 @@
     "Risk score": "Оценка на риска",
     "Run a live Spot-check": "Стартирай проверка на живо",
     "Run spot-check": "Стартирай проверката",
-    "Run the core audit automatically every day": "Изпълнявай основния одит автоматично всеки ден",
     "SMTP": "SMTP",
     "SMTP delivery": "Доставка чрез SMTP",
     "SMTP encryption": "SMTP криптиране",
@@ -3272,5 +3270,6 @@
     "Shopify Payments payouts could not be read completely.": "Изплащанията от Shopify Payments не можаха да бъдат прочетени изцяло.",
     "Shopify Payments balance events could not be read completely.": "Движенията по баланса на Shopify Payments не можаха да бъдат прочетени изцяло.",
     "No confirmed amounts for this period.": "Няма потвърдени суми за този период.",
-    "No confirmed events for this period.": "Няма потвърдени събития за този период."
+    "No confirmed events for this period.": "Няма потвърдени събития за този период.",
+    "Automatic audits run from Report schedules.": "Автоматичните одити се изпълняват от „Графици за отчети“."
 }

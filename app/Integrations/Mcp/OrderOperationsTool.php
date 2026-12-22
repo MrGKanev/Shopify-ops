@@ -8,17 +8,15 @@ use App\Models\OrderObservation;
 use App\Models\PackageMeasurement;
 use App\Models\PushLog;
 use App\Models\ShipmentMovementObservation;
-use App\Models\Store;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Spatie\Activitylog\Models\Activity;
 
 #[IsReadOnly]
-class OrderOperationsTool extends Tool
+class OrderOperationsTool extends StoreTool
 {
     protected string $description = 'Read local Shopify order snapshots, operational cases, packing history, ShipStation pushes, shipment observations and drift reviews for an exact order number. An empty result only means no matching local evidence was recorded. Use order-lookup-tool for live Shopify status.';
 
@@ -26,10 +24,9 @@ class OrderOperationsTool extends Tool
     {
         $input = $request->validate([
             'order_number' => ['required', 'string', 'max:100', 'regex:/\A#?[a-zA-Z0-9_-]+\z/'],
-            'page' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'page' => self::PAGE_RULE,
         ]);
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $store = $this->activeStore();
 
         $number = ltrim($input['order_number'], '#');
         $names = [$number, '#'.$number];

@@ -11,11 +11,10 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Carbon;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class ReturnReconciliationTool extends Tool
+class ReturnReconciliationTool extends StoreTool
 {
     protected string $description = 'Compare unreversed warehouse receipts with the latest saved Shopify restock checks for matching return lines and locations. Includes whether a subsequent saved order snapshot explicitly shows no refunds, shows a refund on the order, or leaves refund coverage unknown.';
 
@@ -23,9 +22,8 @@ class ReturnReconciliationTool extends Tool
 
     public function handle(Request $request): Response
     {
-        $input = $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $input = $request->validate(['page' => self::PAGE_RULE]);
+        $store = $this->activeStore();
 
         return Response::json($this->report($store, (int) ($input['page'] ?? 1)));
     }

@@ -27,20 +27,20 @@
         <x-card>
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div><h2 class="text-xl font-bold">{{ __('Audit executions') }}</h2><p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ __('Queued and completed core audits for this store.') }}</p></div>
-                <x-badge tone="info">{{ $auditJobs->count() }} {{ __('recent') }}</x-badge>
+                <x-badge tone="info">{{ $auditRuns->count() }} {{ __('recent') }}</x-badge>
             </div>
             <x-data-table class="mt-4" :headers="['Range', 'Status', 'Queued', 'Finished', 'Result']">
-                @forelse ($auditJobs as $auditJob)
+                @forelse ($auditRuns as $auditRun)
                     <tr>
-                        <td class="px-4 py-3 tabular-nums">{{ \App\Support\UiFormat::date($auditJob->start_date) }} → {{ \App\Support\UiFormat::date($auditJob->end_date) }}</td>
-                        <td class="px-4 py-3"><x-badge :tone="$auditJob->status === 'completed' ? 'ok' : ($auditJob->status === 'failed' ? 'danger' : 'warn')">{{ ucfirst($auditJob->status) }}</x-badge></td>
-                        <td class="px-4 py-3 tabular-nums">{{ \App\Support\UiFormat::date($auditJob->created_at, true) }}</td>
-                        <td class="px-4 py-3 tabular-nums">{{ $auditJob->finished_at?->toDateTimeString() ?? '—' }}</td>
+                        <td class="px-4 py-3 tabular-nums">{{ \App\Support\UiFormat::date($auditRun->start_date) }} → {{ \App\Support\UiFormat::date($auditRun->end_date) }}</td>
+                        <td class="px-4 py-3"><x-badge :tone="match ($auditRun->status) { \App\ReportRunStatus::Completed => 'ok', \App\ReportRunStatus::Failed => 'danger', default => 'warn' }">{{ ucfirst($auditRun->status->value) }}</x-badge></td>
+                        <td class="px-4 py-3 tabular-nums">{{ \App\Support\UiFormat::date($auditRun->created_at, true) }}</td>
+                        <td class="px-4 py-3 tabular-nums">{{ $auditRun->finished_at?->toDateTimeString() ?? '—' }}</td>
                         <td class="px-4 py-3">
-                            @if ($auditJob->status === 'completed')
-                                {{ $auditJob->rows_found ?? '—' }} {{ __('missing') }}
-                            @elseif ($auditJob->status === 'failed')
-                                {{ $auditJob->error_category ?? '—' }}
+                            @if ($auditRun->status === \App\ReportRunStatus::Completed)
+                                {{ $auditRun->rows_found ?? '—' }} {{ __('missing') }}
+                            @elseif ($auditRun->hasFailed())
+                                {{ $auditRun->failure_reason ?? '—' }}
                             @else
                                 —
                             @endif

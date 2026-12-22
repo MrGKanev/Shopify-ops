@@ -29,6 +29,11 @@ All notable changes to this project are documented here. Versions match the git 
 - The drift check can continue past the oldest 50 open orders, one batch of 50 at a time.
 - **Authorization Exposure** report (Fulfillment): a read-only worklist of payment authorizations that expired or near the expiry Shopify records on the transaction, fulfilled orders without a successful capture and outstanding amounts with no capturable authorization. Renewals and partial captures are accounted for, currencies stay separate, unknown data shows as unverified, and manual payments, payment terms and gift cards are not blanket-flagged. Verified findings appear in issue triage; CSV export included. Nothing is captured, cancelled or held. Optional `read_payment_terms` Shopify scope. [Shopify request for expiring authorization alerts](https://community.shopify.com/t/hold-fulfillment-orders-when-a-payment-authorization-expires/584668)
 
+### Changed
+
+- **Automatic audits run from Report schedules.** The per-store "Run the core audit automatically every day" setting and its separate job table are replaced by a Run Audit report schedule. The migration creates a daily UTC schedule at the stored time, covering the last 31 days through today, owned by the store's first administrator; stores without an administrator get a paused schedule. Manually queued audits and the Job Queue page use report runs. The missed-audit alert now watches enabled Run Audit schedules. Run `php artisan migrate` when deploying.
+- Internal clean-up: report runs use a status enum, report controllers share date-range and CSV export handling, reports without input share one request class, local MCP tools share store, operator and token checks, and text normalization uses one helper. `brick/math`, already used for exact amounts, is now a direct dependency.
+
 ### Fixed
 
 - A broken ShipStation response to the date-range, awaiting-shipment and active order reads (Run Audit and other reports) is now an error instead of fewer or no orders.

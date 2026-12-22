@@ -19,8 +19,7 @@ class RepeatRefundController extends ReportController
     public function store(RepeatRefundRequest $request, RunRepeatRefundReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $start = (string) $request->validated('start_date');
-        $end = (string) $request->validated('end_date');
+        [$start, $end] = $this->dateRange($request);
         $minimum = (int) $request->validated('minimum');
         $configurationError = $store->missingShopifyCredentials();
 

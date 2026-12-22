@@ -6,18 +6,14 @@ use App\Application\Exports\CsvExporter;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunShipmentAgingReport;
-use App\Http\Controllers\Concerns\LogsReportFailure;
 use App\Http\Requests\ShipmentAgingRequest;
 use App\Models\Store;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class ShipmentAgingController extends ReportController
 {
-    use LogsReportFailure;
-
     public function create(): View
     {
         return view('reports.shipment-aging', $this->viewData());
@@ -37,12 +33,9 @@ class ShipmentAgingController extends ReportController
         if ($this->configurationError($store)) {
             return back()->withErrors(['export' => __('reports.shipstation_credentials_incomplete')]);
         }
-        try {
-            $result = $reports->completedResult($store, 'shipment_aging', $report::class, [$threshold]) ?? $report->handle($store, $threshold);
-        } catch (Throwable $exception) {
-            $this->logFailure('Shipment aging CSV export failed.', $exception, $store);
-
-            return back()->withErrors(['export' => __('reports.export_failed')]);
+        $result = $this->exportResult($reports, $store, 'shipment_aging', $report::class, [$threshold], fn () => $report->handle($store, $threshold), 'Shipment aging CSV export failed.');
+        if ($result instanceof RedirectResponse) {
+            return $result;
         }
         $rows = array_map(fn (array $row): array => [$row['order_number'], $row['order_date'], $row['days'], $row['customer'], $row['email'], $row['total'], $row['order_type'], implode('; ', array_map(fn (int|string $sku, mixed $qty): string => $sku.' ×'.$qty, array_keys($row['skus']), $row['skus']))], $result->rows);
 
@@ -62,7 +55,6 @@ class ShipmentAgingController extends ReportController
     }
 
     /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
      * @param  ReportResult<array<string, mixed>>|null  $result
      * @return array<string,mixed>
      */

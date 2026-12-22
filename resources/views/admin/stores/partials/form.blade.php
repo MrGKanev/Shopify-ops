@@ -104,10 +104,7 @@
         @error('store_number') <p class="text-sm text-red-600 dark:text-red-400">{{ __($message) }}</p> @enderror
     </div>
 
-    <div class="flex flex-col gap-3 rounded-lg border border-slate-200 p-4 sm:col-span-2 dark:border-slate-800">
-        <div class="flex items-center gap-2"><input id="scheduled_audit_enabled" name="scheduled_audit_enabled" type="checkbox" value="1" @checked(old('scheduled_audit_enabled', $store?->scheduled_audit_enabled))><label class="text-sm font-medium" for="scheduled_audit_enabled">{{ __('Run the core audit automatically every day') }}</label></div>
-        <div class="flex max-w-xs flex-col gap-2"><label class="text-sm font-medium" for="scheduled_audit_time">{{ __('Local run time') }}</label><input class="rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950" id="scheduled_audit_time" name="scheduled_audit_time" type="time" value="{{ old('scheduled_audit_time', $store?->scheduled_audit_time?->format('H:i')) }}"><p class="text-xs text-slate-500 dark:text-slate-400">{{ __('Uses the application timezone and scans the previous 30 days.') }}</p></div>
-    </div>
+    <p class="text-sm text-slate-600 sm:col-span-2 dark:text-slate-400">{{ __('Automatic audits run from Report schedules.') }} <a class="text-indigo-600 dark:text-indigo-400" href="{{ route('admin.report-schedules.index') }}">{{ __('Report schedules') }}</a></p>
 
     <x-card class="sm:col-span-2">
         <h2 class="text-lg font-semibold">{{ __('Operational digest defaults') }}</h2>

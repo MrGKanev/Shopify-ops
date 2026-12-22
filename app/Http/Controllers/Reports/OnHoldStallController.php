@@ -7,18 +7,14 @@ use App\Application\Orders\OperationalFieldExportColumns;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunOnHoldStallReport;
-use App\Http\Controllers\Concerns\LogsReportFailure;
 use App\Http\Requests\DateRangeReportRequest;
 use App\Models\Store;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class OnHoldStallController extends ReportController
 {
-    use LogsReportFailure;
-
     public function create(): View
     {
         return view('reports.on-hold-stall', $this->viewData());
@@ -38,12 +34,9 @@ class OnHoldStallController extends ReportController
         if ($this->configurationError($store)) {
             return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
         }
-        try {
-            $result = $reports->completedResult($store, 'on_hold_stall', $report::class, [$startDate, $endDate]) ?? $report->handle($store, $startDate, $endDate);
-        } catch (Throwable $exception) {
-            $this->logFailure('On-hold stall CSV export failed.', $exception, $store);
-
-            return back()->withErrors(['export' => __('reports.export_failed')]);
+        $result = $this->exportResult($reports, $store, 'on_hold_stall', $report::class, [$startDate, $endDate], fn () => $report->handle($store, $startDate, $endDate), 'On-hold stall CSV export failed.');
+        if ($result instanceof RedirectResponse) {
+            return $result;
         }
         $extra = $request->boolean('operational_fields') ? $operationalFields->handle($store, array_column($result->rows, 'order_number')) : ['headers' => [], 'cells' => [], 'fallback' => []];
         $rows = array_map(fn (array $row): array => [$row['order_number'], $row['created_at'], $row['days_waiting'], $row['hold_reason'], $row['hold_notes'], $row['email'], $row['total'], $row['financial'], $row['fulfillment'], ...($extra['cells'][$row['order_number']] ?? $extra['fallback'])], $result->rows);
@@ -64,7 +57,6 @@ class OnHoldStallController extends ReportController
     }
 
     /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
      * @param  ReportResult<array<string, mixed>>|null  $result
      * @return array<string, mixed>
      */

@@ -7,14 +7,12 @@ use App\Models\McpAccessToken;
 use App\Models\PackageMeasurement;
 use App\Models\ShippingBillingEntry;
 use App\Models\Store;
-use App\Models\User;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\DB;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 
-class ConfirmPackageLabelTool extends Tool
+class ConfirmPackageLabelTool extends StoreTool
 {
     protected string $description = 'Preview or confirm a local package measurement link to a verified single-package ShipStation label. Obtain order number and shipment ID from the evidence queue and measurement ID from order-operations-tool. Ask for approval before confirming the exact preview.';
 
@@ -35,9 +33,8 @@ class ConfirmPackageLabelTool extends Tool
             'confirm' => ['required', 'boolean'],
             'expected_revision' => ['nullable', 'required_if:confirm,true', 'string', 'size:64'],
         ]);
-        $store = request()->attributes->get('activeStore');
-        $user = request()->user();
-        abort_unless($store instanceof Store && $user instanceof User, 401);
+        $store = $this->activeStore();
+        $user = $this->operator();
 
         return DB::transaction(function () use ($store, $user, $input, $weights): Response {
             $store = Store::query()->lockForUpdate()->findOrFail($store->id);

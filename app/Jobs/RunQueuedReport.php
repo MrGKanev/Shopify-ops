@@ -7,6 +7,7 @@ use App\Application\Reports\ScheduledReportPlan;
 use App\Integrations\Exceptions\IntegrationException;
 use App\Models\ReportRun;
 use App\Models\ReportSchedule;
+use App\ReportRunStatus;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\RequestException;
@@ -34,7 +35,7 @@ class RunQueuedReport implements ShouldQueue
     {
         $run = ReportRun::query()->with('store')->find($this->reportRunId);
         $store = $run?->store;
-        if ($run === null || $store === null || $run->status !== 'queued') {
+        if ($run === null || $store === null || $run->status !== ReportRunStatus::Queued) {
             return;
         }
 
@@ -43,14 +44,14 @@ class RunQueuedReport implements ShouldQueue
             || ! ($schedule->user?->can('manage-administration') ?? false)
             || ! $schedule->user->stores()->whereKey($run->store_id)->exists()
             || ($run->scheduled_for !== null && ! $schedule->enabled))) {
-            $run->forceFill(['status' => 'cancelled', 'finished_at' => now()])->save();
+            $run->forceFill(['status' => ReportRunStatus::Cancelled, 'finished_at' => now()])->save();
             if ($schedule?->store_id === $run->store_id) {
                 $schedule->recordOutcome($run);
             }
 
             return;
         }
-        if (ReportRun::query()->whereKey($run->getKey())->where('status', 'queued')->update(['status' => 'running', 'started_at' => now()]) !== 1) {
+        if (ReportRun::query()->whereKey($run->getKey())->where('status', ReportRunStatus::Queued)->update(['status' => ReportRunStatus::Running, 'started_at' => now()]) !== 1) {
             return;
         }
         Context::scope(function () use ($run, $schedule, $runs): void {
@@ -80,7 +81,7 @@ class RunQueuedReport implements ShouldQueue
             $run->storeResult($result);
         } catch (Throwable $exception) {
             $result = null;
-            $run->forceFill(['status' => 'failed', 'finished_at' => now(), 'failure_reason' => $exception instanceof IntegrationException ? $exception->userMessage() : null])->save();
+            $run->forceFill(['status' => ReportRunStatus::Failed, 'finished_at' => now(), 'failure_reason' => $exception instanceof IntegrationException ? $exception->userMessage() : null])->save();
             Log::warning('Queued report failed.', ['exception_type' => $exception::class, 'status' => $exception instanceof IntegrationException ? $exception->status : ($exception instanceof RequestException ? $exception->response->status() : null), 'store_id' => $run->store_id, 'tool' => $run->tool]);
         }
 
@@ -104,7 +105,7 @@ class RunQueuedReport implements ShouldQueue
      */
     public function failed(?Throwable $exception): void
     {
-        if (ReportRun::query()->whereKey($this->reportRunId)->whereIn('status', ['queued', 'running'])->update(['status' => 'failed', 'finished_at' => now()]) > 0) {
+        if (ReportRun::query()->whereKey($this->reportRunId)->whereIn('status', ReportRunStatus::pending())->update(['status' => ReportRunStatus::Failed, 'finished_at' => now()]) > 0) {
             $run = ReportRun::query()->find($this->reportRunId);
             if ($run !== null && $run->report_schedule_id !== null) {
                 ReportSchedule::query()->where('store_id', $run->store_id)->find($run->report_schedule_id)?->recordOutcome($run);

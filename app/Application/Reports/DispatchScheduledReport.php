@@ -5,6 +5,7 @@ namespace App\Application\Reports;
 use App\Jobs\RunQueuedReport;
 use App\Models\ReportRun;
 use App\Models\ReportSchedule;
+use App\ReportRunStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -22,7 +23,7 @@ class DispatchScheduledReport
             if (! $manual && (! $locked->enabled || $locked->next_run_at === null || $locked->next_run_at->gt($now))) {
                 return null;
             }
-            if ($locked->runs()->whereIn('status', ['queued', 'running'])->exists()) {
+            if ($locked->runs()->whereIn('status', ReportRunStatus::pending())->exists()) {
                 if ($manual) {
                     throw ValidationException::withMessages(['schedule' => __('This schedule already has a queued or running report.')]);
                 }
@@ -44,7 +45,7 @@ class DispatchScheduledReport
             try {
                 RunQueuedReport::dispatch($run->getKey())->afterCommit();
             } catch (Throwable $exception) {
-                $run->forceFill(['status' => 'failed', 'finished_at' => now()])->save();
+                $run->forceFill(['status' => ReportRunStatus::Failed, 'finished_at' => now()])->save();
                 $schedule->recordOutcome($run);
                 throw $exception;
             }

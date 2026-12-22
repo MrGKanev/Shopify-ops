@@ -27,8 +27,6 @@ class StoreStoreRequest extends FormRequest
             'shipstation_api_secret' => ['nullable', 'string', 'max:2048'],
             'shipstation_v2_api_key' => ['nullable', 'string', 'max:2048'],
             'store_number' => ['nullable', 'string', 'max:255'],
-            'scheduled_audit_enabled' => ['nullable', 'boolean'],
-            'scheduled_audit_time' => ['nullable', 'date_format:H:i', 'required_if:scheduled_audit_enabled,1'],
             'operational_digest_policy' => ['sometimes', 'array:sla_days,lookback_days'],
             'operational_digest_policy.sla_days' => ['required_with:operational_digest_policy', 'integer', 'between:1,365'],
             'operational_digest_policy.lookback_days' => ['required_with:operational_digest_policy', 'integer', 'between:1,365'],

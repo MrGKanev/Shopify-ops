@@ -19,8 +19,7 @@ class CustomerLtvController extends ReportController
     public function store(DateRangeReportRequest $request, RunCustomerLtvReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $startDate = (string) $request->validated('start_date');
-        $endDate = (string) $request->validated('end_date');
+        [$startDate, $endDate] = $this->dateRange($request);
         $configurationError = $store->missingShopifyCredentials();
 
         return $this->runQueued($reports, $request, $store, $configurationError, 'customer_ltv', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.customer-ltv', ['startDate' => $startDate, 'endDate' => $endDate, 'result' => $result instanceof ReportResult ? $result : null, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError]));

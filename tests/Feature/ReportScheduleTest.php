@@ -11,6 +11,7 @@ use App\Jobs\RunQueuedReport;
 use App\Models\ReportSchedule;
 use App\Models\Store;
 use App\Models\User;
+use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -75,7 +76,6 @@ class ReportScheduleTest extends TestCase
         $schedule = $store->reportSchedules()->sole();
         $this->assertFalse($schedule->enabled);
         $this->assertNull($schedule->next_run_at);
-        $this->assertFalse((bool) $store->scheduled_audit_enabled);
         $this->get('/admin/report-schedules')->assertSeeText('Paused');
         $this->get(route('admin.report-schedules.edit', $schedule))->assertSeeText('Backlog history preserves');
 
@@ -147,12 +147,12 @@ class ReportScheduleTest extends TestCase
 
         $this->actingAs($admin)->post(route('admin.report-schedules.toggle', $schedule), ['enabled' => 0])->assertRedirect();
 
-        $this->assertSame('cancelled', $automatic->fresh()->status);
+        $this->assertSame(ReportRunStatus::Cancelled, $automatic->fresh()->status);
         $this->get('/admin/report-schedules')->assertSeeText('<script>unsafe</script>')->assertDontSee('<script>unsafe</script>', false);
         $this->post(route('admin.report-schedules.run', $schedule))->assertRedirect();
         $manual = $schedule->runs()->latest()->first();
         $this->post(route('admin.report-schedules.toggle', $schedule), ['enabled' => 0])->assertRedirect();
-        $this->assertSame('queued', $manual->fresh()->status);
+        $this->assertSame(ReportRunStatus::Queued, $manual->fresh()->status);
         Queue::assertPushed(RunQueuedReport::class, 2);
     }
 

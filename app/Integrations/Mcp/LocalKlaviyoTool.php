@@ -2,18 +2,15 @@
 
 namespace App\Integrations\Mcp;
 
-use App\Models\McpAccessToken;
 use App\Models\McpKlaviyoObservation;
-use App\Models\Store;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Validation\Rule;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class LocalKlaviyoTool extends Tool
+class LocalKlaviyoTool extends StoreTool
 {
     protected string $description = 'Read local Klaviyo campaign and flow metadata or aggregate reports for your current authorized account. Compare results with matching report scope. No external request.';
 
@@ -22,11 +19,10 @@ class LocalKlaviyoTool extends Tool
         $input = $request->validate([
             'tool' => ['nullable', Rule::in(ArchiveKlaviyoResult::TOOLS)],
             'scope_hash' => ['nullable', 'string', 'regex:/\A[a-f0-9]{64}\z/'],
-            'page' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'page' => self::PAGE_RULE,
         ]);
-        $store = request()->attributes->get('activeStore');
-        $token = request()->attributes->get('mcpToken');
-        abort_unless($store instanceof Store && $token instanceof McpAccessToken, 401);
+        $store = $this->activeStore();
+        $token = $this->mcpToken();
 
         $connection = $store->mcpConnections()->where('user_id', $token->user_id)->where('provider', 'klaviyo')->first();
         $authorization = $connection->credentials['authorization_id'] ?? null;

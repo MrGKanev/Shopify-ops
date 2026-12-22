@@ -9,6 +9,7 @@ use App\Domain\Reports\OrderContributionAnalyzer;
 use App\Integrations\Shopify\Contracts\ShopifyTransport;
 use App\Jobs\RunQueuedReport;
 use App\Models\Store;
+use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
@@ -153,7 +154,7 @@ class OrderContributionTest extends TestCase
 
         $this->actingAs($operator)->post(route('reports.order-contribution.store'), ['start_date' => '2026-10-01', 'end_date' => '2026-10-02'])->assertRedirect();
 
-        $this->assertSame('queued', $store->reportRuns()->sole()->status);
+        $this->assertSame(ReportRunStatus::Queued, $store->reportRuns()->sole()->status);
         Queue::assertPushed(RunQueuedReport::class, 1);
     }
 

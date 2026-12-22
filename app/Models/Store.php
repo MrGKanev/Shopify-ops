@@ -38,8 +38,6 @@ use Spatie\Activitylog\Support\LogOptions;
     'email_rules',
     'discord_rules',
     'default_alert_email',
-    'scheduled_audit_enabled',
-    'scheduled_audit_time',
     'delivery_watch_days',
     'shopify_timezone',
     'return_exception_policy',
@@ -139,12 +137,6 @@ class Store extends Model
     public function runLogs(): HasMany
     {
         return $this->hasMany(RunLog::class);
-    }
-
-    /** @return HasMany<AuditJob, $this> */
-    public function auditJobs(): HasMany
-    {
-        return $this->hasMany(AuditJob::class);
     }
 
     /** @return HasMany<AuditSnapshot, $this> */
@@ -412,9 +404,7 @@ class Store extends Model
             'slack_rules' => AsNotificationRules::class.':chat',
             'email_rules' => AsNotificationRules::class.':email',
             'discord_rules' => AsNotificationRules::class.':discord',
-            'scheduled_audit_enabled' => 'boolean',
             'delivery_watch_days' => 'integer',
-            'scheduled_audit_time' => 'datetime:H:i',
         ];
     }
 }

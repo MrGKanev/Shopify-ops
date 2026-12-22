@@ -10,11 +10,10 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Carbon;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class LocalOperationsTrendsTool extends Tool
+class LocalOperationsTrendsTool extends StoreTool
 {
     protected string $description = 'Compare two completed store-local calendar periods for shipments, package weights, warehouse receipts and compatible Klaviyo reports. Includes daily shipment status counts by carrier and the most recent saved fulfillment SLA scan for each day, if available. Reads local data. Defaults to the last seven completed days and the preceding seven days.';
 
@@ -26,9 +25,8 @@ class LocalOperationsTrendsTool extends Tool
             'previous_start_date' => ['nullable', 'required_with:previous_end_date', 'date_format:Y-m-d'],
             'previous_end_date' => ['nullable', 'required_with:previous_start_date', 'date_format:Y-m-d'],
         ]);
-        $store = request()->attributes->get('activeStore');
-        $operator = request()->user();
-        abort_unless($store instanceof Store && $operator instanceof User, 401);
+        $store = $this->activeStore();
+        $operator = $this->operator();
 
         $timezone = $store->shopTimezone();
         $today = today($timezone);

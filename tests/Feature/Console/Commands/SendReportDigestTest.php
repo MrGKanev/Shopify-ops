@@ -12,6 +12,7 @@ use App\Models\ReportDigestExecution;
 use App\Models\RunLog;
 use App\Models\Store;
 use App\Notifications\ReportDigestNotification;
+use App\ReportRunStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -172,7 +173,7 @@ class SendReportDigestTest extends TestCase
         Queue::assertPushed(BuildOperationalDigestEmail::class, 2);
         $run = $store->reportRuns()->sole();
         Queue::assertPushed(BuildOperationalDigestEmail::class, fn (BuildOperationalDigestEmail $job): bool => $job->reportRunId === $run->id);
-        $this->assertSame('queued', $run->status);
+        $this->assertSame(ReportRunStatus::Queued, $run->status);
     }
 
     public function test_operational_report_failure_without_an_email_releases_the_day(): void
@@ -184,7 +185,7 @@ class SendReportDigestTest extends TestCase
         $this->artisan('reports:email-digest')->assertSuccessful();
 
         Notification::assertNothingSent();
-        $this->assertSame('failed', $store->reportRuns()->sole()->status);
+        $this->assertSame(ReportRunStatus::Failed, $store->reportRuns()->sole()->status);
         $this->assertNull($store->fresh()->report_digest_sent_on);
     }
 

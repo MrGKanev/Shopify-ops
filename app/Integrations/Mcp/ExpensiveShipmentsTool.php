@@ -10,11 +10,10 @@ use App\Models\Store;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class ExpensiveShipmentsTool extends Tool
+class ExpensiveShipmentsTool extends StoreTool
 {
     protected string $description = 'Flag imported net shipment costs at least 50% above the median of at least five other shipments. Peers share carrier, service, destination country, currency, billing source and a 500 g billable weight band. Covers the last 30 days of posted label charges.';
 
@@ -22,8 +21,7 @@ class ExpensiveShipmentsTool extends Tool
 
     public function handle(): Response
     {
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $store = $this->activeStore();
 
         return Response::json($this->report($store));
     }

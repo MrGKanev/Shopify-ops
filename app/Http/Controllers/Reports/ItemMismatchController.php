@@ -6,18 +6,14 @@ use App\Application\Exports\CsvExporter;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunItemMismatchReport;
-use App\Http\Controllers\Concerns\LogsReportFailure;
 use App\Http\Requests\DateRangeReportRequest;
 use App\Models\Store;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class ItemMismatchController extends ReportController
 {
-    use LogsReportFailure;
-
     public function create(): View
     {
         return view('reports.item-mismatch', $this->viewData());
@@ -25,7 +21,7 @@ class ItemMismatchController extends ReportController
 
     public function store(DateRangeReportRequest $request, RunItemMismatchReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
-        [$store,$start,$end] = $this->context($request);
+        [$store, $start, $end] = $this->context($request);
         $configurationError = $this->configurationError($store);
 
         return $this->runQueued($reports, $request, $store, $configurationError, 'item_mismatch', $report::class, [$start, $end], $start, $end, fn (?ReportResult $result, bool $reportFailed) => view('reports.item-mismatch', $this->viewData($start, $end, $result, $reportFailed, $configurationError)));
@@ -33,15 +29,13 @@ class ItemMismatchController extends ReportController
 
     public function export(DateRangeReportRequest $request, RunItemMismatchReport $report, CsvExporter $csv, QueuedReportRunner $reports): StreamedResponse|RedirectResponse
     {
-        [$store,$start,$end] = $this->context($request);
+        [$store, $start, $end] = $this->context($request);
         if ($this->configurationError($store)) {
             return back()->withErrors(['export' => __('reports.integration_credentials_required')]);
-        }try {
-            $result = $reports->completedResult($store, 'item_mismatch', $report::class, [$start, $end]) ?? $report->handle($store, $start, $end);
-        } catch (Throwable $exception) {
-            $this->logFailure('Item mismatch CSV failed.', $exception, $store);
-
-            return back()->withErrors(['export' => __('reports.export_failed')]);
+        }
+        $result = $this->exportResult($reports, $store, 'item_mismatch', $report::class, [$start, $end], fn () => $report->handle($store, $start, $end), 'Item mismatch CSV failed.');
+        if ($result instanceof RedirectResponse) {
+            return $result;
         }
         $format = fn (array $items): string => implode('; ', array_map(fn (string $sku, int $qty): string => $sku.' ×'.$qty, array_keys($items), $items));
         $rows = array_map(fn (array $row): array => [$row['order_number'], $row['created_at'], $row['email'], $row['order_type'], $format($row['missing']), $format($row['extra']), implode('; ', $row['missing_required']), $row['total']], $result->rows);
@@ -63,11 +57,10 @@ class ItemMismatchController extends ReportController
 
     /**
      * @param  ReportResult<array<string, mixed>>|null  $result
-     * @param  ReportResult<array<string, mixed>>|null  $result
      * @return array<string,mixed>
      */
     private function viewData(?string $start = null, ?string $end = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
     {
-        return compact('result', 'reportFailed', 'configurationError') + ['startDate' => $start ?? now()->subDays(30)->toDateString(), 'endDate' => $end ?? now()->toDateString()];
+        return compact('result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($start, $end);
     }
 }

@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Reports;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunInventoryOversellReport;
-use App\Http\Requests\InventoryOversellRequest;
+use App\Http\Requests\ReportRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -16,7 +16,7 @@ class InventoryOversellController extends ReportController
         return view('reports.inventory-oversell', ['result' => null, 'reportFailed' => false, 'shopifyConfigurationError' => false, 'shipStationConfigurationError' => false]);
     }
 
-    public function store(InventoryOversellRequest $request, RunInventoryOversellReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    public function store(ReportRequest $request, RunInventoryOversellReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
         $shopifyConfigurationError = $store->missingShopifyCredentials();

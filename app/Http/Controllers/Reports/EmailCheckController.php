@@ -13,14 +13,13 @@ class EmailCheckController extends ReportController
 {
     public function create(): View
     {
-        return view('reports.email-check', ['startDate' => now()->subDays(30)->toDateString(), 'endDate' => now()->toDateString(), 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
+        return view('reports.email-check', [...$this->dateRangeViewData(), 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
     }
 
     public function store(DateRangeReportRequest $request, RunEmailCheckReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $startDate = (string) $request->validated('start_date');
-        $endDate = (string) $request->validated('end_date');
+        [$startDate, $endDate] = $this->dateRange($request);
         $configurationError = $store->missingShopifyCredentials();
 
         return $this->runQueued($reports, $request, $store, $configurationError, 'email_check', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $failed) => view('reports.email-check', ['startDate' => $startDate, 'endDate' => $endDate, 'result' => $result, 'reportFailed' => $failed, 'configurationError' => $configurationError]));

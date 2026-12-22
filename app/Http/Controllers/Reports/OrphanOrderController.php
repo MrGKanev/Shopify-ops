@@ -6,18 +6,14 @@ use App\Application\Exports\CsvExporter;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunOrphanOrderReport;
-use App\Http\Controllers\Concerns\LogsReportFailure;
 use App\Http\Requests\DateRangeReportRequest;
 use App\Models\Store;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class OrphanOrderController extends ReportController
 {
-    use LogsReportFailure;
-
     public function create(): View
     {
         return view('reports.orphan-orders', $this->viewData());
@@ -25,7 +21,7 @@ class OrphanOrderController extends ReportController
 
     public function store(DateRangeReportRequest $request, RunOrphanOrderReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
-        [$store,$start,$end] = $this->context($request);
+        [$store, $start, $end] = $this->context($request);
         $configurationError = $this->configurationError($store);
 
         return $this->runQueued($reports, $request, $store, $configurationError, 'orphan_orders', $report::class, [$start, $end], $start, $end, fn (?ReportResult $result, bool $reportFailed) => view('reports.orphan-orders', $this->viewData($start, $end, $result, $reportFailed, $configurationError)));
@@ -33,15 +29,13 @@ class OrphanOrderController extends ReportController
 
     public function export(DateRangeReportRequest $request, RunOrphanOrderReport $report, CsvExporter $csv, QueuedReportRunner $reports): StreamedResponse|RedirectResponse
     {
-        [$store,$start,$end] = $this->context($request);
+        [$store, $start, $end] = $this->context($request);
         if ($this->configurationError($store)) {
             return back()->withErrors(['export' => __('reports.integration_credentials_required')]);
-        }try {
-            $result = $reports->completedResult($store, 'orphan_orders', $report::class, [$start, $end]) ?? $report->handle($store, $start, $end);
-        } catch (Throwable $exception) {
-            $this->logFailure('Orphan order CSV failed.', $exception, $store);
-
-            return back()->withErrors(['export' => __('reports.export_failed')]);
+        }
+        $result = $this->exportResult($reports, $store, 'orphan_orders', $report::class, [$start, $end], fn () => $report->handle($store, $start, $end), 'Orphan order CSV failed.');
+        if ($result instanceof RedirectResponse) {
+            return $result;
         }
         $rows = array_map(fn (array $row): array => [$row['order_number'], $row['order_date'], $row['customer'], $row['email'], $row['order_status'], $row['total'], $row['ss_order_id']], $result->rows);
 
@@ -62,11 +56,10 @@ class OrphanOrderController extends ReportController
 
     /**
      * @param  ReportResult<array<string, mixed>>|null  $result
-     * @param  ReportResult<array<string, mixed>>|null  $result
      * @return array<string,mixed>
      */
     private function viewData(?string $start = null, ?string $end = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
     {
-        return compact('result', 'reportFailed', 'configurationError') + ['startDate' => $start ?? now()->subDays(30)->toDateString(), 'endDate' => $end ?? now()->toDateString()];
+        return compact('result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($start, $end);
     }
 }

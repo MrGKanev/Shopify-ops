@@ -6,18 +6,14 @@ use App\Application\Exports\CsvExporter;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunFulfilledItemsReport;
-use App\Http\Controllers\Concerns\LogsReportFailure;
 use App\Http\Requests\DateRangeReportRequest;
 use App\Models\Store;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class FulfilledItemsController extends ReportController
 {
-    use LogsReportFailure;
-
     public function create(): View
     {
         return view('reports.fulfilled-items', $this->viewData());
@@ -37,12 +33,9 @@ class FulfilledItemsController extends ReportController
         if ($this->configurationError($store)) {
             return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
         }
-        try {
-            $result = $reports->completedResult($store, 'fulfilled_items', $report::class, [$startDate, $endDate]) ?? $report->handle($store, $startDate, $endDate);
-        } catch (Throwable $exception) {
-            $this->logFailure('Fulfilled items CSV export failed.', $exception, $store);
-
-            return back()->withErrors(['export' => __('reports.export_failed')]);
+        $result = $this->exportResult($reports, $store, 'fulfilled_items', $report::class, [$startDate, $endDate], fn () => $report->handle($store, $startDate, $endDate), 'Fulfilled items CSV export failed.');
+        if ($result instanceof RedirectResponse) {
+            return $result;
         }
 
         return $csv->download("fulfilled-items-{$startDate}-to-{$endDate}.csv", ['Product', 'Quantity', 'Master SKU', 'Source SKUs'], array_map(fn (array $row): array => [$row['product'], $row['quantity'], $row['sku'] ?? '', implode('; ', $row['source_skus'] ?? [])], $result->rows));
@@ -63,11 +56,10 @@ class FulfilledItemsController extends ReportController
 
     /**
      * @param  ReportResult<array<string, mixed>>|null  $result
-     * @param  ReportResult<array<string, mixed>>|null  $result
      * @return array<string, mixed>
      */
     private function viewData(?string $startDate = null, ?string $endDate = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
     {
-        return compact('result', 'reportFailed', 'configurationError') + ['startDate' => $startDate ?? now()->subDays(30)->toDateString(), 'endDate' => $endDate ?? now()->toDateString()];
+        return compact('result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($startDate, $endDate);
     }
 }

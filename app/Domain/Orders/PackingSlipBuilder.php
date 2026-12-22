@@ -2,10 +2,13 @@
 
 namespace App\Domain\Orders;
 
+use App\Domain\Reports\Concerns\NormalizesText;
 use Carbon\CarbonImmutable;
 
 class PackingSlipBuilder
 {
+    use NormalizesText;
+
     /**
      * @param  array<string, mixed>  $order
      * @return array<string, mixed>
@@ -61,10 +64,5 @@ class PackingSlipBuilder
         } catch (\Throwable) {
             return '';
         }
-    }
-
-    private function text(mixed $value): string
-    {
-        return is_scalar($value) ? trim((string) $value) : '';
     }
 }

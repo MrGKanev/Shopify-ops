@@ -8,6 +8,7 @@ use App\Models\ReportRun;
 use App\Models\ReportSchedule;
 use App\Models\Store;
 use App\Models\User;
+use App\ReportRunStatus;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Bus;
@@ -111,10 +112,10 @@ class DispatchScheduledReportTest extends TestCase
         }
 
         $run = $schedule->runs()->sole();
-        $this->assertSame('failed', $run->status);
+        $this->assertSame(ReportRunStatus::Failed, $run->status);
         $this->assertSame('2026-10-25 11:55:00', $run->scheduled_for->format('Y-m-d H:i:s'));
         $this->assertSame('failed', $schedule->fresh()->last_run_status);
-        $this->assertSame(['failed'], ReportRun::query()->pluck('status')->all());
+        $this->assertSame([ReportRunStatus::Failed], ReportRun::query()->pluck('status')->all());
     }
 
     public function test_a_previous_failed_run_does_not_block_the_next_occurrence(): void

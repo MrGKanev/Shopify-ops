@@ -5,22 +5,21 @@ namespace App\Integrations\Mcp;
 use App\Models\OrderObservation;
 use App\Models\Store;
 use App\Models\WarehouseReceipt;
+use App\ReportRunStatus;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class RefundsWithoutReceiptTool extends Tool
+class RefundsWithoutReceiptTool extends StoreTool
 {
     protected string $description = 'Find refunded orders with one locally confirmed expected Shopify return and no unreversed warehouse receipt. Separately lists refunds that cannot be linked confidently to one return. Uses local order snapshots and recent saved Return RMA reports.';
 
     public function handle(Request $request): Response
     {
-        $input = $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $input = $request->validate(['page' => self::PAGE_RULE]);
+        $store = $this->activeStore();
 
         return Response::json($this->report($store, (int) ($input['page'] ?? 1)));
     }
@@ -35,7 +34,7 @@ class RefundsWithoutReceiptTool extends Tool
             || collect((array) ($order->summary['refunds'] ?? []))->contains(fn (array $refund): bool => (float) ($refund['total_refunded'] ?? 0) > 0));
         $ids = $refunds->pluck('shopify_id')->flip();
         $references = [];
-        $runs = $store->reportRuns()->where('tool', 'return_rma')->where('status', 'completed')
+        $runs = $store->reportRuns()->where('tool', 'return_rma')->where('status', ReportRunStatus::Completed)
             ->whereNotNull('result')->latest('finished_at')->latest('id')->limit(10)->get();
         foreach ($runs as $run) {
             foreach ($run->result()?->meta['returnReferences'] ?? [] as $reference) {

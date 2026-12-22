@@ -7,11 +7,10 @@ use App\Models\Store;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class DelayedRefreshesTool extends Tool
+class DelayedRefreshesTool extends StoreTool
 {
     protected string $description = 'Review missed or failed MCP archive refreshes, recorded ShipStation import delays, and Shopify webhook failures in the last 24 hours. Uses local evidence and the configured archive schedule.';
 
@@ -23,9 +22,8 @@ class DelayedRefreshesTool extends Tool
 
     public function handle(): Response
     {
-        $store = request()->attributes->get('activeStore');
-        $operator = request()->user();
-        abort_unless($store instanceof Store && $operator instanceof User, 401);
+        $store = $this->activeStore();
+        $operator = $this->operator();
 
         return Response::json($this->report($store, $operator));
     }

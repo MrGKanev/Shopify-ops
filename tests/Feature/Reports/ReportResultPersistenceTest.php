@@ -4,6 +4,7 @@ namespace Tests\Feature\Reports;
 
 use App\Application\Reports\ReportResult;
 use App\Models\ReportRun;
+use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,7 @@ class ReportResultPersistenceTest extends TestCase
         $run->storeResult($result);
 
         $fresh = $run->fresh();
-        $this->assertSame('completed', $fresh->status);
+        $this->assertSame(ReportRunStatus::Completed, $fresh->status);
         $this->assertNotNull($fresh->finished_at);
         $this->assertSame($result->toArray(), $fresh->result()->toArray());
         $raw = $fresh->getRawOriginal('result');
@@ -80,7 +81,7 @@ class ReportResultPersistenceTest extends TestCase
         $this->assertTrue($result->truncated);
         $this->assertSame(['startDate' => '2026-06-01', 'endDate' => '2026-06-30'], $result->params);
         $this->assertSame(['revenue' => 0.0], $result->meta);
-        $this->assertSame('completed', $run->fresh()->status);
+        $this->assertSame(ReportRunStatus::Completed, $run->fresh()->status);
     }
 
     public function test_upgrade_preserves_new_json_results_and_count_based_legacy_scans(): void

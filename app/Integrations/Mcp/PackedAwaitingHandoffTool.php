@@ -7,19 +7,17 @@ use App\Models\Store;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class PackedAwaitingHandoffTool extends Tool
+class PackedAwaitingHandoffTool extends StoreTool
 {
     protected string $description = 'Find verified packing sessions from the last 30 days with an active label checked afterward and no recorded carrier acceptance or scan. Shows the warehouse when observed and the time since packing.';
 
     public function handle(Request $request): Response
     {
-        $input = $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $input = $request->validate(['page' => self::PAGE_RULE]);
+        $store = $this->activeStore();
 
         return Response::json($this->report($store, (int) ($input['page'] ?? 1)));
     }

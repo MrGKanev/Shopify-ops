@@ -3,6 +3,7 @@
 namespace App\Application\Orders;
 
 use App\Domain\Orders\OrderConsolidationPlanner;
+use App\Domain\Reports\Concerns\NormalizesText;
 use App\Integrations\ShipStation\ShipStationClientFactory;
 use App\Models\Store;
 use Carbon\CarbonImmutable;
@@ -11,6 +12,8 @@ use Throwable;
 
 class LoadConsolidationReview
 {
+    use NormalizesText;
+
     public const MAX_GROUPS = 50;
 
     public function __construct(private readonly ShipStationClientFactory $clients, private readonly OrderConsolidationPlanner $planner) {}
@@ -43,8 +46,7 @@ class LoadConsolidationReview
     {
         $shipTo = is_array($order['shipTo'] ?? null) ? $order['shipTo'] : [];
         $options = is_array($order['advancedOptions'] ?? null) ? $order['advancedOptions'] : [];
-        $text = fn (mixed $value): string => is_scalar($value) ? trim((string) $value) : '';
-        $key = fn (mixed $value): string => mb_strtolower(trim(preg_replace('/\s+/u', ' ', str_replace(['.', ','], '', $text($value))) ?? ''));
+        $key = fn (mixed $value): string => mb_strtolower(trim(preg_replace('/\s+/u', ' ', str_replace(['.', ','], '', $this->text($value))) ?? ''));
         $parts = array_map(fn (string $field): string => $key($shipTo[$field] ?? ''), ['street1', 'street2', 'city', 'state', 'postalCode', 'country']);
         $destination = $parts[0] === '' || $parts[2] === '' || $parts[4] === '' || $parts[5] === '' ? null : implode('|', $parts);
         $created = null;
@@ -53,31 +55,31 @@ class LoadConsolidationReview
         } catch (Throwable) {
             $created = null;
         }
-        $weight = is_array($order['weight'] ?? null) && is_numeric($order['weight']['value'] ?? null) && (float) $order['weight']['value'] > 0 && $text($order['weight']['units'] ?? '') !== '' ? ['value' => (float) $order['weight']['value'], 'units' => $text($order['weight']['units'])] : null;
+        $weight = is_array($order['weight'] ?? null) && is_numeric($order['weight']['value'] ?? null) && (float) $order['weight']['value'] > 0 && $this->text($order['weight']['units'] ?? '') !== '' ? ['value' => (float) $order['weight']['value'], 'units' => $this->text($order['weight']['units'])] : null;
         $lines = [];
         foreach (is_array($order['items'] ?? null) ? $order['items'] : [] as $item) {
             if (! is_array($item) || ($item['adjustment'] ?? false) === true) {
                 continue;
             }
-            $lines[] = ['sku' => $text($item['sku'] ?? ''), 'name' => $text($item['name'] ?? ''), 'quantity' => max(1, (int) ($item['quantity'] ?? 1))];
+            $lines[] = ['sku' => $this->text($item['sku'] ?? ''), 'name' => $this->text($item['name'] ?? ''), 'quantity' => max(1, (int) ($item['quantity'] ?? 1))];
         }
-        $international = (is_array($order['internationalOptions']['customsItems'] ?? null) && $order['internationalOptions']['customsItems'] !== []) || $text($order['internationalOptions']['contents'] ?? '') !== '';
-        $service = mb_strtolower(implode('|', [$text($order['requestedShippingService'] ?? ''), $text($order['carrierCode'] ?? ''), $text($order['serviceCode'] ?? '')]));
+        $international = (is_array($order['internationalOptions']['customsItems'] ?? null) && $order['internationalOptions']['customsItems'] !== []) || $this->text($order['internationalOptions']['contents'] ?? '') !== '';
+        $service = mb_strtolower(implode('|', [$this->text($order['requestedShippingService'] ?? ''), $this->text($order['carrierCode'] ?? ''), $this->text($order['serviceCode'] ?? '')]));
         $special = false;
         foreach (['containsAlcohol', 'dryIce', 'nonMachinable', 'saturdayDelivery', 'shipperRelease', 'deliveredDutyPaid'] as $flag) {
             $special = $special || ! empty($options[$flag]);
         }
 
         return [
-            'number' => ltrim($text($order['orderNumber'] ?? ''), '#'),
-            'status' => $text($order['orderStatus'] ?? ''),
+            'number' => ltrim($this->text($order['orderNumber'] ?? ''), '#'),
+            'status' => $this->text($order['orderStatus'] ?? ''),
             'created_at' => $created,
-            'email' => mb_strtolower($text($order['customerEmail'] ?? '')),
-            'recipient' => $text($shipTo['name'] ?? '').' '.$text($shipTo['company'] ?? ''),
+            'email' => mb_strtolower($this->text($order['customerEmail'] ?? '')),
+            'recipient' => $this->text($shipTo['name'] ?? '').' '.$this->text($shipTo['company'] ?? ''),
             'destination' => $destination,
-            'warehouse' => $text($options['warehouseId'] ?? ''),
+            'warehouse' => $this->text($options['warehouseId'] ?? ''),
             'service' => $service === '||' ? '' : $service,
-            'confirmation' => $text($order['confirmation'] ?? ''),
+            'confirmation' => $this->text($order['confirmation'] ?? ''),
             'paid_shipping' => is_numeric($order['shippingAmount'] ?? null) && (float) $order['shippingAmount'] > 0,
             'international' => $international,
             'insured' => ! empty($order['insuranceOptions']['insureShipment']),

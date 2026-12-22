@@ -10,11 +10,10 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Carbon;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class LocalOperationsOverviewTool extends Tool
+class LocalOperationsOverviewTool extends StoreTool
 {
     protected string $description = 'Read the local operations overview for the token store. Covers shipment exceptions, comparable package weights, warehouse receipt cases and personal Klaviyo report scopes. Includes package evidence gaps and order examples. Defaults to seven store-local calendar days. No external requests.';
 
@@ -24,9 +23,8 @@ class LocalOperationsOverviewTool extends Tool
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d'],
         ]);
-        $store = request()->attributes->get('activeStore');
-        $operator = request()->user();
-        abort_unless($store instanceof Store && $operator instanceof User, 401);
+        $store = $this->activeStore();
+        $operator = $this->operator();
 
         $timezone = $store->shopTimezone();
         $end = Carbon::parse($input['end_date'] ?? today($timezone)->toDateString(), $timezone)->startOfDay();

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToStore;
+use App\ReportRunStatus;
 use Database\Factories\ReportScheduleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -44,14 +45,14 @@ class ReportSchedule extends Model
 
     public function recordOutcome(ReportRun $run): void
     {
-        $this->forceFill(['last_run_status' => $run->status, 'last_finished_at' => $run->finished_at ?? now(), 'last_run_error' => $run->failure_reason])->save();
+        $this->forceFill(['last_run_status' => $run->status->value, 'last_finished_at' => $run->finished_at ?? now(), 'last_run_error' => $run->failure_reason])->save();
     }
 
     public function cancelQueuedAutomaticRuns(): void
     {
-        if ($this->runs()->where('status', 'queued')->whereNotNull('scheduled_for')->update(['status' => 'cancelled', 'finished_at' => now()]) > 0) {
+        if ($this->runs()->where('status', ReportRunStatus::Queued)->whereNotNull('scheduled_for')->update(['status' => ReportRunStatus::Cancelled, 'finished_at' => now()]) > 0) {
             $latest = $this->latestRun()->first();
-            if ($latest?->status === 'cancelled') {
+            if ($latest?->status === ReportRunStatus::Cancelled) {
                 $this->recordOutcome($latest);
             }
         }

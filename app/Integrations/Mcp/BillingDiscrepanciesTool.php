@@ -8,11 +8,10 @@ use App\Models\Store;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class BillingDiscrepanciesTool extends Tool
+class BillingDiscrepanciesTool extends StoreTool
 {
     protected string $description = 'Review imported ShipStation billing adjustments and measured, declared, carrier actual and billable weight differences on matched labels. Covers billing posted in the last seven store-local calendar days. Continue paging even if some pages have no findings.';
 
@@ -20,9 +19,8 @@ class BillingDiscrepanciesTool extends Tool
 
     public function handle(Request $request): Response
     {
-        $input = $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $input = $request->validate(['page' => self::PAGE_RULE]);
+        $store = $this->activeStore();
 
         return Response::json($this->report($store, (int) ($input['page'] ?? 1)));
     }

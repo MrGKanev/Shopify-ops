@@ -10,6 +10,7 @@ use App\Integrations\Exceptions\UnexpectedResponse;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\Jobs\RunQueuedReport;
 use App\Models\ReportRun;
+use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
@@ -59,7 +60,7 @@ class QueuedReportRunTest extends TestCase
         $this->actingAs($operator)->post(route('reports.on-hold-stall.store'), self::INPUT)->assertRedirect($resultUrl);
 
         $run = ReportRun::query()->sole();
-        $this->assertSame('queued', $run->status);
+        $this->assertSame(ReportRunStatus::Queued, $run->status);
         $this->assertSame([self::INPUT['start_date'], self::INPUT['end_date']], $run->arguments);
         Queue::assertPushed(RunQueuedReport::class, fn (RunQueuedReport $job): bool => $job->reportRunId === $run->getKey());
 
@@ -72,7 +73,7 @@ class QueuedReportRunTest extends TestCase
         $this->fakeShopify(times: 1);
         (new RunQueuedReport($run->getKey()))->handle(app(RecordRun::class));
 
-        $this->assertSame('completed', $run->fresh()->status);
+        $this->assertSame(ReportRunStatus::Completed, $run->fresh()->status);
         $this->actingAs($operator)->get($resultUrl)->assertOk()
             ->assertSeeText('1 on-hold fulfillment orders')
             ->assertDontSee('http-equiv="refresh"', false);

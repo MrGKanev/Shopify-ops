@@ -12,11 +12,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class PackageEvidenceQueueTool extends Tool
+class PackageEvidenceQueueTool extends StoreTool
 {
     protected string $description = 'Find local shipment declarations with missing or ambiguous package evidence. Filter by dates and reason. Follow next_before_id even when a filtered page is empty. No provider requests.';
 
@@ -28,8 +27,7 @@ class PackageEvidenceQueueTool extends Tool
             'reason' => ['nullable', Rule::in(ReconcilePackageWeights::EVIDENCE_GAPS)],
             'before_id' => ['nullable', 'integer', 'min:1'],
         ]);
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $store = $this->activeStore();
 
         $timezone = $store->shopTimezone();
         $end = Carbon::parse($input['end_date'] ?? today($timezone)->toDateString(), $timezone);

@@ -5,6 +5,7 @@ namespace Tests\Feature\Reports;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\Jobs\RunQueuedReport;
 use App\Models\Store;
+use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -55,7 +56,7 @@ class ReportRequestContractTest extends TestCase
             ->assertSeeText('could not be completed')->assertDontSeeText('private-access-token');
 
         $run = $store->reportRuns()->sole();
-        $this->assertSame('failed', $run->status);
+        $this->assertSame(ReportRunStatus::Failed, $run->status);
         $this->assertNull($run->result());
         $this->assertDatabaseHas('run_logs', ['store_id' => $store->id, 'status' => 'error', 'rows_found' => 0]);
     }

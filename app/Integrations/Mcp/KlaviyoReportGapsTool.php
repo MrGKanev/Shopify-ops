@@ -6,11 +6,10 @@ use App\Application\Reports\CompareLocalKlaviyoPeriods;
 use App\Models\Store;
 use App\Models\User;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class KlaviyoReportGapsTool extends Tool
+class KlaviyoReportGapsTool extends StoreTool
 {
     protected string $description = 'Identify missing or incompatible archived reports for known Klaviyo campaigns and flows across the last two completed seven-day periods. Shows the latest archive observation and archived report end. No external requests.';
 
@@ -18,9 +17,8 @@ class KlaviyoReportGapsTool extends Tool
 
     public function handle(): Response
     {
-        $store = request()->attributes->get('activeStore');
-        $operator = request()->user();
-        abort_unless($store instanceof Store && $operator instanceof User, 401);
+        $store = $this->activeStore();
+        $operator = $this->operator();
 
         return Response::json($this->report($store, $operator));
     }

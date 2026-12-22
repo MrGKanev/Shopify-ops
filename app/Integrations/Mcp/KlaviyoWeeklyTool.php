@@ -6,11 +6,10 @@ use App\Application\Reports\CompareLocalKlaviyoPeriods;
 use App\Models\Store;
 use App\Models\User;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class KlaviyoWeeklyTool extends Tool
+class KlaviyoWeeklyTool extends StoreTool
 {
     protected string $description = 'Compare archived Klaviyo campaigns and flows for the last seven completed store-local calendar days against the preceding seven. Includes observed report freshness and matching scope coverage. No external requests.';
 
@@ -18,9 +17,8 @@ class KlaviyoWeeklyTool extends Tool
 
     public function handle(): Response
     {
-        $store = request()->attributes->get('activeStore');
-        $operator = request()->user();
-        abort_unless($store instanceof Store && $operator instanceof User, 401);
+        $store = $this->activeStore();
+        $operator = $this->operator();
 
         return Response::json($this->report($store, $operator));
     }

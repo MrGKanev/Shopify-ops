@@ -21,10 +21,10 @@
                     <td class="px-4 py-3">{{ $schedule->next_run_at?->setTimezone($schedule->timezone)->format('Y-m-d H:i') ?? '—' }}</td>
                     <td class="px-4 py-3">
                         @if ($last)
-                            <x-badge :tone="$last->hasFailed() ? 'danger' : ($last->status === 'completed' ? 'ok' : 'default')">{{ __($last->status) }}</x-badge>
+                            <x-badge :tone="$last->hasFailed() ? 'danger' : ($last->status === \App\ReportRunStatus::Completed ? 'ok' : 'default')">{{ __($last->status->value) }}</x-badge>
                             <div>{{ \App\Support\UiFormat::date($last->finished_at ?? $last->created_at, true) }}</div>
                             @if ($last->hasFailed())<p>{{ __($last->failure_reason ?? 'Report execution failed. Check run history.') }}</p>@endif
-                            @if ($last->status === 'completed')
+                            @if ($last->status === \App\ReportRunStatus::Completed)
                                 @if ($last->result()?->truncated)<x-badge tone="warn">{{ __('Incomplete results') }}</x-badge>@endif
                                 <a class="text-indigo-600 dark:text-indigo-400" href="{{ route('admin.report-schedules.result', [$schedule->id, $last->id]) }}">{{ __('View results') }}</a>
                             @endif

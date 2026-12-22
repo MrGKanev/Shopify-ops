@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Reports;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunShipmentMovementMonitorReport;
-use App\Http\Requests\ShipmentMovementMonitorRequest;
+use App\Http\Requests\ReportRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -16,7 +16,7 @@ class ShipmentMovementMonitorController extends ReportController
         return view('reports.shipment-movement-monitor', ['result' => null, 'reportFailed' => false, 'configurationError' => false]);
     }
 
-    public function store(ShipmentMovementMonitorRequest $request, RunShipmentMovementMonitorReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    public function store(ReportRequest $request, RunShipmentMovementMonitorReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
         $configurationError = $store->missingShipStationCredentials() || trim((string) $store->shipstation_v2_api_key) === '' || ! $store->movementPolicy()['access_verified'];

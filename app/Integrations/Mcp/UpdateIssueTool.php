@@ -6,16 +6,13 @@ use App\Application\Operations\RaiseOperationalIssue;
 use App\IssuePriority;
 use App\IssueStatus;
 use App\Models\McpAccessToken;
-use App\Models\Store;
-use App\Models\User;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 
-class UpdateIssueTool extends Tool
+class UpdateIssueTool extends StoreTool
 {
     protected string $description = 'Preview or explicitly confirm changes to a local operational case. Supply revision from issue-tools as expected_revision. confirm=false previews; confirm=true writes. Requires a write-enabled token.';
 
@@ -35,9 +32,8 @@ class UpdateIssueTool extends Tool
             'owner_user_id' => ['sometimes', 'nullable', 'integer'], 'due_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'resolution_note' => ['sometimes', 'nullable', 'string', 'max:1000'], 'waiting_reason' => ['sometimes', 'nullable', 'string', 'max:500'],
         ]);
-        $store = request()->attributes->get('activeStore');
-        $user = request()->user();
-        abort_unless($store instanceof Store && $user instanceof User, 401);
+        $store = $this->activeStore();
+        $user = $this->operator();
         if (isset($input['owner_user_id']) && ! $store->users()->whereKey($input['owner_user_id'])->whereIn('role', ['operator', 'admin'])->exists()) {
             return Response::error('Choose an operator or administrator from this store.');
         }

@@ -3,24 +3,21 @@
 namespace App\Integrations\Mcp;
 
 use App\IssueStatus;
-use App\Models\Store;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Validation\Rule;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class IssueTools extends Tool
+class IssueTools extends StoreTool
 {
     protected string $description = 'List operational issues or read one case and its paginated case history and checklist. Use overdue to list active cases due before today. Results belong to the token store only.';
 
     public function handle(Request $request): Response
     {
-        $input = $request->validate(['issue_id' => ['nullable', 'integer', 'min:1'], 'status' => ['nullable', Rule::enum(IssueStatus::class)], 'overdue' => ['nullable', 'boolean'], 'page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $input = $request->validate(['issue_id' => ['nullable', 'integer', 'min:1'], 'status' => ['nullable', Rule::enum(IssueStatus::class)], 'overdue' => ['nullable', 'boolean'], 'page' => self::PAGE_RULE]);
+        $store = $this->activeStore();
         if (isset($input['issue_id'])) {
             $issue = $store->operationalIssues()->whereKey($input['issue_id'])->firstOrFail();
 

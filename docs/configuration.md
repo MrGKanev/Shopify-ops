@@ -45,7 +45,7 @@ Redis (`CACHE_STORE`) is used only for locks, unique-job deduplication, and heal
 
 ## Background jobs
 
-Queued audits run on the Laravel queue (`AuditJob`/`RunAuditJob`), tracked per-store in **Job Queue**. Start a worker:
+Queued audits and scheduled reports run on the Laravel queue (`RunQueuedReport`, recorded in `report_runs`); audit runs are listed per store in **Job Queue**. Automatic audits are configured in **Report schedules**. Start a worker:
 
 ```bash
 php artisan queue:work

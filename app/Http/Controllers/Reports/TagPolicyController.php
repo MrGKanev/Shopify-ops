@@ -16,14 +16,13 @@ class TagPolicyController extends ReportController
     {
         $config = $this->config();
 
-        return view('reports.tag-policy', ['startDate' => now()->subDays(30)->toDateString(), 'endDate' => now()->toDateString(), 'configured' => $analyzer->hasRules($config), 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
+        return view('reports.tag-policy', [...$this->dateRangeViewData(), 'configured' => $analyzer->hasRules($config), 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
     }
 
     public function store(DateRangeReportRequest $request, RunTagPolicyReport $report, TagPolicyAnalyzer $analyzer, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $startDate = (string) $request->validated('start_date');
-        $endDate = (string) $request->validated('end_date');
+        [$startDate, $endDate] = $this->dateRange($request);
         $config = $this->config();
         $configured = $analyzer->hasRules($config);
         $configurationError = $configured && $store->missingShopifyCredentials();

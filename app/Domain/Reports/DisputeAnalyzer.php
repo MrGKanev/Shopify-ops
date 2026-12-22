@@ -2,8 +2,12 @@
 
 namespace App\Domain\Reports;
 
+use App\Domain\Reports\Concerns\NormalizesText;
+
 class DisputeAnalyzer
 {
+    use NormalizesText;
+
     /**
      * @param  list<array<string, mixed>>  $disputes
      * @return list<array<string, mixed>>
@@ -12,7 +16,7 @@ class DisputeAnalyzer
     {
         $rows = [];
         foreach ($disputes as $dispute) {
-            $due = is_scalar($dispute['evidence_due_by'] ?? null) ? trim((string) $dispute['evidence_due_by']) : '';
+            $due = $this->text($dispute['evidence_due_by'] ?? null);
             $timestamp = $due === '' ? false : strtotime($due);
             $rows[] = $dispute + ['days_until_due' => $timestamp === false ? null : (int) ceil(($timestamp - $now) / 86400)];
         }

@@ -19,8 +19,7 @@ class ReturnRmaController extends ReportController
     public function store(DateRangeReportRequest $request, RunReturnRmaReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $startDate = (string) $request->validated('start_date');
-        $endDate = (string) $request->validated('end_date');
+        [$startDate, $endDate] = $this->dateRange($request);
         $configurationError = $store->missingShopifyCredentials();
 
         return $this->runQueued($reports, $request, $store, $configurationError, 'return_rma', $report::class, [$startDate, $endDate, $store->returnExceptionPolicy()], $startDate, $endDate, fn (?ReportResult $result, bool $failed) => view('reports.return-rma', $this->viewData($startDate, $endDate, $result, $failed, $configurationError)));
@@ -28,11 +27,10 @@ class ReturnRmaController extends ReportController
 
     /**
      * @param  ReportResult<array<string, mixed>>|null  $result
-     * @param  ReportResult<array<string, mixed>>|null  $result
      * @return array<string, mixed>
      */
     private function viewData(?string $startDate = null, ?string $endDate = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
     {
-        return compact('result', 'reportFailed', 'configurationError') + ['startDate' => $startDate ?? now()->subDays(30)->toDateString(), 'endDate' => $endDate ?? now()->toDateString()];
+        return compact('result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($startDate, $endDate);
     }
 }

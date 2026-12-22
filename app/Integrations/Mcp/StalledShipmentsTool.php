@@ -9,19 +9,17 @@ use App\Models\Store;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
-class StalledShipmentsTool extends Tool
+class StalledShipmentsTool extends StoreTool
 {
     protected string $description = 'List shipments with no recorded carrier acceptance or no recent movement as of their latest saved checks for the current ShipStation account. Default covers the last seven store-local calendar days. Includes check coverage and links to active cases.';
 
     public function handle(Request $request): Response
     {
-        $input = $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
-        $store = request()->attributes->get('activeStore');
-        abort_unless($store instanceof Store, 401);
+        $input = $request->validate(['page' => self::PAGE_RULE]);
+        $store = $this->activeStore();
 
         return Response::json($this->report($store, (int) ($input['page'] ?? 1)));
     }

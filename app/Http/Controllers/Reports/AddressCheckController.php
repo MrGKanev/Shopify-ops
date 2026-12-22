@@ -13,14 +13,13 @@ class AddressCheckController extends ReportController
 {
     public function create(): View
     {
-        return view('reports.address-check', ['startDate' => now()->subDays(30)->toDateString(), 'endDate' => now()->toDateString(), 'poBoxOnly' => false, 'unfulfilledOnly' => false, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
+        return view('reports.address-check', [...$this->dateRangeViewData(), 'poBoxOnly' => false, 'unfulfilledOnly' => false, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
     }
 
     public function store(AddressCheckRequest $request, RunAddressCheckReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $startDate = (string) $request->validated('start_date');
-        $endDate = (string) $request->validated('end_date');
+        [$startDate, $endDate] = $this->dateRange($request);
         $poBoxOnly = $request->boolean('po_box_only');
         $unfulfilledOnly = $request->boolean('unfulfilled_only');
         $configurationError = $store->missingShopifyCredentials();

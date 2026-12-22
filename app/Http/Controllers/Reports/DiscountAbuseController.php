@@ -13,14 +13,13 @@ class DiscountAbuseController extends ReportController
 {
     public function create(): View
     {
-        return view('reports.discount-abuse', ['startDate' => now()->subDays(30)->toDateString(), 'endDate' => now()->toDateString(), 'minimumEmails' => 3, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
+        return view('reports.discount-abuse', [...$this->dateRangeViewData(), 'minimumEmails' => 3, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
     }
 
     public function store(DiscountAbuseRequest $request, RunDiscountAbuseReport $report, QueuedReportRunner $reports): View|RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $startDate = (string) $request->validated('start_date');
-        $endDate = (string) $request->validated('end_date');
+        [$startDate, $endDate] = $this->dateRange($request);
         $minimumEmails = (int) $request->validated('minimum_emails');
         $configurationError = $store->missingShopifyCredentials();
 

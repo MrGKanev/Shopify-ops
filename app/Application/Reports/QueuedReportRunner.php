@@ -5,6 +5,7 @@ namespace App\Application\Reports;
 use App\Jobs\RunQueuedReport;
 use App\Models\ReportRun;
 use App\Models\Store;
+use App\ReportRunStatus;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\RedirectResponse;
@@ -47,7 +48,7 @@ class QueuedReportRunner
             $selectedId = filter_var($selectedRun, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             abort_if($selectedId === false, 404);
 
-            return $store->reportRuns()->where('tool', $tool)->where('report', $report)->where('status', 'completed')->whereKey($selectedId)->firstOrFail();
+            return $store->reportRuns()->where('tool', $tool)->where('report', $report)->where('status', ReportRunStatus::Completed)->whereKey($selectedId)->firstOrFail();
         }
         $run = $request->isMethod('GET')
             ? $this->latest($store, $tool, $hash, now()->subHours(self::RESULT_LIFETIME_HOURS))
@@ -77,18 +78,39 @@ class QueuedReportRunner
     public function createRun(Store $store, string $tool, string $report, array $arguments, ?string $startDate, ?string $endDate, int|string|null $userId = null): ReportRun
     {
         try {
-            return Cache::lock('report-dispatch:'.$store->getKey(), 10)->block(3, function () use ($store, $tool, $report, $arguments, $startDate, $endDate, $userId): ReportRun {
-                abort_if($store->reportRuns()->whereIn('status', ['queued', 'running'])->count() >= max(1, (int) config('security.report_pending_limit', 10)), 429);
-                abort_if($store->reportRuns()->where('created_at', '>=', now('UTC')->startOfDay())->count() >= max(1, (int) config('security.report_daily_limit', 500)), 429);
+            return Cache::lock('report-dispatch:'.$store->getKey(), 10)->block(3, fn (): ReportRun => $this->createLockedRun($store, $tool, $report, $arguments, $startDate, $endDate, $userId));
+        } catch (LockTimeoutException) {
+            abort(429);
+        }
+    }
 
-                return $store->reportRuns()->create([
-                    'user_id' => $userId, 'tool' => $tool, 'report' => $report, 'arguments' => $arguments,
-                    'arguments_hash' => $this->hash($tool, $report, $arguments), 'start_date' => $startDate, 'end_date' => $endDate, 'status' => 'queued',
-                ]);
+    public function createAuditRun(Store $store, string $startDate, string $endDate, int|string|null $userId): ?ReportRun
+    {
+        try {
+            return Cache::lock('report-dispatch:'.$store->getKey(), 10)->block(3, function () use ($store, $startDate, $endDate, $userId): ?ReportRun {
+                $pending = $store->reportRuns()->where('tool', 'run_audit')->whereDate('start_date', $startDate)->whereDate('end_date', $endDate)->whereIn('status', ReportRunStatus::pending())->exists();
+                if ($pending) {
+                    return null;
+                }
+
+                return $this->createLockedRun($store, 'run_audit', RunAudit::class, [$startDate, $endDate], $startDate, $endDate, $userId);
             });
         } catch (LockTimeoutException) {
             abort(429);
         }
+    }
+
+    /** @param class-string $report
+     * @param list<mixed> $arguments */
+    private function createLockedRun(Store $store, string $tool, string $report, array $arguments, ?string $startDate, ?string $endDate, int|string|null $userId): ReportRun
+    {
+        abort_if($store->reportRuns()->whereIn('status', ReportRunStatus::pending())->count() >= max(1, (int) config('security.report_pending_limit', 10)), 429);
+        abort_if($store->reportRuns()->where('created_at', '>=', now('UTC')->startOfDay())->count() >= max(1, (int) config('security.report_daily_limit', 500)), 429);
+
+        return $store->reportRuns()->create([
+            'user_id' => $userId, 'tool' => $tool, 'report' => $report, 'arguments' => $arguments,
+            'arguments_hash' => $this->hash($tool, $report, $arguments), 'start_date' => $startDate, 'end_date' => $endDate, 'status' => ReportRunStatus::Queued,
+        ]);
     }
 
     /**
@@ -124,7 +146,7 @@ class QueuedReportRunner
             $selectedId = filter_var($selectedRun, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             abort_if($selectedId === false, 404);
 
-            return $store->reportRuns()->where('tool', $tool)->where('report', $report)->where('status', 'completed')->whereKey($selectedId)->firstOrFail()->result();
+            return $store->reportRuns()->where('tool', $tool)->where('report', $report)->where('status', ReportRunStatus::Completed)->whereKey($selectedId)->firstOrFail()->result();
         }
         $run = $this->latest($store, $tool, $this->hash($tool, $report, $arguments), now()->subHours(self::RESULT_LIFETIME_HOURS));
 
@@ -137,7 +159,7 @@ class QueuedReportRunner
             ->where('tool', $tool)
             ->where('arguments_hash', $hash)
             ->where('created_at', '>=', $since)
-            ->when($pendingOnly, fn ($query) => $query->whereIn('status', ['queued', 'running']))
+            ->when($pendingOnly, fn ($query) => $query->whereIn('status', ReportRunStatus::pending()))
             ->latest('id')
             ->first();
     }

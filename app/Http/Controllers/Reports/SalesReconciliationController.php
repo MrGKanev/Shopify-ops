@@ -7,7 +7,6 @@ use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunSalesReconciliationPeriodReport;
 use App\Application\Reports\RunSalesReconciliationReport;
-use App\Http\Controllers\Concerns\LogsReportFailure;
 use App\Http\Requests\DateRangeReportRequest;
 use App\Http\Requests\SalesReconciliationRequest;
 use App\Models\ReportRun;
@@ -19,12 +18,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class SalesReconciliationController extends ReportController
 {
-    use LogsReportFailure;
-
     public function create(): View
     {
         return view('reports.sales-reconciliation', ['result' => null, 'reportFailed' => false, 'configurationError' => false]);
@@ -46,8 +42,7 @@ class SalesReconciliationController extends ReportController
 
     public function period(DateRangeReportRequest $request, QueuedReportRunner $reports): View|RedirectResponse
     {
-        $start = (string) $request->validated('start_date');
-        $end = (string) $request->validated('end_date');
+        [$start, $end] = $this->dateRange($request);
         if (Carbon::parse($start)->diffInDays(Carbon::parse($end)) >= 31) {
             throw ValidationException::withMessages(['end_date' => __('Choose a period of up to 31 days.')]);
         }
@@ -123,12 +118,9 @@ class SalesReconciliationController extends ReportController
         if ($store->missingShopifyCredentials()) {
             return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
         }
-        try {
-            $result = $reports->completedResult($store, 'sales_reconciliation', $report::class, [$orderNumber]) ?? $report->handle($store, $orderNumber);
-        } catch (Throwable $exception) {
-            $this->logFailure('Sales reconciliation CSV export failed.', $exception, $store);
-
-            return back()->withErrors(['export' => __('reports.export_failed')]);
+        $result = $this->exportResult($reports, $store, 'sales_reconciliation', $report::class, [$orderNumber], fn () => $report->handle($store, $orderNumber), 'Sales reconciliation CSV export failed.');
+        if ($result instanceof RedirectResponse) {
+            return $result;
         }
         if (! $result->meta['found']) {
             return back()->withErrors(['export' => __('No order with this number was found.')]);
