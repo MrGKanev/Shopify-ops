@@ -23,12 +23,6 @@ The local warehouse receipt register supplies physical evidence independent of S
 
 Out of scope: customer-facing portals and other customer-facing pages. This is an internal operations app.
 
-## Follow-up tasks from the 2026-12-04 test review
-
-The review had no coverage tool; it went by test references and manual reading.
-
-- [ ] Extend Form Request validation coverage for individual rules and input combinations. [Completed coverage and digest recovery](CHANGELOG.md#unreleased).
-
 ## Open verification and follow-ups
 
 Built features are recorded in [CHANGELOG.md](CHANGELOG.md). Still open:

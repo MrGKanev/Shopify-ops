@@ -58,6 +58,35 @@ class OperationalFieldTest extends TestCase
         $this->assertSame(0, $store->operationalFieldFilters()->count());
     }
 
+    /** @param array<string, mixed> $overrides */
+    #[DataProvider('invalidFilterInputs')]
+    public function test_invalid_filter_input_does_not_save_a_filter(array $overrides, string $key, string $message): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $field = OperationalField::factory()->for($store)->create();
+        $input = ['name' => 'Search', 'field' => $field->id, 'condition' => 'contains', 'text' => 'rush'];
+
+        $this->actingAs($operator)->post(route('operational-fields.filters.store'), [...$input, ...$overrides])
+            ->assertSessionHasErrors([$key => $message]);
+
+        $this->assertSame(0, $store->operationalFieldFilters()->count());
+    }
+
+    /** @return array<string, array{array<string, mixed>, string, string}> */
+    public static function invalidFilterInputs(): array
+    {
+        return [
+            'name required' => [['name' => null], 'name', 'The name field is required.'],
+            'name length' => [['name' => str_repeat('a', 81)], 'name', 'The name field must not be greater than 80 characters.'],
+            'field required' => [['field' => null], 'field', 'The field field is required.'],
+            'field type' => [['field' => 'not-a-number'], 'field', 'The field field must be an integer.'],
+            'condition required' => [['condition' => null], 'condition', 'The condition field is required.'],
+            'condition invalid' => [['condition' => 'unknown'], 'condition', 'The selected condition is invalid.'],
+            'text type' => [['text' => ['rush']], 'text', 'The text field must be a string.'],
+            'text length' => [['text' => str_repeat('a', 121)], 'text', 'The text field must not be greater than 120 characters.'],
+        ];
+    }
+
     public function test_resolver_distinguishes_present_missing_and_unreadable(): void
     {
         $resolver = new OperationalFieldResolver;
