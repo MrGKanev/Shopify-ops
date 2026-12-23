@@ -5,7 +5,7 @@
     "private": true,
     "type": "module",
     "repository": "https://github.com/MrGKanev/Shopify-ops",
-    "packageManager": "pnpm@12.26.0",
+    "packageManager": "pnpm@12.30.1",
     "scripts": {
         "build": "vite build",
         "dev": "vite"
@@ -15,9 +15,9 @@
         "concurrently": "^10.1.0",
         "laravel-vite-plugin": "^3.2.1",
         "tailwindcss": "^4.3.5",
-        "vite": "^8.4.2"
+        "vite": "^8.4.5"
     },
     "optionalDependencies": {
-        "@laravel/multiplex": "^0.4.5"
+        "@laravel/multiplex": "^0.4.6"
     }
 }
