@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Integrations\Shopify\Contracts\ShopifyCatalog;
+use App\Models\ReportRun;
 use App\Models\Store;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
@@ -49,8 +51,12 @@ class SkuDuplicatesControllerTest extends TestCase
 
     public function test_viewer_cannot_run_report(): void
     {
+        Queue::fake();
         [$viewer] = $this->userWithStore();
         $this->actingAs($viewer)->post(route('reports.sku-duplicates.store'))->assertForbidden();
+
+        $this->assertSame(0, ReportRun::query()->count(), 'A forbidden request must not queue a report run.');
+        Queue::assertNothingPushed();
     }
 
     public function test_form_does_not_fetch_catalogue(): void

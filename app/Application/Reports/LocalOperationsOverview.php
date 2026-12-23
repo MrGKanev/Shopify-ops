@@ -61,8 +61,9 @@ class LocalOperationsOverview
         $examples = [];
         $evidenceGaps = [];
         $gapExamples = [];
-        foreach ($orders->take(15) as $orderNumber) {
-            $result = $this->weights->handle($store, $orderNumber, 1, $from, $until, $firstObserved);
+        $results = $this->weights->handleMany($store, $orders->take(15)->map(fn (mixed $orderNumber): string => (string) $orderNumber)->values()->all(), 1, $from, $until, $firstObserved);
+        foreach ($results as $orderNumber => $result) {
+            $orderNumber = (string) $orderNumber;
             $partial = $partial || $result['has_more'] || $result['billing_truncated'];
             foreach ($result['shipments'] as $shipment) {
                 $examined++;

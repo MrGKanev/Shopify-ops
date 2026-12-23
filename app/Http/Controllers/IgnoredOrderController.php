@@ -25,7 +25,7 @@ class IgnoredOrderController extends Controller
             }
         }
 
-        return view('ignored-orders.index', ['orders' => $store->ignoredOrders()->latest('ignored_at')->latest('id')->get(), 'recurrenceCounts' => $recurrenceCounts]);
+        return view('ignored-orders.index', ['orders' => $store->ignoredOrders()->latest('ignored_at')->latest('id')->paginate(100)->withQueryString(), 'recurrenceCounts' => $recurrenceCounts]);
     }
 
     public function store(IgnoredOrderRequest $request): RedirectResponse

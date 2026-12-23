@@ -7,6 +7,7 @@ use App\Models\PackageMeasurement;
 use App\Models\ShippingBillingEntry;
 use App\Models\Store;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class ReconcilePackageWeights
@@ -18,44 +19,124 @@ class ReconcilePackageWeights
         'carrier_actual_weights_differ', 'carrier_billable_weights_differ',
     ];
 
+    private const PAGE_SIZE = 10;
+
+    private const EVIDENCE_LIMIT = 1000;
+
     public function __construct(private readonly WeightUnitConverter $weights) {}
 
     /** @return array<string,mixed> */
     public function handle(Store $store, string $orderNumber, int $page, ?Carbon $from = null, ?Carbon $until = null, bool $firstObserved = false, ?string $shipmentId = null): array
     {
-        $names = [$orderNumber, '#'.$orderNumber];
+        return $this->handleMany($store, [$orderNumber], $page, $from, $until, $firstObserved, $shipmentId)[$orderNumber];
+    }
+
+    /**
+     * Reconciles several orders with one query per evidence source. Each order keeps its own page of
+     * declarations and its own billing and measurement truncation limits, exactly as handle() reports them.
+     *
+     * @param  array<int,string>  $orderNumbers
+     * @return array<string,array<string,mixed>> keyed by order number
+     */
+    public function handleMany(Store $store, array $orderNumbers, int $page = 1, ?Carbon $from = null, ?Carbon $until = null, bool $firstObserved = false, ?string $shipmentId = null): array
+    {
+        $orderNumbers = array_values(array_unique($orderNumbers));
+        if ($orderNumbers === []) {
+            return [];
+        }
+        $page = max(1, $page);
         $account = ShippingBillingEntry::accountFingerprint($store);
         $dateField = $firstObserved ? 'first_observed_at' : 'observed_at';
-        $declarations = DB::table('shipment_weight_declarations')->where('store_id', $store->id)
-            ->where('account_fingerprint', $account)->where('order_number', $orderNumber)
+        $declarationsByOrder = DB::table('shipment_weight_declarations')->where('store_id', $store->id)
+            ->where('account_fingerprint', $account)->whereIn('order_number', $orderNumbers)
             ->when($shipmentId !== null, fn ($query) => $query->where('shipment_id', $shipmentId))
             ->when($from !== null, fn ($query) => $query->where($dateField, '>=', $from))
             ->when($until !== null, fn ($query) => $query->where($dateField, '<', $until))
             ->latest('observed_at')->latest('id')
-            ->simplePaginate(10, page: $page);
-        $labels = array_map(fn (object $declaration): array => (array) $declaration, $declarations->items());
-        $billing = $store->shippingBillingEntries()->where('account_fingerprint', $account)
-            ->whereIn('shipment_id', array_column($labels, 'shipment_id'))->where('excluded', false)
-            ->whereIn('type', ['label_charge', 'adjustment_debit', 'adjustment_credit'])->latest('posted_at')->latest('id')
-            ->limit(1001)->get();
-        $billingTruncated = $billing->count() > 1000;
-        $billingByShipment = $billing->take(1000)->groupBy('shipment_id');
-        $packingSessions = $store->packingSessions()->whereIn('order_number', $names)->select('id');
-        $measurementQuery = PackageMeasurement::query()->whereIn('packing_session_id', $packingSessions);
-        $measurements = (clone $measurementQuery)->whereIn('label_tracking_hash', array_filter(array_column($labels, 'label_tracking_hash')))
-            ->latest('id')->limit(1001)->get();
-        $measurementTruncated = $measurements->count() > 1000;
-        $measurementsByLabel = $measurements->take(1000)->groupBy('label_tracking_hash');
+            ->groupLimit(self::PAGE_SIZE + 1, 'order_number')->offset(($page - 1) * self::PAGE_SIZE)->get()
+            ->groupBy(fn (object $declaration): string => (string) $declaration->order_number);
+        $allLabels = $declarationsByOrder->flatten(1)->map(fn (object $declaration): array => (array) $declaration)->all();
+        $shipmentIds = array_values(array_unique(array_column($allLabels, 'shipment_id')));
+        $hashes = array_values(array_unique(array_filter(array_column($allLabels, 'label_tracking_hash'))));
 
-        $duplicateLabels = DB::table('shipment_weight_declarations')->where('store_id', $store->id)->where('account_fingerprint', $account)
-            ->whereIn('label_tracking_hash', array_filter(array_column($labels, 'label_tracking_hash')))
+        $billingByShipment = $shipmentIds === [] ? collect() : $store->shippingBillingEntries()->where('account_fingerprint', $account)
+            ->whereIn('shipment_id', $shipmentIds)->where('excluded', false)
+            ->whereIn('type', ['label_charge', 'adjustment_debit', 'adjustment_credit'])->latest('posted_at')->latest('id')
+            ->groupLimit(self::EVIDENCE_LIMIT + 1, 'shipment_id')->get()->groupBy('shipment_id');
+
+        $namesByOrder = array_combine($orderNumbers, array_map(fn (string $orderNumber): array => [$orderNumber, '#'.$orderNumber], $orderNumbers));
+        $sessionOrders = $store->packingSessions()->whereIn('order_number', array_merge(...array_values($namesByOrder)))
+            ->pluck('order_number', 'id');
+        $sessionIdsByOrder = array_map(fn (array $names): array => $sessionOrders->filter(fn (string $number): bool => in_array($number, $names, true))->keys()->all(), $namesByOrder);
+        $sessionIds = $sessionOrders->keys()->all();
+        $measurementsBySession = $sessionIds === [] || $hashes === [] ? collect() : PackageMeasurement::query()->fromSub(
+            PackageMeasurement::query()->select('package_measurements.*')
+                ->selectRaw('row_number() over (partition by packing_session_id, label_tracking_hash order by id desc) as evidence_rank')
+                ->whereIn('packing_session_id', $sessionIds)->whereIn('label_tracking_hash', $hashes),
+            'package_measurements',
+        )->where('evidence_rank', '<=', self::EVIDENCE_LIMIT + 1)->get()->groupBy('packing_session_id');
+        $measurementCounts = $sessionIds === [] ? collect() : PackageMeasurement::query()->whereIn('packing_session_id', $sessionIds)
+            ->groupBy('packing_session_id')->selectRaw('packing_session_id, count(*) as total')->pluck('total', 'packing_session_id');
+
+        $duplicateLabels = $hashes === [] ? collect() : DB::table('shipment_weight_declarations')->where('store_id', $store->id)->where('account_fingerprint', $account)
+            ->whereIn('label_tracking_hash', $hashes)
             ->groupBy('label_tracking_hash')->havingRaw('COUNT(*) > 1')->pluck('label_tracking_hash')->flip();
-        $links = DB::table('package_label_links as links')->whereIn('declaration_id', array_column($labels, 'id'))
+        $links = $allLabels === [] ? collect() : DB::table('package_label_links as links')->whereIn('declaration_id', array_column($allLabels, 'id'))
             ->where('id', '=', function ($latest): void {
                 $latest->from('package_label_links as latest')->select('latest.id')
                     ->whereColumn('latest.declaration_id', 'links.declaration_id')->latest('latest.id')->limit(1);
             })->get()->keyBy('declaration_id');
-        $linkedMeasurements = (clone $measurementQuery)->whereKey($links->pluck('measurement_id')->all())->get()->keyBy('id');
+        $linkedMeasurements = $links->isEmpty() || $sessionIds === [] ? collect() : PackageMeasurement::query()->whereIn('packing_session_id', $sessionIds)
+            ->whereKey($links->pluck('measurement_id')->all())->get()->keyBy('id');
+
+        $results = [];
+        foreach ($orderNumbers as $orderNumber) {
+            $declarations = $declarationsByOrder->get($orderNumber) ?? collect();
+            $labels = $declarations->take(self::PAGE_SIZE)->map(fn (object $declaration): array => (array) $declaration)->values()->all();
+            $orderSessionIds = $sessionIdsByOrder[$orderNumber];
+            $orderHashes = array_column($labels, 'label_tracking_hash');
+            $billing = collect();
+            foreach (array_unique(array_column($labels, 'shipment_id')) as $shipment) {
+                $billing = $billing->concat($billingByShipment->get($shipment) ?? []);
+            }
+            $measurements = collect();
+            foreach ($orderSessionIds as $sessionId) {
+                $measurements = $measurements->concat($measurementsBySession->get($sessionId) ?? []);
+            }
+            $billing = $billing->sortBy([['posted_at', 'desc'], ['id', 'desc']])->values();
+            $measurements = $measurements->filter(fn (PackageMeasurement $measurement): bool => in_array($measurement->label_tracking_hash, $orderHashes, true))
+                ->sortByDesc('id')->values();
+            $results[$orderNumber] = $this->reconcileOrder(
+                $orderNumber, $labels, $billing, $measurements, $duplicateLabels, $links,
+                $linkedMeasurements->filter(fn (PackageMeasurement $measurement): bool => in_array((int) $measurement->packing_session_id, $orderSessionIds, true)),
+            ) + [
+                'observed_measurements' => (int) collect($orderSessionIds)->sum(fn (int $sessionId): int => (int) $measurementCounts->get($sessionId, 0)),
+                'operator_link_history' => $shipmentId === null || $labels === [] ? [] : DB::table('package_label_links')
+                    ->whereIn('declaration_id', array_column($labels, 'id'))->latest('id')->limit(20)
+                    ->get(['id', 'measurement_id', 'user_id', 'confirmed_at'])->all(),
+                'page' => $page, 'has_more' => $declarations->count() > self::PAGE_SIZE,
+            ];
+        }
+
+        return $results;
+    }
+
+    /**
+     * @param  array<int,array<string,mixed>>  $labels
+     * @param  Collection<int,ShippingBillingEntry>  $billing  newest first, at most EVIDENCE_LIMIT + 1 entries
+     * @param  Collection<int,PackageMeasurement>  $measurements  newest first
+     * @param  Collection<string,int>  $duplicateLabels
+     * @param  Collection<int|string,\stdClass>  $links
+     * @param  Collection<int,PackageMeasurement>  $linkedMeasurements
+     * @return array<string,mixed>
+     */
+    private function reconcileOrder(string $orderNumber, array $labels, Collection $billing, Collection $measurements, Collection $duplicateLabels, Collection $links, Collection $linkedMeasurements): array
+    {
+        $names = [$orderNumber, '#'.$orderNumber];
+        $billingTruncated = $billing->count() > self::EVIDENCE_LIMIT;
+        $billingByShipment = $billing->take(self::EVIDENCE_LIMIT)->groupBy('shipment_id');
+        $measurementTruncated = $measurements->count() > self::EVIDENCE_LIMIT;
+        $measurementsByLabel = $measurements->take(self::EVIDENCE_LIMIT)->groupBy('label_tracking_hash');
         $rows = [];
         foreach ($labels as $label) {
             $entries = $billingByShipment->get($label['shipment_id']) ?? collect();
@@ -112,15 +193,9 @@ class ReconcilePackageWeights
             ];
         }
 
-        $history = $shipmentId === null ? [] : DB::table('package_label_links')
-            ->whereIn('declaration_id', array_column($labels, 'id'))->latest('id')->limit(20)
-            ->get(['id', 'measurement_id', 'user_id', 'confirmed_at'])->all();
-
         return [
             'order_number' => $orderNumber, 'source_coverage' => 'local_records_only',
-            'billing_truncated' => $billingTruncated,
-            'observed_measurements' => $measurementQuery->count(),
-            'shipments' => $rows, 'operator_link_history' => $history, 'page' => $declarations->currentPage(), 'has_more' => $declarations->hasMorePages(),
+            'billing_truncated' => $billingTruncated, 'shipments' => $rows,
         ];
     }
 

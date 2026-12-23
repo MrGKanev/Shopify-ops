@@ -105,8 +105,10 @@ class JobQueueControllerTest extends TestCase
 
         $this->actingAs($operator)->get('/jobs')
             ->assertOk()
-            ->assertSeeText('4')
-            ->assertSeeText('ShipStation is unavailable.');
+            ->assertSeeText('4 missing')
+            ->assertSeeText('ShipStation is unavailable.')
+            ->assertSeeTextInOrder(['2026-09-01 → 2026-09-12', 'Completed', '4 missing'])
+            ->assertSeeTextInOrder(['2026-08-01 → 2026-08-31', 'Failed', 'ShipStation is unavailable.']);
     }
 
     public function test_audit_rows_found_only_loads_run_logs_within_the_displayed_ranges(): void

@@ -202,6 +202,7 @@ class RateShoppingTest extends TestCase
 
     public function test_snapshots_are_store_scoped_and_a_different_operator_cannot_select_them(): void
     {
+        Queue::fake();
         [$operator, $store] = $this->userWithStore(true);
         $snapshot = RateQuoteSnapshot::factory()->for($store)->for($operator, 'user')->create();
         [$other, $otherStore] = $this->userWithStore(true);
@@ -210,6 +211,8 @@ class RateShoppingTest extends TestCase
         $other->stores()->attach($store);
         $other->update(['active_store_id' => $store->id]);
         $this->post(route('rate-quote-selections.store', $snapshot->id), ['service_code' => 'ground', 'confirmed' => '1'])->assertNotFound();
+
+        Queue::assertNotPushed(ApplyRateQuoteSelection::class);
     }
 
     public function test_input_authorization_and_equivalent_service_confirmation_are_required(): void

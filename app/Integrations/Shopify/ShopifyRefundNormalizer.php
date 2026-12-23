@@ -7,6 +7,10 @@ use UnexpectedValueException;
 
 /**
  * Maps GraphQL refunds and their transactions to the legacy REST refund shape.
+ *
+ * Order queries (e.g. FindOrderByName) do not request refundLineItems, so no refund_line_items key is emitted:
+ * an empty list would wrongly read as "no items refunded". Reports that need refunded items fetch them with
+ * RepeatRefundCandidates and normalize them in ShopifyPaymentNormalizer::refunds().
  */
 class ShopifyRefundNormalizer
 {
@@ -36,7 +40,6 @@ class ShopifyRefundNormalizer
                 'created_at' => $refund['createdAt'] ?? '',
                 'note' => $this->nullableString($refund['note'] ?? null, 'refund note') ?? '',
                 'total_refunded' => $refund['totalRefundedSet']['shopMoney']['amount'] ?? '0.00',
-                'refund_line_items' => [],
                 'transactions' => $transactions,
             ];
         }

@@ -1,0 +1,71 @@
+name: Coverage
+
+# On demand only, so the coverage-instrumented run never slows down push or pull-request CI.
+on:
+  workflow_dispatch:
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start Redis for the digest requeue test
+        run: (docker run -d --name redis -p 127.0.0.1:6379:6379 redis:7-alpine > /tmp/redis.log 2>&1 &)
+
+      - name: Prepare empty test environment file
+        run: touch .env
+
+      - name: Set up PHP with PCOV
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.6'
+          extensions: curl, json, mbstring, pdo_sqlite
+          coverage: pcov
+
+      - name: Locate Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer downloads
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Wait for Redis
+        run: |
+          for attempt in $(seq 1 30); do
+            if docker exec redis redis-cli ping 2>/dev/null | grep -q PONG; then
+              echo "DIGEST_TEST_REDIS_PORT=6379" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::warning::Redis did not start; the Redis digest test is skipped."
+
+      - name: Run tests with coverage
+        run: composer test:coverage -- --coverage-html=coverage/html
+
+      - name: Print coverage summary
+        if: always()
+        run: |
+          if [ -f coverage/summary.txt ]; then
+            sed -i 's/\x1b\[[0-9;]*m//g' coverage/summary.txt
+            head -n 10 coverage/summary.txt
+            { echo '## Coverage'; echo '```'; head -n 10 coverage/summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 14
+          if-no-files-found: ignore

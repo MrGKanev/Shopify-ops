@@ -22,7 +22,11 @@
                             <td class="px-4 py-3">{{ $row['address_name'] ?: '—' }}<br><span class="text-slate-500">{{ $row['address_line'] }}</span></td>
                             <td class="px-4 py-3">{{ $row['email_count'] }}<br><span class="text-slate-500">{{ implode(', ', array_slice($row['emails'], 0, 4)) }}</span></td>
                             <td class="px-4 py-3">{{ $row['order_count'] }}</td>
-                            <td class="px-4 py-3">{{ \App\Support\UiFormat::number($row['total'], 2) }}</td>
+                            <td class="px-4 py-3">
+                                @foreach ($row['totals'] ?? ['' => $row['total'] ?? 0] as $currency => $total)
+                                    <span class="block whitespace-nowrap">{{ \App\Support\UiFormat::number($total, 2) }} {{ $currency }}</span>
+                                @endforeach
+                            </td>
                             <td class="px-4 py-3">
                                 <details>
                                     <summary>{{ __('View orders') }}</summary>

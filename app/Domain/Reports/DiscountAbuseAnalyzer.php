@@ -9,8 +9,10 @@ class DiscountAbuseAnalyzer
     use NormalizesText;
 
     /**
+     * Clusters orders by discount code and shipping address; order totals are summed per currency, never across currencies.
+     *
      * @param  list<array<string, mixed>>  $orders
-     * @return list<array{code: string, address_name: string, address_line: string, order_count: int, email_count: int, emails: list<string>, total: float|string, orders: list<array<string, mixed>>}>
+     * @return list<array{code: string, address_name: string, address_line: string, order_count: int, email_count: int, emails: list<string>, totals: array<string, float>, orders: list<array<string, mixed>>}>
      */
     public function analyze(array $orders, int $minimumEmails): array
     {
@@ -28,15 +30,16 @@ class DiscountAbuseAnalyzer
                     continue;
                 }
                 $key = $code.'|'.$addressKey;
-                $groups[$key] ??= ['code' => $code, 'address' => $address, 'emails' => [], 'orders' => [], 'total' => 0.0];
+                $groups[$key] ??= ['code' => $code, 'address' => $address, 'emails' => [], 'orders' => [], 'totals' => []];
                 $email = mb_strtolower($this->text($order['email'] ?? ''));
                 if ($email !== '') {
                     $groups[$key]['emails'][$email] = true;
                 }
                 $total = is_numeric($order['total_price'] ?? null) ? (float) $order['total_price'] : 0.0;
                 $id = $this->text($order['id'] ?? '');
-                $groups[$key]['total'] += $total;
-                $groups[$key]['orders'][] = ['id' => ctype_digit($id) ? $id : '', 'number' => $this->text($order['name'] ?? ''), 'created_at' => substr($this->text($order['created_at'] ?? ''), 0, 10), 'email' => $this->text($order['email'] ?? ''), 'total' => $total, 'currency' => strtoupper($this->text($order['currency'] ?? '')), 'financial' => $this->text($order['financial_status'] ?? ''), 'fulfillment' => $this->text($order['fulfillment_status'] ?? '')];
+                $currency = strtoupper($this->text($order['currency'] ?? ''));
+                $groups[$key]['totals'][$currency] = ($groups[$key]['totals'][$currency] ?? 0.0) + $total;
+                $groups[$key]['orders'][] = ['id' => ctype_digit($id) ? $id : '', 'number' => $this->text($order['name'] ?? ''), 'created_at' => substr($this->text($order['created_at'] ?? ''), 0, 10), 'email' => $this->text($order['email'] ?? ''), 'total' => $total, 'currency' => $currency, 'financial' => $this->text($order['financial_status'] ?? ''), 'fulfillment' => $this->text($order['fulfillment_status'] ?? '')];
             }
         }
         $rows = [];
@@ -45,7 +48,8 @@ class DiscountAbuseAnalyzer
                 continue;
             }
             $address = $group['address'];
-            $rows[] = ['code' => $group['code'], 'address_line' => $this->addressLine($address), 'address_name' => trim($this->text($address['first_name'] ?? '').' '.$this->text($address['last_name'] ?? '')), 'email_count' => count($group['emails']), 'order_count' => count($group['orders']), 'emails' => array_keys($group['emails']), 'orders' => $group['orders'], 'total' => $group['total']];
+            ksort($group['totals']);
+            $rows[] = ['code' => $group['code'], 'address_line' => $this->addressLine($address), 'address_name' => trim($this->text($address['first_name'] ?? '').' '.$this->text($address['last_name'] ?? '')), 'email_count' => count($group['emails']), 'order_count' => count($group['orders']), 'emails' => array_keys($group['emails']), 'orders' => $group['orders'], 'totals' => $group['totals']];
         }
         usort($rows, fn (array $a, array $b): int => $b['email_count'] <=> $a['email_count'] ?: $b['order_count'] <=> $a['order_count']);
 

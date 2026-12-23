@@ -291,8 +291,9 @@ class McpServerTest extends TestCase
         $this->postJson('/mcp/ops', $message)->assertUnauthorized();
         $this->withToken('ops_expired')->postJson('/mcp/ops', $message)->assertUnauthorized();
         $token->update(['expires_at' => now()->addDay()]);
+        $this->withToken('ops_expired')->postJson('/mcp/ops', $message)->assertOk();
         $store->users()->detach($operator);
-        $this->postJson('/mcp/ops', $message)->assertUnauthorized();
+        $this->withToken('ops_expired')->postJson('/mcp/ops', $message)->assertUnauthorized();
     }
 
     public function test_personal_tokens_are_hashed_revokeable_and_not_accessible_to_other_users(): void

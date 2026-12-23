@@ -8,6 +8,8 @@ use Throwable;
 class DuplicateOrderAnalyzer
 {
     /**
+     * Pairs orders with the same email, currency and total placed within ten minutes of each other.
+     *
      * @param  list<array<string, mixed>>  $orders
      * @return list<array{first: array<string, mixed>, second: array<string, mixed>, gap_seconds: int}>
      */
@@ -17,8 +19,9 @@ class DuplicateOrderAnalyzer
         foreach ($orders as $order) {
             $email = mb_strtolower(trim(is_scalar($order['email'] ?? null) ? (string) $order['email'] : ''));
             $amount = is_scalar($order['total_price'] ?? null) ? (string) $order['total_price'] : '0';
+            $currency = strtoupper(trim(is_scalar($order['currency'] ?? null) ? (string) $order['currency'] : ''));
             if ($email !== '') {
-                $groups[$email.'|'.$amount][] = $order;
+                $groups[$email.'|'.$currency.'|'.$amount][] = $order;
             }
         }
 

@@ -2,7 +2,7 @@
 
 @section('content')
     <div class="flex flex-col gap-6">
-        <x-page-header title="{{ __('Ignored Orders') }}" :subtitle="__(':count orders excluded from audits for this store.', ['count' => $orders->count()])" />
+        <x-page-header title="{{ __('Ignored Orders') }}" :subtitle="__(':count orders excluded from audits for this store.', ['count' => $orders->total()])" />
 
         <x-card>
             <form class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end" method="POST" action="{{ route('ignored-orders.store') }}">
@@ -83,5 +83,6 @@
                 <tr><td class="px-4 py-8 text-center text-slate-500 dark:text-slate-400" colspan="6">{{ __('Nothing ignored yet.') }}</td></tr>
             @endforelse
         </x-data-table>
+        {{ $orders->links() }}
     </div>
 @endsection

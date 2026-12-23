@@ -4,13 +4,12 @@ namespace App\Domain\Reports;
 
 use App\Domain\Orders\OrderTypeClassifier;
 use App\Domain\Reports\Concerns\NormalizesText;
-use DateTimeImmutable;
-use DateTimeZone;
-use Throwable;
+use App\Domain\Reports\Concerns\ReadsShipStationDates;
 
 class ShipmentAgingAnalyzer
 {
     use NormalizesText;
+    use ReadsShipStationDates;
 
     public function __construct(private readonly OrderTypeClassifier $classifier) {}
 
@@ -55,19 +54,5 @@ class ShipmentAgingAnalyzer
         usort($byType, $sort);
 
         return ['rows' => $rows, 'by_sku' => $bySku, 'by_type' => $byType];
-    }
-
-    /** ShipStation V1 returns order dates in Pacific time without an offset; an explicit offset is kept. */
-    private function shipStationTimestamp(string $date): int|false
-    {
-        if ($date === '' || strtotime($date) === false) {
-            return false;
-        }
-
-        try {
-            return (new DateTimeImmutable($date, new DateTimeZone('America/Los_Angeles')))->getTimestamp();
-        } catch (Throwable) {
-            return false;
-        }
     }
 }
