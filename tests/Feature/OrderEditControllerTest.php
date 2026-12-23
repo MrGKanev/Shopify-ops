@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
+use App\Models\ReportRun;
 use App\Models\Store;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
@@ -20,9 +22,13 @@ class OrderEditControllerTest extends TestCase
 
     public function test_viewer_cannot_run_the_report(): void
     {
+        Queue::fake();
         [$viewer] = $this->userWithStore();
 
         $this->actingAs($viewer)->post('/reports/order-edits', ['start_date' => '2026-01-01', 'end_date' => '2026-01-31'])->assertForbidden();
+
+        $this->assertSame(0, ReportRun::query()->count(), 'A forbidden request must not queue a report run.');
+        Queue::assertNothingPushed();
     }
 
     public function test_defaults_validation_and_missing_credentials(): void

@@ -20,6 +20,8 @@ class PushToShipStationControllerTest extends TestCase
 
     public function test_only_an_operator_can_access_the_page_and_push_an_order(): void
     {
+        Http::preventStrayRequests();
+        $this->mock(PushOrderToShipStation::class)->shouldNotReceive('preview', 'handle');
         $this->get(route('orders.push.create'))->assertRedirect(route('login'));
         [$viewer] = $this->makeUserAndStore(false);
         $this->actingAs($viewer)->get(route('orders.push.create'))->assertForbidden();

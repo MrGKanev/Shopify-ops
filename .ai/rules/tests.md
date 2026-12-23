@@ -11,3 +11,6 @@ paths:
 
 ## Config and routes are cached across tests
 Tests\TestCase uses WithCachedConfig and WithCachedRoutes: config files and routes are loaded once per process. A test that needs a different setting sets it with config([...]) inside the test; changing an env var (putenv) does not reload config. To test env handling of a config file, require the file directly (see BackupOperationsTest).
+
+## Redis and coverage runs
+The Redis variant of SendReportDigestTest runs only when DIGEST_TEST_REDIS_PORT is set (CI starts Redis in the background of the php job). Locally run `composer test:redis` (starts a throwaway Docker Redis, or uses DIGEST_TEST_REDIS_PORT if set); the test uses a random key prefix and deletes its keys, so it is safe under --parallel. Coverage is on demand only: `composer test:coverage` (needs pcov or xdebug) or the manual Coverage workflow; never add it to push/PR CI.

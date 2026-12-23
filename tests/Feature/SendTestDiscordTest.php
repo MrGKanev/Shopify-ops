@@ -57,6 +57,7 @@ class SendTestDiscordTest extends TestCase
 
     public function test_only_administrators_can_send_test_notifications(): void
     {
+        Notification::fake();
         $this->post(route('admin.api-health.test-discord'))->assertRedirect(route('login'));
 
         $viewer = User::factory()->create();
@@ -64,6 +65,8 @@ class SendTestDiscordTest extends TestCase
         $viewer->stores()->attach($store);
 
         $this->actingAs($viewer)->post(route('admin.api-health.test-discord'))->assertForbidden();
+
+        Notification::assertNothingSent();
     }
 
     public function test_notification_is_queueable_and_contains_no_operational_data(): void

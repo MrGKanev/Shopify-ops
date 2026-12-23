@@ -43,6 +43,7 @@ class OrderNoteControllerTest extends TestCase
 
     public function test_only_an_operator_can_save_a_note(): void
     {
+        $this->mock(SaveOrderNote::class)->shouldNotReceive('handle');
         $this->post(route('orders.note.update'), ['order_id' => '123', 'order_number' => '1001', 'note' => 'x'])->assertRedirect(route('login'));
 
         [$viewer] = $this->makeUserAndStore(false);
