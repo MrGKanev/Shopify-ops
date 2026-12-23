@@ -43,7 +43,7 @@ class OrderTimelineRiskAnalyzer
         }
 
         foreach ($fulfillments as $fulfillment) {
-            if (is_array($fulfillment) && empty($fulfillment['tracking_number'])) {
+            if (empty($fulfillment['tracking_number'])) {
                 $risks[] = ['level' => 'warn', 'message' => 'Fulfillment exists without a tracking number'];
 
                 break;
@@ -68,9 +68,7 @@ class OrderTimelineRiskAnalyzer
 
         $orderedAt = strtotime((string) $order['created_at']);
         $fulfillmentTimestamps = array_filter(array_map(
-            fn (mixed $fulfillment): int|false => is_array($fulfillment)
-                ? strtotime((string) ($fulfillment['created_at'] ?? ''))
-                : false,
+            fn (array $fulfillment): int|false => strtotime((string) ($fulfillment['created_at'] ?? '')),
             $fulfillments,
         ), fn (int|false $timestamp): bool => $timestamp !== false);
 
