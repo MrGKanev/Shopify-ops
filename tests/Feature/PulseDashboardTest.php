@@ -25,6 +25,17 @@ class PulseDashboardTest extends TestCase
         $this->assertTrue(Schema::hasTable('pulse_aggregates'));
     }
 
+    public function test_request_recorders_ignore_the_configured_dashboard_path(): void
+    {
+        $dashboard = '/'.config('pulse.path');
+
+        foreach ([Recorders\SlowRequests::class, Recorders\UserRequests::class] as $recorder) {
+            $patterns = config('pulse.recorders.'.$recorder.'.ignore');
+
+            $this->assertNotEmpty(array_filter($patterns, fn (string $pattern): bool => preg_match($pattern, $dashboard) === 1), $recorder);
+        }
+    }
+
     public function test_only_administrators_can_view_pulse(): void
     {
         $viewer = User::factory()->create();

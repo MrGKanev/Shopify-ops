@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToStore;
+use App\Models\Concerns\HasOrderNumberDigits;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 #[Hidden(['payload_snapshot'])]
 class PushLog extends Model
 {
-    use BelongsToStore;
+    use BelongsToStore, HasOrderNumberDigits;
 
     protected function casts(): array
     {
