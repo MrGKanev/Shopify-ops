@@ -7,6 +7,7 @@ use Database\Factories\AppSettingFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
@@ -16,13 +17,18 @@ class AppSetting extends Model
     /** @use HasFactory<AppSettingFactory> */
     use HasFactory;
 
+    /** Before installation the table does not exist yet; the schema is only checked when the read fails, not on every request. */
     public static function current(): self
     {
-        if (! Schema::hasTable((new self)->getTable())) {
+        try {
+            return self::query()->first() ?? new self(['site_name' => config('app.name')]);
+        } catch (QueryException $exception) {
+            if (Schema::hasTable((new self)->getTable())) {
+                throw $exception;
+            }
+
             return new self(['site_name' => config('app.name')]);
         }
-
-        return self::query()->first() ?? new self(['site_name' => config('app.name')]);
     }
 
     public function displayName(): string

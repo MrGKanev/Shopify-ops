@@ -84,18 +84,34 @@ class DashboardController extends Controller
             return ['date' => $date, 'missing' => $chartSnapshots->get($date)?->rows_found];
         });
 
+        $ignoredTotals = $store->ignoredOrders()->toBase()
+            ->selectRaw('count(*) as total')
+            ->selectRaw('sum(case when ignored_at < ? then 1 else 0 end) as stale', [$today->copy()->subDays(29)->toDateString()])
+            ->first();
+        $pushTotals = $store->pushLogs()->toBase()
+            ->where('pushed_at', '>=', min($today->copy()->utc(), now()->subDays(30)))
+            ->selectRaw('sum(case when pushed_at >= ? then 1 else 0 end) as today', [$today->copy()->utc()])
+            ->selectRaw('sum(case when pushed_at >= ? then 1 else 0 end) as month', [now()->subDays(30)])
+            ->first();
+        $issueTotals = $store->operationalIssues()->toBase()
+            ->whereIn('status', IssueStatus::active())
+            ->selectRaw('count(*) as open_count')
+            ->selectRaw('sum(case when due_date is not null and due_date < ? then 1 else 0 end) as overdue_count', [$today->toDateString()])
+            ->selectRaw("sum(case when source_tool in ('delivery_watch', 'shipment_movement') then 1 else 0 end) as delivery_exception_count")
+            ->first();
+
         return view('dashboard', [
             'latest' => $latest,
             'previousMissing' => $previous?->rows_found,
             'totalReports' => $totalReports,
             'totalMissing' => (int) ($auditTotals->total_missing ?? 0),
-            'ignoredCount' => $store->ignoredOrders()->count(),
-            'staleIgnoredCount' => $store->ignoredOrders()->where('ignored_at', '<', $today->copy()->subDays(29)->toDateString())->count(),
-            'pushesToday' => $store->pushLogs()->where('pushed_at', '>=', $today->copy()->utc())->count(),
-            'pushesMonth' => $store->pushLogs()->where('pushed_at', '>=', now()->subDays(30))->count(),
-            'openIssueCount' => $store->operationalIssues()->whereIn('status', IssueStatus::active())->count(),
-            'overdueIssueCount' => $store->operationalIssues()->whereIn('status', IssueStatus::active())->whereNotNull('due_date')->where('due_date', '<', $today->toDateString())->count(),
-            'deliveryExceptionCount' => $store->operationalIssues()->whereIn('source_tool', ['delivery_watch', 'shipment_movement'])->whereIn('status', IssueStatus::active())->count(),
+            'ignoredCount' => (int) ($ignoredTotals->total ?? 0),
+            'staleIgnoredCount' => (int) ($ignoredTotals->stale ?? 0),
+            'pushesToday' => (int) ($pushTotals->today ?? 0),
+            'pushesMonth' => (int) ($pushTotals->month ?? 0),
+            'openIssueCount' => (int) ($issueTotals->open_count ?? 0),
+            'overdueIssueCount' => (int) ($issueTotals->overdue_count ?? 0),
+            'deliveryExceptionCount' => (int) ($issueTotals->delivery_exception_count ?? 0),
             'missingOrders' => array_slice($latestMissing, 0, 10),
             'missingByType' => $missingByType,
             'oldestMissingAge' => $oldestMissingAge,

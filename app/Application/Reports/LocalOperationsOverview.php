@@ -31,9 +31,14 @@ class LocalOperationsOverview
             ->whereIn('status', IssueStatus::active())->where('last_seen_at', '>=', $from)->where('last_seen_at', '<', $until)
             ->latest('last_seen_at')->latest('id')->limit(5)->get();
 
+        $exceptionClassifications = implode(', ', array_fill(0, count(self::SHIPMENT_EXCEPTIONS), '?'));
+        $shipmentTotals = (clone $shipments)->toBase()->selectRaw('count(*) as checks')
+            ->selectRaw("sum(case when classification in ({$exceptionClassifications}) then 1 else 0 end) as exceptions", self::SHIPMENT_EXCEPTIONS)
+            ->first();
+
         return [
-            'shipmentChecks' => $shipments->count(),
-            'shipmentExceptions' => $exceptions->count(),
+            'shipmentChecks' => (int) ($shipmentTotals->checks ?? 0),
+            'shipmentExceptions' => (int) ($shipmentTotals->exceptions ?? 0),
             'shipmentCarriers' => $carriers,
             'shipmentCases' => $shipmentCases,
             'packaging' => $this->packaging($store, $from, $until),
@@ -115,11 +120,20 @@ class LocalOperationsOverview
             $reviewed[] = ['case' => $case, 'comparison' => $this->receipts->latest($case)];
         }
 
+        $receiptTotals = $receipts->toBase()
+            ->selectRaw('sum(case when reverses_id is null then 1 else 0 end) as receipts')
+            ->selectRaw('sum(case when reverses_id is not null then 1 else 0 end) as reversals')
+            ->first();
+        $activeStatuses = IssueStatus::active();
+        $caseTotals = $cases->toBase()->selectRaw('count(*) as opened')
+            ->selectRaw('sum(case when status in ('.implode(', ', array_fill(0, count($activeStatuses), '?')).') then 1 else 0 end) as active', array_map(fn (IssueStatus $status): string => $status->value, $activeStatuses))
+            ->first();
+
         return [
-            'receipts' => (clone $receipts)->whereNull('reverses_id')->count(),
-            'reversals' => $receipts->whereNotNull('reverses_id')->count(),
-            'opened_cases' => (clone $cases)->count(),
-            'active_cases' => $cases->whereIn('status', IssueStatus::active())->count(),
+            'receipts' => (int) ($receiptTotals->receipts ?? 0),
+            'reversals' => (int) ($receiptTotals->reversals ?? 0),
+            'opened_cases' => (int) ($caseTotals->opened ?? 0),
+            'active_cases' => (int) ($caseTotals->active ?? 0),
             'reviewed' => $reviewed,
             'unverified' => count(array_filter($reviewed, fn (array $row): bool => $row['comparison']['status'] === 'unverified')),
             'discrepant' => count(array_filter($reviewed, fn (array $row): bool => in_array($row['comparison']['status'], ['restocked_above_receipts', 'received_above_restock'], true))),

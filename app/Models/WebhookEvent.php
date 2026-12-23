@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Reports\DuplicateAddressAnalyzer;
 use App\Models\Concerns\BelongsToStore;
 use Database\Factories\WebhookEventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -13,6 +14,27 @@ class WebhookEvent extends Model
 {
     /** @use HasFactory<WebhookEventFactory> */
     use BelongsToStore, HasFactory;
+
+    protected static function booted(): void
+    {
+        static::saving(function (WebhookEvent $event): void {
+            if ($event->isDirty('payload')) {
+                $event->shipping_address_hash = self::shippingAddressHash($event->payload);
+            }
+        });
+    }
+
+    /**
+     * Keyed hash of the order's normalized shipping address; an empty string when the payload has no usable address.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public static function shippingAddressHash(array $payload): string
+    {
+        $addressKey = app(DuplicateAddressAnalyzer::class)->addressKey($payload);
+
+        return $addressKey === null ? '' : hash_hmac('sha256', $addressKey, (string) config('app.key'));
+    }
 
     protected function casts(): array
     {

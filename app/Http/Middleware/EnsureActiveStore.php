@@ -22,7 +22,6 @@ class EnsureActiveStore
     {
         $availableStores = ($request->user() ?? abort(401))
             ->stores()
-            ->select(['stores.id', 'stores.slug', 'stores.label', 'stores.shopify_store'])
             ->orderBy('label')
             ->orderBy('stores.id')
             ->get();

@@ -32,8 +32,11 @@ class DetectOrderWebhookIssues
 
         $orders = [];
         $seen = [];
-        foreach ($store->webhookEvents()->where('topic', 'like', 'orders/%')
-            ->where('occurred_at', '>=', now()->subDays(7))->whereNotNull('subject_id')
+        $window = $store->webhookEvents()->where('topic', 'like', 'orders/%')
+            ->where('occurred_at', '>=', now()->subDays(7))->whereNotNull('subject_id');
+        $candidateSubjects = (clone $window)->select('subject_id')->where(fn ($query) => $query
+            ->where('shipping_address_hash', WebhookEvent::shippingAddressHash($event->payload))->orWhereNull('shipping_address_hash'));
+        foreach ($window->whereIn('subject_id', $candidateSubjects)
             ->orderByDesc('occurred_at')->orderByDesc('id')->lazy(200) as $candidate) {
             $candidateSubjectId = (string) $candidate->subject_id;
             $order = $candidate->payload;
