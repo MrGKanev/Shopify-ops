@@ -137,6 +137,10 @@ pnpm build
 pnpm audit --audit-level moderate
 ```
 
+`composer test` runs the suite in parallel (`php artisan test --parallel`,
+one ParaTest worker per CPU core, as CI does). `composer test:serial` runs it
+in a single process, which is easier to read when debugging a failure.
+
 `composer audit-deps` (`composer audit`) is not part of CI or `composer ci`:
 advisories for transitive packages can block unrelated changes, so run it
 manually before dependency updates and releases.
