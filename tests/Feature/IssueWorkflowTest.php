@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Application\Operations\ApplyIssueWorkflow;
 use App\Application\Operations\RaiseOperationalIssue;
 use App\IssuePriority;
 use App\IssueStatus;
@@ -10,8 +11,10 @@ use App\Models\OperationalIssue;
 use App\Models\User;
 use App\Notifications\IssueAttention;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Exceptions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Tests\TestCase;
 
 class IssueWorkflowTest extends TestCase
@@ -281,5 +284,35 @@ class IssueWorkflowTest extends TestCase
         $this->artisan('operations:process-issue-workflows')->assertSuccessful();
         $this->assertNull($issue->fresh()->escalated_at);
         $this->assertSame(0, $operator->unreadNotifications()->count());
+    }
+
+    public function test_a_due_reminder_whose_owner_lost_access_is_cleared_instead_of_selected_again(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $issue = OperationalIssue::factory()->for($store)->create(['owner_user_id' => $operator->id, 'reminder_at' => now()->subMinute()]);
+        $store->users()->detach($operator);
+
+        $this->artisan('operations:process-issue-workflows')->assertSuccessful();
+
+        $this->assertNull($issue->fresh()->reminder_at);
+        $this->assertSame(0, $issue->entries()->where('type', 'reminder')->count());
+        $this->assertSame(0, $operator->unreadNotifications()->count());
+    }
+
+    public function test_one_failing_issue_does_not_stop_the_workflow_run(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $failing = OperationalIssue::factory()->for($store)->create(['owner_user_id' => $operator->id, 'reminder_at' => now()->subMinute()]);
+        $next = OperationalIssue::factory()->for($store)->create(['owner_user_id' => $operator->id, 'reminder_at' => now()->subMinute()]);
+        $workflows = $this->mock(ApplyIssueWorkflow::class);
+        $workflows->shouldReceive('process')->once()->withArgs(fn (OperationalIssue $issue): bool => $issue->is($failing))->andThrow(new RuntimeException('Broken issue'));
+        $workflows->shouldReceive('process')->once()->withArgs(fn (OperationalIssue $issue): bool => $issue->is($next));
+        Exceptions::fake();
+
+        $this->artisan('operations:process-issue-workflows')
+            ->expectsOutputToContain('1 issue workflow(s) failed.')
+            ->assertFailed();
+
+        Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'Broken issue');
     }
 }

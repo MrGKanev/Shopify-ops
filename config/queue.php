@@ -70,7 +70,8 @@ return [
             'queue' => env('REDIS_QUEUE', 'default'),
             'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 360),
             'block_for' => null,
-            'after_commit' => false,
+            // Jobs dispatched inside a database transaction are pushed only after it commits (dropped on rollback).
+            'after_commit' => true,
         ],
 
         /*

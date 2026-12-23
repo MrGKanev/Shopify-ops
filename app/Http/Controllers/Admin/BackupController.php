@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class BackupController extends Controller
 {
@@ -108,7 +109,7 @@ class BackupController extends Controller
             'requested_by' => $this->authenticatedUser($request)->name,
             'requested_at' => now()->toIso8601String(),
         ]);
-        $dispatchRestore->handle($operationId);
+        $this->dispatchOrReleaseLease($operations, $dispatchRestore, $operationId);
 
         return back()->with('status', __('Restore-ът е стартиран. Презареди страницата, за да видиш статуса.'));
     }
@@ -153,8 +154,32 @@ class BackupController extends Controller
             'resumed_at' => now()->toIso8601String(),
             'resume_count' => (int) ($operation['resume_count'] ?? 0) + 1,
         ]);
-        $dispatchRestore->handle($operationId);
+        $this->dispatchOrReleaseLease($operations, $dispatchRestore, $operationId);
 
         return back()->with('status', __('Restore-ът продължава от последната завършена стъпка. Презареди страницата, за да видиш статуса.'));
+    }
+
+    /**
+     * Queues the restore chain. When the queue rejects it, the operation is marked failed and the lease released
+     * at once, so the next attempt is not blocked until the operation goes stale.
+     *
+     * @throws ValidationException
+     */
+    private function dispatchOrReleaseLease(RestoreOperationStore $operations, DispatchRestoreChain $dispatchRestore, string $operationId): void
+    {
+        try {
+            $dispatchRestore->handle($operationId);
+        } catch (Throwable $exception) {
+            report($exception);
+            $operations->update($operationId, [
+                'status' => 'failed',
+                'failed_step' => null,
+                'error' => 'The restore chain could not be queued: '.$exception->getMessage(),
+                'finished_at' => now()->toIso8601String(),
+            ]);
+            $operations->releaseLease($operationId);
+
+            throw ValidationException::withMessages(['restore' => 'Restore-ът не можа да бъде добавен в опашката. Провери връзката с Redis и опитай отново.']);
+        }
     }
 }

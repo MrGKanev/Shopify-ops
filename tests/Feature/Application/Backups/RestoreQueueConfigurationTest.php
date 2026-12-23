@@ -42,4 +42,10 @@ class RestoreQueueConfigurationTest extends TestCase
             $this->assertLessThan($restore->timeout, $phase->timeout);
         }
     }
+
+    public function test_application_jobs_wait_for_the_transaction_while_restore_phases_dispatch_at_once(): void
+    {
+        $this->assertTrue(config('queue.connections.redis.after_commit'));
+        $this->assertFalse(config('queue.connections.restore.after_commit'));
+    }
 }

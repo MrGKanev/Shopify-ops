@@ -17,9 +17,11 @@ use App\Models\Store;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Sleep;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\ShipStationFixtures;
 use Tests\TestCase;
@@ -37,6 +39,42 @@ class ShipStationMonitoringTest extends TestCase
     }
 
     use LazilyRefreshDatabase;
+
+    public function test_jobs_waiting_for_the_store_monitoring_lock_are_released_instead_of_failing(): void
+    {
+        Sleep::fake(syncWithCarbon: true);
+        Http::fake();
+        $store = $this->store();
+        $event = ShipStationEvent::factory()->for($store)->create(['status' => 'received']);
+        $lock = Cache::lock('shipstation-monitoring:'.$store->id, 300);
+        $this->assertTrue($lock->get());
+
+        $processEvent = (new ProcessShipStationEvent($event->id))->withFakeQueueInteractions();
+        app()->call([$processEvent, 'handle']);
+        $reconcile = (new ReconcileShipStationMonitoring($store->id))->withFakeQueueInteractions();
+        app()->call([$reconcile, 'handle']);
+
+        $processEvent->assertReleased(delay: ProcessShipStationEvent::LOCK_RELEASE_DELAY);
+        $processEvent->assertNotFailed();
+        $reconcile->assertReleased(delay: ReconcileShipStationMonitoring::LOCK_RELEASE_DELAY);
+        $reconcile->assertNotFailed();
+        $this->assertSame('received', $event->fresh()->status);
+        Http::assertNothingSent();
+        $lock->release();
+    }
+
+    public function test_a_late_reconcile_failure_does_not_mark_disabled_monitoring_failed(): void
+    {
+        $store = $this->store(false);
+        $store->forceFill(['shipstation_monitoring_status' => 'disabled'])->save();
+        $enabled = $this->store();
+
+        (new ReconcileShipStationMonitoring($store->id))->failed(new \RuntimeException('late failure'));
+        (new ReconcileShipStationMonitoring($enabled->id))->failed(new \RuntimeException('failure'));
+
+        $this->assertSame('disabled', $store->fresh()->shipstation_monitoring_status);
+        $this->assertSame('failed', $enabled->fresh()->shipstation_monitoring_status);
+    }
 
     public function test_monitoring_is_off_by_default_and_catch_up_does_no_work(): void
     {

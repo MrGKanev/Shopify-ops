@@ -7,6 +7,7 @@ use App\IssueStatus;
 use App\Models\OperationalIssue;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
+use Throwable;
 
 class ProcessIssueWorkflows extends Command
 {
@@ -16,6 +17,7 @@ class ProcessIssueWorkflows extends Command
 
     public function handle(ApplyIssueWorkflow $workflows): int
     {
+        $failures = 0;
         OperationalIssue::query()->whereIn('status', IssueStatus::active())
             ->where(function (Builder $query): void {
                 $query->where('reminder_at', '<=', now())
@@ -23,12 +25,21 @@ class ProcessIssueWorkflows extends Command
                         $query->whereNull('escalated_at')->whereHas('store.issueWorkflowRules', fn (Builder $rules) => $rules->where('enabled', true)->whereColumn('issue_workflow_rules.source_tool', 'operational_issues.source_tool'));
                     });
             })
-            ->chunkById(100, function ($issues) use ($workflows): void {
+            ->chunkById(100, function ($issues) use ($workflows, &$failures): void {
                 foreach ($issues as $issue) {
-                    $workflows->process($issue);
+                    try {
+                        $workflows->process($issue);
+                    } catch (Throwable $exception) {
+                        $failures++;
+                        report($exception);
+                    }
                 }
             });
 
-        return self::SUCCESS;
+        if ($failures > 0) {
+            $this->error("{$failures} issue workflow(s) failed.");
+        }
+
+        return $failures > 0 ? self::FAILURE : self::SUCCESS;
     }
 }

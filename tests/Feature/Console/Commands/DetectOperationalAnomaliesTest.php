@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Console\Commands;
 
+use App\Application\Operations\DetectOperationalAnomalies as AnomalyDetector;
 use App\Application\Reports\RunAudit;
 use App\IssuePriority;
 use App\IssueStatus;
@@ -14,6 +15,8 @@ use App\ReportRunStatus;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Exceptions;
+use RuntimeException;
 use Tests\TestCase;
 
 class DetectOperationalAnomaliesTest extends TestCase
@@ -37,6 +40,22 @@ class DetectOperationalAnomaliesTest extends TestCase
         $this->assertSame(IssuePriority::High, $issue->priority);
         $this->assertSame(3, $issue->payload['current']);
         $this->assertSame(0, $issue->payload['baseline_average']);
+    }
+
+    public function test_a_failing_store_is_reported_and_the_other_stores_are_still_scanned(): void
+    {
+        $failing = Store::factory()->create();
+        $healthy = Store::factory()->create();
+        $detector = $this->mock(AnomalyDetector::class);
+        $detector->shouldReceive('handle')->once()->withArgs(fn (Store $store): bool => $store->is($failing))->andThrow(new RuntimeException('Shopify unavailable'));
+        $detector->shouldReceive('handle')->once()->withArgs(fn (Store $store): bool => $store->is($healthy))->andReturn(2);
+        Exceptions::fake();
+
+        $this->artisan('operations:detect-anomalies')
+            ->expectsOutput('Detected 2 operational anomaly signal(s). 1 store scan(s) failed.')
+            ->assertFailed();
+
+        Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'Shopify unavailable');
     }
 
     public function test_it_uses_the_historical_baseline_and_keeps_stores_isolated(): void
@@ -81,6 +100,7 @@ class DetectOperationalAnomaliesTest extends TestCase
         $this->assertNotNull($event);
         $this->assertSame('10 * * * *', $event->expression);
         $this->assertTrue($event->withoutOverlapping);
+        $this->assertSame(120, $event->expiresAt);
     }
 
     public function test_it_flags_a_scheduled_audit_that_was_not_dispatched_and_resolves_it_after_success(): void

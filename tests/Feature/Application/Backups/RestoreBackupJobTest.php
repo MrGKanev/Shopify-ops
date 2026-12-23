@@ -13,6 +13,7 @@ use App\Jobs\RestoreBackupPhase;
 use App\Jobs\VerifyRestoreArchive;
 use App\Models\BackupVerification;
 use App\Models\User;
+use Illuminate\Contracts\Foundation\MaintenanceMode;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
@@ -114,6 +115,49 @@ class RestoreBackupJobTest extends TestCase
         $this->assertSame('two', Storage::disk('local')->get('reports/two.csv'));
         $this->assertSame('completed', $this->operation()['status']);
         $this->assertSame(2, $this->operation()['result']['restored_files']);
+    }
+
+    public function test_a_resume_after_maintenance_off_never_takes_the_site_down_again(): void
+    {
+        $this->createOperation($this->folder().'/target.zip', 'checksum', [
+            'maintenance_on' => true,
+            'maintenance_off' => true,
+        ]);
+        Artisan::shouldReceive('call')->never();
+
+        $this->runPhase(new EnterRestoreMaintenance(self::OPERATION));
+
+        $this->assertSame('running', $this->operation()['status']);
+    }
+
+    public function test_finish_leaves_maintenance_mode_when_the_site_is_down_even_after_maintenance_off_was_recorded(): void
+    {
+        $this->createOperation($this->folder().'/target.zip', 'checksum', [
+            'maintenance_on' => true,
+            'database_restored' => ['dump' => 'db-dumps/sqlite-database.sql'],
+            'files_restored' => ['restored' => 2, 'total' => 2],
+            'maintenance_off' => true,
+        ], status: 'failed');
+        $this->fakeMaintenanceMode(active: true);
+        Artisan::shouldReceive('call')->once()->with('up')->andReturn(0);
+
+        $this->runPhase(new FinishBackupRestore(self::OPERATION));
+
+        $this->assertSame('completed', $this->operation()['status']);
+    }
+
+    public function test_finish_skips_up_when_maintenance_off_is_recorded_and_the_site_is_up(): void
+    {
+        $this->createOperation($this->folder().'/target.zip', 'checksum', [
+            'database_restored' => ['dump' => 'db-dumps/sqlite-database.sql'],
+            'files_restored' => ['restored' => 2, 'total' => 2],
+            'maintenance_off' => true,
+        ], status: 'failed');
+        Artisan::shouldReceive('call')->never();
+
+        $this->runPhase(new FinishBackupRestore(self::OPERATION));
+
+        $this->assertSame('completed', $this->operation()['status']);
     }
 
     public function test_a_resume_never_replaces_a_changed_safety_backup(): void
@@ -251,6 +295,28 @@ class RestoreBackupJobTest extends TestCase
         $this->expectExceptionMessage('The pre-restore safety backup failed verification.');
 
         $this->runPhase(new CreateRestoreSafetyBackup(self::OPERATION));
+    }
+
+    private function fakeMaintenanceMode(bool $active): void
+    {
+        $this->app->instance(MaintenanceMode::class, new class($active) implements MaintenanceMode
+        {
+            public function __construct(private bool $isActive) {}
+
+            public function activate(array $payload): void {}
+
+            public function deactivate(): void {}
+
+            public function active(): bool
+            {
+                return $this->isActive;
+            }
+
+            public function data(): array
+            {
+                return [];
+            }
+        });
     }
 
     /** @return list<RestoreBackupPhase> */

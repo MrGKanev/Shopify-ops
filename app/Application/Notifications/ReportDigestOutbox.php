@@ -14,6 +14,7 @@ use App\Models\Store;
 use App\ReportRunStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -24,10 +25,15 @@ class ReportDigestOutbox
 
     public function __construct(private readonly ReportNotifier $notifier, private readonly QueuedReportRunner $reports) {}
 
+    /**
+     * Claims and prepares the store's digest for the calendar day that starts at $dayStart. Pass the midnight of the
+     * shop-local day: its date is the day key, and the run window is converted to the application timezone.
+     */
     public function create(Store $store, CarbonImmutable $dayStart): ?ReportDigestExecution
     {
         return DB::transaction(function () use ($store, $dayStart): ?ReportDigestExecution {
             $day = $dayStart->toDateString();
+            $windowStart = $dayStart->setTimezone((string) config('app.timezone'));
             if (! $store->claimReportDigest($day)) {
                 return null;
             }
@@ -45,7 +51,7 @@ class ReportDigestOutbox
                 }
 
                 $run = $store->runLogs()->where('tool', $tool)->where('status', '!=', 'error')->whereNull('meta->report_schedule_id')
-                    ->where('created_at', '>=', $dayStart)->where('created_at', '<', $dayStart->addDay())->latest('id')->first();
+                    ->where('created_at', '>=', $windowStart)->where('created_at', '<', $dayStart->addDay()->setTimezone((string) config('app.timezone')))->latest('id')->first();
                 if ($run !== null) {
                     $sections[] = ['tool' => $tool, 'rows' => (int) $run->rows_found];
                 }
@@ -78,6 +84,11 @@ class ReportDigestOutbox
         return $this->due(ReportDigestExecution::query()->where('store_id', $store->id)->where('day', $day))->first();
     }
 
+    /**
+     * Queues the preparation of a pending execution. A report that still has to run gets its own RunQueuedReport
+     * job (with its own timeout) chained before the email build, so the build never runs the report inline. If
+     * the report job dies, the chain stops and recovery dispatches the build again once retry_at has passed.
+     */
     public function dispatch(ReportDigestExecution $execution): void
     {
         if ($execution->report_run_id === null) {
@@ -91,7 +102,14 @@ class ReportDigestOutbox
             return;
         }
 
-        BuildOperationalDigestEmail::dispatch($execution->store_id, $execution->report_run_id, digestExecutionId: $execution->id, digestRevision: $execution->revision);
+        $build = new BuildOperationalDigestEmail($execution->store_id, $execution->report_run_id, digestExecutionId: $execution->id, digestRevision: $execution->revision);
+        if (ReportRun::query()->whereKey($execution->report_run_id)->where('status', ReportRunStatus::Queued)->exists()) {
+            Bus::chain([new RunQueuedReport($execution->report_run_id), $build])->dispatch();
+
+            return;
+        }
+
+        dispatch($build);
     }
 
     public function build(int $executionId, int $revision, ?int $reportRunId): void
@@ -106,7 +124,7 @@ class ReportDigestOutbox
         $sections = $execution->sections;
         if ($run !== null && $this->notifier->hasDigestRule($store, 'operational_digest')) {
             if ($run->status === ReportRunStatus::Queued) {
-                RunQueuedReport::dispatchSync($run->id);
+                return;
             }
             if ($run->refresh()->status === ReportRunStatus::Running) {
                 ReportRun::query()->whereKey($run->id)->where('status', ReportRunStatus::Running)->where('started_at', '<=', now()->subMinutes(self::RETRY_MINUTES))
