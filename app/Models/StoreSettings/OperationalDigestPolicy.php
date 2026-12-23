@@ -19,10 +19,11 @@ final readonly class OperationalDigestPolicy implements Arrayable
     public static function fromStored(mixed $stored): self
     {
         $policy = is_array($stored) ? $stored : [];
+        $defaults = new self;
 
         return new self(
-            self::days($policy['sla_days'] ?? null, 3),
-            self::days($policy['lookback_days'] ?? null, 30),
+            self::days($policy['sla_days'] ?? null, $defaults->slaDays),
+            self::days($policy['lookback_days'] ?? null, $defaults->lookbackDays),
         );
     }
 

@@ -3,6 +3,8 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Store;
+use App\Models\StoreSettings\OperationalDigestPolicy;
+use App\Models\StoreSettings\ReturnExceptionPolicy;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\TestCase;
@@ -210,5 +212,28 @@ class StoreControllerTest extends TestCase
         $admin->stores()->attach($store);
 
         $this->actingAs($admin)->get(route('admin.stores.edit', $store))->assertOk()->assertSeeText('Retry subscription removal')->assertDontSee('private-token');
+    }
+
+    public function test_store_forms_prefill_digest_and_return_deadlines_from_the_policy_defaults_or_stored_values(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $store = Store::factory()->create(['operational_digest_policy' => ['sla_days' => 9, 'lookback_days' => 'bad'], 'return_exception_policy' => ['approval_days' => 4]]);
+        $admin->stores()->attach($store);
+
+        $create = $this->actingAs($admin)->get(route('admin.stores.create'))->assertOk();
+        $edit = $this->actingAs($admin)->get(route('admin.stores.edit', $store))->assertOk();
+
+        $digest = new OperationalDigestPolicy;
+        $returns = new ReturnExceptionPolicy;
+        foreach (['sla_days' => $digest->slaDays, 'lookback_days' => $digest->lookbackDays] as $key => $days) {
+            $create->assertSee('name="operational_digest_policy['.$key.']" type="number" min="1" max="365" required value="'.$days.'"', false);
+        }
+        foreach (['approval_days' => $returns->approvalDays, 'processing_days' => $returns->processingDays, 'exchange_days' => $returns->exchangeDays] as $key => $days) {
+            $create->assertSee('name="return_exception_policy['.$key.']" type="number" min="1" max="90" required value="'.$days.'"', false);
+        }
+        $edit->assertSee('name="operational_digest_policy[sla_days]" type="number" min="1" max="365" required value="9"', false);
+        $edit->assertSee('name="operational_digest_policy[lookback_days]" type="number" min="1" max="365" required value="'.$digest->lookbackDays.'"', false);
+        $edit->assertSee('name="return_exception_policy[approval_days]" type="number" min="1" max="90" required value="4"', false);
+        $edit->assertSee('name="return_exception_policy[exchange_days]" type="number" min="1" max="90" required value="'.$returns->exchangeDays.'"', false);
     }
 }
