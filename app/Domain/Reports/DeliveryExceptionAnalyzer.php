@@ -3,10 +3,12 @@
 namespace App\Domain\Reports;
 
 use App\Domain\Reports\Concerns\NormalizesText;
+use App\Domain\Reports\Concerns\ReadsShipStationDates;
 
 class DeliveryExceptionAnalyzer
 {
     use NormalizesText;
+    use ReadsShipStationDates;
 
     /**
      * @param  list<array<string, mixed>>  $shipments
@@ -18,7 +20,7 @@ class DeliveryExceptionAnalyzer
 
         foreach ($shipments as $shipment) {
             $shipDate = $this->text($shipment['shipDate'] ?? null);
-            $shippedAt = $shipDate !== '' ? strtotime($shipDate) : false;
+            $shippedAt = $this->shipStationTimestamp($shipDate);
             if ($shippedAt === false || $shippedAt > $now) {
                 continue;
             }

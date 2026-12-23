@@ -51,4 +51,17 @@ class DuplicateOrderAnalyzerTest extends TestCase
     {
         return ['name' => $name, 'email' => $email, 'total_price' => $amount, 'created_at' => $createdAt];
     }
+
+    public function test_equal_amounts_in_different_currencies_are_not_duplicates(): void
+    {
+        $orders = [
+            ['name' => '#1', 'email' => 'jane@example.com', 'total_price' => '50.00', 'currency' => 'USD', 'created_at' => '2026-09-01T10:00:00Z'],
+            ['name' => '#2', 'email' => 'jane@example.com', 'total_price' => '50.00', 'currency' => 'CAD', 'created_at' => '2026-09-01T10:01:00Z'],
+            ['name' => '#3', 'email' => 'jane@example.com', 'total_price' => '50.00', 'currency' => 'usd', 'created_at' => '2026-09-01T10:02:00Z'],
+        ];
+
+        $pairs = (new DuplicateOrderAnalyzer)->analyze($orders);
+
+        $this->assertSame([['#1', '#3']], array_map(fn (array $pair): array => [$pair['first']['name'], $pair['second']['name']], $pairs));
+    }
 }

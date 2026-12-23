@@ -27,4 +27,18 @@ class DeliveryExceptionAnalyzerTest extends TestCase
         $this->assertSame(true, $rows[1]['resolved']);
         $this->assertSame(true, $rows[2]['resolved']);
     }
+
+    public function test_date_only_ship_dates_are_read_in_shipstation_pacific_time(): void
+    {
+        $now = strtotime('2026-09-08T06:00:00Z');
+        $shipments = [
+            ['shipmentId' => 1, 'orderNumber' => '#1001', 'shipDate' => '2026-09-01'],
+            ['shipmentId' => 2, 'orderNumber' => '#1002', 'shipDate' => '2026-09-01T00:00:00Z'],
+        ];
+
+        $rows = (new DeliveryExceptionAnalyzer)->analyze($shipments, 7, $now);
+
+        $this->assertSame(['#1002'], array_column($rows, 'reference'));
+        $this->assertSame([6], array_column((new DeliveryExceptionAnalyzer)->analyze([$shipments[0]], 6, $now), 'days'));
+    }
 }

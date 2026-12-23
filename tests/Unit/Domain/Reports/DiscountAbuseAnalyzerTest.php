@@ -42,4 +42,14 @@ class DiscountAbuseAnalyzerTest extends TestCase
     {
         return ['first_name' => 'Jane', 'last_name' => 'Doe', 'address1' => '123 Main St', 'city' => 'Boston', 'province_code' => 'MA', 'zip' => '02101', 'country_code' => 'US'];
     }
+
+    public function test_cluster_totals_are_kept_per_currency(): void
+    {
+        $orders = [$this->order('a@x.com'), $this->order('b@x.com', ['total_price' => '25.50']), $this->order('c@x.com', ['currency' => 'cad', 'total_price' => '70'])];
+
+        $rows = (new DiscountAbuseAnalyzer)->analyze($orders, 3);
+
+        $this->assertSame(['CAD' => 70.0, 'USD' => 75.5], $rows[0]['totals']);
+        $this->assertArrayNotHasKey('total', $rows[0]);
+    }
 }
