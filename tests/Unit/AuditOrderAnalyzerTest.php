@@ -33,6 +33,19 @@ class AuditOrderAnalyzerTest extends TestCase
         $this->assertSame(['#1002', '#1005'], array_column($result['missing'], 'name'));
     }
 
+    public function test_orders_that_do_not_require_fulfillment_are_skipped_instead_of_missing(): void
+    {
+        $orders = [
+            ['name' => '#2001', 'financial_status' => 'paid', 'fulfillment_status' => 'fulfillment_not_required', 'total_price' => 10],
+            ['name' => '#2002', 'financial_status' => 'paid', 'fulfillment_status' => null, 'total_price' => 10],
+        ];
+
+        $result = (new AuditOrderAnalyzer)->analyze($orders, [], []);
+
+        $this->assertSame(['fulfillment_not_required'], array_column($result['skipped'], 'skip_reason'));
+        $this->assertSame(['#2002'], array_column($result['missing'], 'name'));
+    }
+
     public function test_it_matches_a_compound_shipstation_order_number_by_its_primary_segment(): void
     {
         // ShipStation multi-box shipments are named like "100042-B2": the

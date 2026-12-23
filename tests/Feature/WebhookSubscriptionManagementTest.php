@@ -31,6 +31,24 @@ class WebhookSubscriptionManagementTest extends TestCase
         $this->assertSame(6, Activity::where('description', 'register_webhook')->count());
     }
 
+    public function test_subscriptions_on_an_older_api_version_are_flagged_but_not_registered_again_or_removable(): void
+    {
+        [$admin, $store] = $this->context();
+        $old = $this->subscription($store, 'ORDERS_UPDATED', 1);
+        $old['apiVersion'] = ['handle' => '2026-07'];
+        $subscriptions = [$old];
+        $this->fakeSubscriptions($store, $subscriptions);
+        $manager = app(ManageWebhookSubscriptions::class);
+
+        $listed = $manager->subscriptions($store);
+        $this->assertFalse($listed[0]['healthy']);
+        $this->assertFalse($listed[0]['version_current']);
+        $this->assertFalse($listed[0]['removable']);
+        $this->assertNotContains('orders/updated', $manager->missing($listed));
+        $this->actingAs($admin)->get(route('admin.webhook-health'))->assertOk()
+            ->assertSeeText('Review')->assertSeeText('Event API version differs from 2026-10.');
+    }
+
     public function test_registration_requires_https_and_signing_secret_without_remote_writes(): void
     {
         [$admin, $store] = $this->context();
@@ -76,7 +94,7 @@ class WebhookSubscriptionManagementTest extends TestCase
     {
         [$admin, $store] = $this->context();
         Http::preventStrayRequests();
-        Http::fake(['https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+        Http::fake(['https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
             ->push(['data' => ['webhookSubscriptions' => ['edges' => [], 'pageInfo' => ['hasNextPage' => false]]]])
             ->push(['data' => ['webhookSubscriptionCreate' => ['webhookSubscription' => ['id' => 'gid://shopify/WebhookSubscription/1'], 'userErrors' => []]]])
             ->push(['data' => ['webhookSubscriptionCreate' => ['webhookSubscription' => null, 'userErrors' => [['field' => ['topic'], 'message' => 'secret-token']]]]])]);
@@ -124,14 +142,14 @@ class WebhookSubscriptionManagementTest extends TestCase
     /** @return array<string, mixed> */
     private function subscription(Store $store, string $topic, int $id): array
     {
-        return ['id' => 'gid://shopify/WebhookSubscription/'.$id, 'topic' => $topic, 'uri' => 'https://ops.example.test/webhooks/shopify/'.$store->slug, 'name' => 'ShopifyOps:'.$store->id.':'.$topic, 'format' => 'JSON', 'createdAt' => '2026-10-01', 'apiVersion' => ['handle' => '2026-07'], 'filter' => null, 'includeFields' => []];
+        return ['id' => 'gid://shopify/WebhookSubscription/'.$id, 'topic' => $topic, 'uri' => 'https://ops.example.test/webhooks/shopify/'.$store->slug, 'name' => 'ShopifyOps:'.$store->id.':'.$topic, 'format' => 'JSON', 'createdAt' => '2026-10-01', 'apiVersion' => ['handle' => '2026-10'], 'filter' => null, 'includeFields' => []];
     }
 
     /** @param list<array<string, mixed>> $subscriptions */
     private function fakeSubscriptions(Store $store, array &$subscriptions): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-07/graphql.json' => function (Request $request) use ($store, &$subscriptions): PromiseInterface {
+        Http::fake(['https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-10/graphql.json' => function (Request $request) use ($store, &$subscriptions): PromiseInterface {
             $query = $request['query'];
             if (str_contains($query, 'query WebhookSubscriptions')) {
                 return Http::response(['data' => ['webhookSubscriptions' => ['edges' => array_map(fn (array $subscription): array => ['node' => $subscription], $subscriptions), 'pageInfo' => ['hasNextPage' => false]]]]);

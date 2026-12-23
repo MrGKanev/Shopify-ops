@@ -37,11 +37,13 @@ class ManageWebhookSubscriptions
             $ours = str_starts_with((string) ($node['name'] ?? ''), 'ShopifyOps:'.$store->id.':') || $node['uri'] === $this->callback($store);
             $complete = ($node['filter'] ?? '') === '' && ($node['includeFields'] ?? []) === [];
             $expected = $node['uri'] === $this->callback($store) && isset($topics[$node['topic']]) && $node['format'] === 'JSON' && $complete;
+            $versionCurrent = ($node['apiVersion']['handle'] ?? '') === ShopifyGraphqlTransport::API_VERSION;
             $subscriptions[] = [
                 'id' => $node['id'], 'topic' => $topic, 'address' => $node['uri'], 'format' => $node['format'],
                 'created_at' => $node['createdAt'] ?? '', 'api_version' => $node['apiVersion']['handle'] ?? '',
                 'expected' => $expected,
-                'healthy' => $expected && ($node['apiVersion']['handle'] ?? '') === ShopifyGraphqlTransport::API_VERSION,
+                'version_current' => $versionCurrent,
+                'healthy' => $expected && $versionCurrent,
                 'removable' => $ours && ! $expected,
             ];
         }

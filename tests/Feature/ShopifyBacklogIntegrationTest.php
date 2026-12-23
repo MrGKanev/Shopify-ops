@@ -21,7 +21,7 @@ class ShopifyBacklogIntegrationTest extends TestCase
         $store = Store::factory()->create();
         $calls = [];
         Http::preventStrayRequests();
-        Http::fake(['*.myshopify.com/admin/api/2026-07/graphql.json' => function (Request $request) use (&$calls) {
+        Http::fake(['*.myshopify.com/admin/api/2026-10/graphql.json' => function (Request $request) use (&$calls) {
             $query = $request['query'];
             $calls[] = $query;
             if (str_contains($query, 'query ShopifyBacklogAccess')) {
@@ -97,7 +97,7 @@ class ShopifyBacklogIntegrationTest extends TestCase
     {
         $store = Store::factory()->create();
         Http::preventStrayRequests();
-        Http::fake(['*.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['currentAppInstallation' => ['accessScopes' => [['handle' => 'read_orders']]]]])]);
+        Http::fake(['*.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => ['currentAppInstallation' => ['accessScopes' => [['handle' => 'read_orders']]]]])]);
         try {
             $this->expectException(ShopifyGraphqlException::class);
             app(CaptureShopifyBacklog::class)->handle($store);
@@ -113,7 +113,7 @@ class ShopifyBacklogIntegrationTest extends TestCase
         $node = $this->fulfillment();
         $node['lineItems']['pageInfo'] = ['hasNextPage' => true, 'endCursor' => 'line-page'];
         Http::preventStrayRequests();
-        Http::fake(['*.myshopify.com/admin/api/2026-07/graphql.json' => function (Request $request) use ($node) {
+        Http::fake(['*.myshopify.com/admin/api/2026-10/graphql.json' => function (Request $request) use ($node) {
             if (str_contains($request['query'], 'query ShopifyBacklogAccess')) {
                 return Http::response(['data' => ['currentAppInstallation' => ['accessScopes' => [['handle' => 'read_merchant_managed_fulfillment_orders']]]]]);
             }
@@ -137,7 +137,7 @@ class ShopifyBacklogIntegrationTest extends TestCase
         $node = $this->fulfillment();
         $node['lineItems']['pageInfo'] = ['hasNextPage' => true, 'endCursor' => 'same-cursor'];
         Http::preventStrayRequests();
-        Http::fake(['*.myshopify.com/admin/api/2026-07/graphql.json' => function (Request $request) use ($node) {
+        Http::fake(['*.myshopify.com/admin/api/2026-10/graphql.json' => function (Request $request) use ($node) {
             if (str_contains($request['query'], 'query ShopifyBacklogAccess')) {
                 return Http::response(['data' => ['currentAppInstallation' => ['accessScopes' => [['handle' => 'read_merchant_managed_fulfillment_orders']]]]]);
             }
@@ -173,7 +173,7 @@ class ShopifyBacklogIntegrationTest extends TestCase
     private function fake(array $nodes): void
     {
         Http::preventStrayRequests();
-        Http::fake(['*.myshopify.com/admin/api/2026-07/graphql.json' => fn (Request $request) => Http::response(str_contains($request['query'], 'query ShopifyBacklogAccess') ? ['data' => ['currentAppInstallation' => ['accessScopes' => [['handle' => 'read_merchant_managed_fulfillment_orders']]]]] : $this->page($nodes))]);
+        Http::fake(['*.myshopify.com/admin/api/2026-10/graphql.json' => fn (Request $request) => Http::response(str_contains($request['query'], 'query ShopifyBacklogAccess') ? ['data' => ['currentAppInstallation' => ['accessScopes' => [['handle' => 'read_merchant_managed_fulfillment_orders']]]]] : $this->page($nodes))]);
     }
 
     private function page(array $nodes, bool $next = false, ?string $cursor = null): array

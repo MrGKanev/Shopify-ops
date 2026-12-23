@@ -20,7 +20,7 @@ class WebhookHealthControllerTest extends TestCase
         $gateway = Mockery::mock(ShopifyTransport::class);
         config(['app.url' => 'https://ops.example.test']);
         $gateway->shouldReceive('paginateGraphql')->once()->andReturn(['edges' => [
-            ['node' => ['id' => 'gid://shopify/WebhookSubscription/1', 'topic' => 'ORDERS_CREATE', 'uri' => 'https://ops.example.test/webhooks/shopify/'.$store->slug, 'format' => 'JSON', 'createdAt' => '2026-09-01', 'apiVersion' => ['handle' => '2026-07']]],
+            ['node' => ['id' => 'gid://shopify/WebhookSubscription/1', 'topic' => 'ORDERS_CREATE', 'uri' => 'https://ops.example.test/webhooks/shopify/'.$store->slug, 'format' => 'JSON', 'createdAt' => '2026-09-01', 'apiVersion' => ['handle' => '2026-10']]],
             ['node' => ['id' => 'gid://shopify/WebhookSubscription/2', 'topic' => '<script>', 'uri' => 'http://unsafe.test', 'format' => 'JSON', 'apiVersion' => ['handle' => '2025-01']]],
         ], 'pages' => 1, 'truncated' => false]);
         $this->app->instance(ShopifyTransport::class, $gateway);

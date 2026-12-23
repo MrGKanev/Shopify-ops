@@ -17,6 +17,7 @@
     "source_unavailable": "Unavailable source",
     "complete": "Complete",
     "partial": "Partial",
+    "fulfillment_not_required": "Fulfillment not required",
     "unavailable": "Unavailable",
     "Shipment backlog history": "Shipment backlog history",
     "Daily ShipStation awaiting-shipment and on-hold orders. Age is elapsed time since the order date; groups include both statuses. These are observations during a scan, not end-of-day totals or dispatch counts.": "Daily ShipStation awaiting-shipment and on-hold orders. Age is elapsed time since the order date; groups include both statuses. These are observations during a scan, not end-of-day totals or dispatch counts.",

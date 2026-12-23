@@ -13,7 +13,7 @@ class ShopifyGiftCardCandidatesTest extends TestCase
     public function test_paginates_and_normalizes_gift_cards(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
             ->push(['data' => ['giftCards' => ['edges' => [['node' => $this->card('****1111')]], 'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'next']]]])
             ->push(['data' => ['giftCards' => ['edges' => [['node' => $this->card('****2222')]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])]);
 
@@ -31,7 +31,7 @@ class ShopifyGiftCardCandidatesTest extends TestCase
     public function test_rejects_malformed_card_edge(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['giftCards' => ['edges' => [['node' => null]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => ['giftCards' => ['edges' => [['node' => null]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])]);
 
         $this->expectException(ShopifyGraphqlException::class);
         $this->client()->giftCardCandidates($this->store());

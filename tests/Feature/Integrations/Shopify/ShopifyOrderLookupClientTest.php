@@ -19,7 +19,7 @@ class ShopifyOrderLookupClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => [
                     'orders' => [
                         'edges' => [[
@@ -98,7 +98,7 @@ class ShopifyOrderLookupClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['orders' => [
                     'pageInfo' => ['hasNextPage' => false, 'endCursor' => null],
                     'edges' => [
@@ -171,7 +171,7 @@ class ShopifyOrderLookupClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['orders' => [
                     'pageInfo' => ['hasNextPage' => false, 'endCursor' => null],
                     'edges' => [
@@ -192,7 +192,7 @@ class ShopifyOrderLookupClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
                 ->push(['data' => ['orders' => [
                     'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'orders-cursor-1'],
                     'edges' => [['node' => ['id' => 'gid://shopify/Order/1', 'name' => '#1001']]],
@@ -221,7 +221,7 @@ class ShopifyOrderLookupClientTest extends TestCase
         Http::preventStrayRequests();
         $requestCount = 0;
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => function () use (&$requestCount): mixed {
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => function () use (&$requestCount): mixed {
                 $requestCount++;
 
                 return Http::response(['data' => ['orders' => [
@@ -245,7 +245,7 @@ class ShopifyOrderLookupClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['orders' => [
                     'pageInfo' => ['hasNextPage' => false, 'endCursor' => null],
                     'edges' => [['node' => ['id' => 'gid://shopify/Order/1', 'name' => ['#1001']]]],
@@ -314,7 +314,7 @@ class ShopifyOrderLookupClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
                 ->push(['data' => ['orders' => ['edges' => [[
                     'node' => [
                         'id' => 'gid://shopify/Order/123',
@@ -356,7 +356,7 @@ class ShopifyOrderLookupClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
                 ->push(['data' => ['orders' => ['edges' => [[
                     'node' => [
                         'id' => 'gid://shopify/Order/123',

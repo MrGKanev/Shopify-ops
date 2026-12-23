@@ -94,6 +94,9 @@ class AuditOrderAnalyzer
         if (in_array($order['fulfillment_status'] ?? '', ['fulfilled', 'restocked'], true)) {
             return 'fulfilled';
         }
+        if (($order['fulfillment_status'] ?? '') === 'fulfillment_not_required') {
+            return 'fulfillment_not_required';
+        }
         if (isset($order['total_price']) && (float) $order['total_price'] === 0.0) {
             return 'zero_value';
         }

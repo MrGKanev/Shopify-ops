@@ -34,22 +34,22 @@ class ShopifyClientsTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => [
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => [
                 'shop' => ['name' => 'Acme', 'ianaTimezone' => 'America/New_York'],
                 'currentAppInstallation' => ['accessScopes' => [
                     ['handle' => 'read_orders'],
                     ['handle' => 'read_fulfillments'],
                     ['handle' => 'read_orders'],
                 ]],
-            ]], 200, ['X-Shopify-API-Version' => '2026-07']),
+            ]], 200, ['X-Shopify-API-Version' => '2026-10']),
         ]);
 
         $this->assertSame([
             'shop_name' => 'Acme',
             'timezone' => 'America/New_York',
             'scopes' => ['read_orders', 'read_fulfillments'],
-            'requested_version' => '2026-07',
-            'returned_version' => '2026-07',
+            'requested_version' => '2026-10',
+            'returned_version' => '2026-10',
         ], $this->healthClient()->healthCheck($this->store()));
         Http::assertSent(fn (Request $request): bool => str_contains((string) $request['query'], 'currentAppInstallation')
             && str_contains((string) $request['query'], 'accessScopes { handle }'));
@@ -59,7 +59,7 @@ class ShopifyClientsTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['shop' => ['name' => 'Acme']],
             ]),
         ]);
@@ -68,7 +68,7 @@ class ShopifyClientsTest extends TestCase
 
         $this->assertSame(['data' => ['shop' => ['name' => 'Acme']]], $result);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
-            && $request->url() === 'https://acme.myshopify.com/admin/api/2026-07/graphql.json'
+            && $request->url() === 'https://acme.myshopify.com/admin/api/2026-10/graphql.json'
             && $request->hasHeader('X-Shopify-Access-Token', 'shpat_test-token')
             && $request->hasHeader('Accept', 'application/json'));
     }
@@ -77,7 +77,7 @@ class ShopifyClientsTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
                 ->push([
                     'data' => ['orders' => [
                         'edges' => [['node' => ['id' => 'first']]],
@@ -120,7 +120,7 @@ class ShopifyClientsTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['orders' => ['nodes' => []]],
             ]),
         ]);
@@ -139,7 +139,7 @@ class ShopifyClientsTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['orders' => ['edges' => [
                     ['node' => ['name' => '#65075']],
                     ['unexpected' => []],
@@ -161,7 +161,7 @@ class ShopifyClientsTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['orders' => [
                     'edges' => [['node' => ['id' => 'first']]],
                     'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'cursor-1'],
@@ -185,7 +185,7 @@ class ShopifyClientsTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['orders' => ['nodes' => []]],
             ]),
         ]);
@@ -203,7 +203,7 @@ class ShopifyClientsTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'errors' => [['message' => 'Access denied']],
             ]),
         ]);
@@ -222,7 +222,7 @@ class ShopifyClientsTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['extensions' => []]),
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['extensions' => []]),
         ]);
 
         try {
@@ -239,7 +239,7 @@ class ShopifyClientsTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(
                 'not-json',
                 headers: ['Content-Type' => 'application/json'],
             ),
@@ -259,7 +259,7 @@ class ShopifyClientsTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/webhooks.json' => Http::response(
+            'https://acme.myshopify.com/admin/api/2026-10/webhooks.json' => Http::response(
                 'not-json',
                 headers: ['Content-Type' => 'application/json'],
             ),
@@ -279,7 +279,7 @@ class ShopifyClientsTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/webhooks.json?limit=250' => Http::response([], 401),
+            'https://acme.myshopify.com/admin/api/2026-10/webhooks.json?limit=250' => Http::response([], 401),
         ]);
 
         try {
@@ -297,7 +297,7 @@ class ShopifyClientsTest extends TestCase
         Http::preventStrayRequests();
         Sleep::fake();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/webhooks.json' => Http::sequence()
+            'https://acme.myshopify.com/admin/api/2026-10/webhooks.json' => Http::sequence()
                 ->pushStatus(500)
                 ->pushStatus(429)
                 ->push(['webhooks' => [['id' => 42]]]),
@@ -318,7 +318,7 @@ class ShopifyClientsTest extends TestCase
         Http::preventStrayRequests();
         Sleep::fake();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/webhooks.json' => Http::sequence()
+            'https://acme.myshopify.com/admin/api/2026-10/webhooks.json' => Http::sequence()
                 ->pushFailedConnection()
                 ->push(['webhooks' => []]),
         ]);
@@ -337,7 +337,7 @@ class ShopifyClientsTest extends TestCase
         Http::preventStrayRequests();
         Sleep::fake();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
                 ->pushStatus(500)
                 ->push(['data' => ['shop' => ['name' => 'Unexpected retry']]]),
         ]);

@@ -21,7 +21,7 @@ class OperationalDigestAnalyzer
         foreach ($orders as $order) {
             $number = $this->number($order['name'] ?? '');
             $matches = $ssIndex[$number] ?? [];
-            $pending = empty($order['cancelled_at']) && in_array($order['financial_status'] ?? '', ['paid', 'partially_refunded'], true) && ($order['fulfillment_status'] ?? '') !== 'fulfilled';
+            $pending = empty($order['cancelled_at']) && in_array($order['financial_status'] ?? '', ['paid', 'partially_refunded'], true) && ! in_array($order['fulfillment_status'] ?? '', ['fulfilled', 'fulfillment_not_required'], true);
             if ($pending) {
                 $counts['paid_pending']++;
                 $rows[] = $this->row('paid_pending', $order, 'Paid order awaiting Shopify fulfillment');

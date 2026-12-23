@@ -14,7 +14,7 @@ class ShopifySkuDuplicatesCandidatesTest extends TestCase
     public function test_fetches_true_images_and_all_variant_pages(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()->push(['data' => ['products' => ['edges' => [['node' => $this->product(true, 'next')]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])->push(['data' => ['product' => ['variants' => ['nodes' => [['sku' => 'SECOND']], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()->push(['data' => ['products' => ['edges' => [['node' => $this->product(true, 'next')]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])->push(['data' => ['product' => ['variants' => ['nodes' => [['sku' => 'SECOND']], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]]])]);
         $result = $this->client()->skuDuplicatesCandidates($this->store());
         $this->assertSame([['sku' => 'FIRST'], ['sku' => 'SECOND']], $result['products'][0]['variants']);
         $this->assertNull(Http::recorded()[0][0]['variables']['search']);
@@ -25,7 +25,7 @@ class ShopifySkuDuplicatesCandidatesTest extends TestCase
     public function test_rejects_stalled_variant_pagination(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()->push(['data' => ['products' => ['edges' => [['node' => $this->product(true, 'same')]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])->push(['data' => ['product' => ['variants' => ['nodes' => [], 'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'same']]]]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()->push(['data' => ['products' => ['edges' => [['node' => $this->product(true, 'same')]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])->push(['data' => ['product' => ['variants' => ['nodes' => [], 'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'same']]]]])]);
         $this->expectException(ShopifyGraphqlException::class);
         $this->client()->skuDuplicatesCandidates($this->store());
     }
@@ -35,7 +35,7 @@ class ShopifySkuDuplicatesCandidatesTest extends TestCase
         Http::preventStrayRequests();
         $first = array_replace($this->product(false, null), ['status' => 'DRAFT']);
         $second = array_replace($first, ['id' => 'gid://shopify/Product/43', 'legacyResourceId' => '43', 'status' => 'ARCHIVED']);
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
             ->push(['data' => ['products' => ['edges' => [['node' => $first]], 'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'page2']]]])
             ->push(['data' => ['products' => ['edges' => [['node' => $second]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])]);
 
@@ -53,7 +53,7 @@ class ShopifySkuDuplicatesCandidatesTest extends TestCase
     public function test_rejects_missing_variant_connection(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['products' => ['edges' => [['node' => ['id' => 'gid://shopify/Product/42']]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => ['products' => ['edges' => [['node' => ['id' => 'gid://shopify/Product/42']]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])]);
 
         $this->expectException(ShopifyGraphqlException::class);
         $this->client()->skuDuplicatesCandidates($this->store());

@@ -15,7 +15,7 @@ class ShopifyOrderNoteClientTest extends TestCase
     public function test_update_order_note_is_not_retried_after_a_server_failure(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([], 503)]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([], 503)]);
 
         try {
             $this->ordersClient()->updateOrderNote($this->store(), '1', 'Fragile');
@@ -28,7 +28,7 @@ class ShopifyOrderNoteClientTest extends TestCase
     public function test_update_order_note_rejects_an_unconfirmed_or_different_order(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
             ->push(['data' => ['orderUpdate' => ['order' => null, 'userErrors' => []]]])
             ->push(['data' => ['orderUpdate' => ['order' => ['id' => 'gid://shopify/Order/2', 'note' => 'Fragile'], 'userErrors' => []]]])
             ->push(['data' => ['orderUpdate' => ['order' => ['id' => 'gid://shopify/Order/1', 'note' => 'Old'], 'userErrors' => []]]])]);
@@ -49,7 +49,7 @@ class ShopifyOrderNoteClientTest extends TestCase
     public function test_update_order_note_sends_the_order_gid_and_note(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['orderUpdate' => ['order' => ['id' => 'gid://shopify/Order/1', 'note' => 'Fragile'], 'userErrors' => []]]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => ['orderUpdate' => ['order' => ['id' => 'gid://shopify/Order/1', 'note' => 'Fragile'], 'userErrors' => []]]])]);
 
         $this->ordersClient()->updateOrderNote($this->store(), '1', 'Fragile');
 
@@ -59,7 +59,7 @@ class ShopifyOrderNoteClientTest extends TestCase
     public function test_update_order_note_throws_on_a_shopify_user_error(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['orderUpdate' => ['order' => null, 'userErrors' => [['field' => ['note'], 'message' => 'Note is too long.']]]]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => ['orderUpdate' => ['order' => null, 'userErrors' => [['field' => ['note'], 'message' => 'Note is too long.']]]]])]);
 
         $this->expectException(ShopifyGraphqlException::class);
         $this->expectExceptionMessage('Shopify orderUpdate error: Note is too long.');
@@ -79,7 +79,7 @@ class ShopifyOrderNoteClientTest extends TestCase
     public function test_update_order_note_accepts_an_empty_string_to_clear_the_note(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['orderUpdate' => ['order' => ['id' => 'gid://shopify/Order/1', 'note' => ''], 'userErrors' => []]]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => ['orderUpdate' => ['order' => ['id' => 'gid://shopify/Order/1', 'note' => ''], 'userErrors' => []]]])]);
 
         $this->ordersClient()->updateOrderNote($this->store(), '1', '');
 

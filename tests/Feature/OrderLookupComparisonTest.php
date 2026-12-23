@@ -17,7 +17,7 @@ class OrderLookupComparisonTest extends TestCase
         Http::preventStrayRequests();
         [$user, $store] = $this->makeUserAndStore();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($this->comparisonShopifyResponse()),
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($this->comparisonShopifyResponse()),
             'https://ssapi.shipstation.com/orders*' => Http::response([
                 'orders' => [$this->matchingShipStationOrder()],
                 'pages' => 1,
@@ -53,7 +53,7 @@ class OrderLookupComparisonTest extends TestCase
             ['sku' => 'unexpected', 'quantity' => 2, 'name' => 'Unexpected'],
         ];
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($shopifyResponse),
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($shopifyResponse),
             'https://ssapi.shipstation.com/orders*' => Http::response([
                 'orders' => [$shipStationOrder],
                 'pages' => 1,
@@ -82,7 +82,7 @@ class OrderLookupComparisonTest extends TestCase
         $firstOrder = $this->matchingShipStationOrder();
         $secondOrder = [...$firstOrder, 'orderId' => 43];
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($this->comparisonShopifyResponse()),
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($this->comparisonShopifyResponse()),
             'https://ssapi.shipstation.com/orders*' => Http::response([
                 'orders' => [$firstOrder, $secondOrder],
                 'pages' => 1,
@@ -106,7 +106,7 @@ class OrderLookupComparisonTest extends TestCase
         Http::preventStrayRequests();
         [$user, $store] = $this->makeUserAndStore();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['orders' => ['edges' => []]],
             ]),
             'https://ssapi.shipstation.com/orders*' => Http::response([
@@ -137,7 +137,7 @@ class OrderLookupComparisonTest extends TestCase
         Http::preventStrayRequests();
         [$user, $store] = $this->makeUserAndStore();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($this->comparisonShopifyResponse()),
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($this->comparisonShopifyResponse()),
             'https://ssapi.shipstation.com/orders*' => Http::response([
                 'orders' => [],
                 'pages' => 1,

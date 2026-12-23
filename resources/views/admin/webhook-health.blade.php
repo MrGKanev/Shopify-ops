@@ -38,7 +38,7 @@
                         <td class="px-4 py-3 break-all">{{ $webhook['address'] ?: '—' }}</td>
                         <td class="px-4 py-3">{{ $webhook['format'] }}</td>
                         <td class="px-4 py-3">{{ $webhook['created_at'] ? substr($webhook['created_at'], 0, 10) : '—' }}</td>
-                        <td class="px-4 py-3">{{ $webhook['api_version'] ?: '—' }}</td>
+                        <td class="px-4 py-3">{{ $webhook['api_version'] ?: '—' }}@if ($webhook['expected'] && ! $webhook['version_current'])<p class="mt-1 text-xs text-amber-700 dark:text-amber-300">{{ __('Event API version differs from :version. Update the webhook API version in the Shopify app settings; registering again does not change it.', ['version' => $apiVersion]) }}</p>@endif</td>
                         <td class="px-4 py-3">@if ($webhook['removable'])
                             <form method="POST" action="{{ route('admin.webhook-health.destroy') }}" data-confirm="{{ __('Remove this outdated webhook subscription from Shopify?') }}">@csrf @method('DELETE')
                                 <input type="hidden" name="subscription_id" value="{{ $webhook['id'] }}">

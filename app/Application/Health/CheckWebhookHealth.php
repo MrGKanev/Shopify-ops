@@ -2,6 +2,7 @@
 
 namespace App\Application\Health;
 
+use App\Integrations\Shopify\ShopifyGraphqlTransport;
 use App\Models\Store;
 use Throwable;
 
@@ -12,7 +13,7 @@ class CheckWebhookHealth
     /** @return array<string, mixed> */
     public function handle(Store $store): array
     {
-        $result = ['ok' => false, 'error' => '', 'webhooks' => [], 'missing' => [], 'callback' => $this->subscriptions->callback($store)];
+        $result = ['ok' => false, 'error' => '', 'webhooks' => [], 'missing' => [], 'callback' => $this->subscriptions->callback($store), 'apiVersion' => ShopifyGraphqlTransport::API_VERSION];
         if ($store->missingShopifyCredentials()) {
             return [...$result, 'error' => 'Shopify credentials are incomplete.'];
         }

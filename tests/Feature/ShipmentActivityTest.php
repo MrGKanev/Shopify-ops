@@ -102,7 +102,7 @@ class ShipmentActivityTest extends TestCase
         $this->travelTo('2026-10-25 12:00:00 UTC');
         $store = Store::factory()->create(['shopify_timezone' => 'Europe/Sofia']);
         Http::preventStrayRequests();
-        Http::fake(['*.myshopify.com/admin/api/2026-07/graphql.json' => function (Request $request) {
+        Http::fake(['*.myshopify.com/admin/api/2026-10/graphql.json' => function (Request $request) {
             if (str_contains($request['query'], 'query ShopifyBacklogAccess')) {
                 return Http::response(['data' => ['currentAppInstallation' => ['accessScopes' => [['handle' => 'read_orders']]]]]);
             }
@@ -123,7 +123,7 @@ class ShipmentActivityTest extends TestCase
         $this->travelTo('2026-10-25 12:00:00 UTC');
         $store = Store::factory()->create();
         Http::preventStrayRequests();
-        Http::fake(['*.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['currentAppInstallation' => ['accessScopes' => [['handle' => 'read_orders']]]]])]);
+        Http::fake(['*.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => ['currentAppInstallation' => ['accessScopes' => [['handle' => 'read_orders']]]]])]);
         try {
             $this->expectException(ShopifyGraphqlException::class);
             app(ShopifyOrdersClient::class)->shipmentArrivalCandidates($store, '2026-01-01', '2026-01-31');

@@ -23,7 +23,7 @@ class IntegrationHttpConventionTest extends TestCase
     {
         Http::preventStrayRequests();
         Sleep::fake();
-        $url = $integration === 'shopify' ? 'https://acme.myshopify.com/admin/api/2026-07/webhooks.json' : 'https://ssapi.shipstation.com/orders*';
+        $url = $integration === 'shopify' ? 'https://acme.myshopify.com/admin/api/2026-10/webhooks.json' : 'https://ssapi.shipstation.com/orders*';
         Http::fake([$url => Http::response(['error' => 'private token customer@example.com'], $status, ['Retry-After' => '40'])]);
 
         try {
@@ -59,7 +59,7 @@ class IntegrationHttpConventionTest extends TestCase
         Http::preventStrayRequests();
         Context::add('tool', 'convention_test');
         $options = [];
-        $url = $integration === 'shopify' ? 'https://acme.myshopify.com/admin/api/2026-07/webhooks.json' : 'https://ssapi.shipstation.com/orders*';
+        $url = $integration === 'shopify' ? 'https://acme.myshopify.com/admin/api/2026-10/webhooks.json' : 'https://ssapi.shipstation.com/orders*';
         Http::fake([$url => function (Request $request, array $requestOptions) use (&$options) {
             $options = $requestOptions;
 

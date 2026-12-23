@@ -19,7 +19,7 @@ class FulfillmentSlaAnalyzer
     {
         $rows = [];
         foreach ($orders as $order) {
-            if (($order['cancelled_at'] ?? null) || in_array($order['financial_status'] ?? '', ['refunded', 'voided'], true)) {
+            if (($order['cancelled_at'] ?? null) || in_array($order['financial_status'] ?? '', ['refunded', 'voided'], true) || ($order['fulfillment_status'] ?? '') === 'fulfillment_not_required') {
                 continue;
             }
             $created = strtotime(is_scalar($order['created_at'] ?? null) ? (string) $order['created_at'] : '');

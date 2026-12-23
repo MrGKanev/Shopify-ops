@@ -93,7 +93,7 @@ class OrderComparisonControllerTest extends TestCase
         Http::preventStrayRequests();
         [$user, $store] = $this->makeUserAndStore();
         Http::fake([
-            'https://active.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            'https://active.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
                 ->push($this->shopifyResponse($this->orderNode('#1001', [
                     'note' => '<script>alert("note")</script>',
                 ])))
@@ -120,7 +120,7 @@ class OrderComparisonControllerTest extends TestCase
             ->assertSee('<script>alert("note")</script>')
             ->assertDontSee('<script>alert("note")</script>', false);
         Http::assertSentCount(4);
-        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://active.myshopify.com/admin/api/2026-07/graphql.json'
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://active.myshopify.com/admin/api/2026-10/graphql.json'
             && $request->hasHeader('X-Shopify-Access-Token', 'active-shopify-token'));
         $this->assertSame(
             [['query' => 'name:1001'], ['query' => 'name:1002']],
@@ -142,7 +142,7 @@ class OrderComparisonControllerTest extends TestCase
             'shipstation_api_secret' => null,
         ]);
         Http::fake([
-            'https://active.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            'https://active.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
                 ->push($this->shopifyResponse($this->orderNode('#1001')))
                 ->push($this->shopifyResponse($this->orderNode('#1002'))),
         ]);
@@ -162,7 +162,7 @@ class OrderComparisonControllerTest extends TestCase
         Http::preventStrayRequests();
         [$user, $store] = $this->makeUserAndStore();
         Http::fake([
-            'https://active.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            'https://active.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
                 ->push($this->shopifyResponse($this->orderNode('#1001')))
                 ->push($this->shopifyResponse($this->orderNode('#1002'))),
             'https://ssapi.shipstation.com/orders*' => Http::sequence()
@@ -192,7 +192,7 @@ class OrderComparisonControllerTest extends TestCase
             'shipstation_api_secret' => null,
         ]);
         Http::fake([
-            'https://active.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            'https://active.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
                 ->push($this->shopifyResponse())
                 ->push($this->shopifyResponse([
                     $this->orderNode('#1002'),
@@ -217,7 +217,7 @@ class OrderComparisonControllerTest extends TestCase
         Http::preventStrayRequests();
         [$user, $store] = $this->makeUserAndStore();
         Http::fake([
-            'https://active.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://active.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'message' => 'private comparison failure',
             ], 500),
         ]);

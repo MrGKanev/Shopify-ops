@@ -1447,6 +1447,8 @@
     "fulfilled": "изпълнена",
     "unfulfilled": "неизпълнена",
     "partial": "частично изпълнена",
+    "fulfillment_not_required": "Не изисква изпълнение",
+    "Event API version differs from :version. Update the webhook API version in the Shopify app settings; registering again does not change it.": "API версията на събитията се различава от :version. Обновете API версията за webhook в настройките на Shopify приложението; повторната регистрация не я променя.",
     "on_hold": "задържана",
     "awaiting_payment": "очаква плащане",
     "Unknown": "Неизвестно",

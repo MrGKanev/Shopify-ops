@@ -13,7 +13,7 @@ class ShopifyProductCompletenessCandidatesTest extends TestCase
     public function test_fetches_true_images_and_all_variant_pages(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()->push(['data' => ['products' => ['edges' => [['node' => $this->product(true, 'next')]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])->push(['data' => ['product' => ['variants' => ['nodes' => [['sku' => 'SECOND']], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()->push(['data' => ['products' => ['edges' => [['node' => $this->product(true, 'next')]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])->push(['data' => ['product' => ['variants' => ['nodes' => [['sku' => 'SECOND']], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]]])]);
         $result = $this->client()->productCompletenessCandidates($this->store());
         $this->assertSame([['sku' => 'FIRST'], ['sku' => 'SECOND']], $result['products'][0]['variants']);
         $this->assertStringContainsString('images(first: 1)', (string) Http::recorded()[0][0]['query']);
@@ -22,7 +22,7 @@ class ShopifyProductCompletenessCandidatesTest extends TestCase
     public function test_rejects_stalled_variant_pagination(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()->push(['data' => ['products' => ['edges' => [['node' => $this->product(true, 'same')]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])->push(['data' => ['product' => ['variants' => ['nodes' => [], 'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'same']]]]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()->push(['data' => ['products' => ['edges' => [['node' => $this->product(true, 'same')]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])->push(['data' => ['product' => ['variants' => ['nodes' => [], 'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'same']]]]])]);
         $this->expectException(ShopifyGraphqlException::class);
         $this->client()->productCompletenessCandidates($this->store());
     }
@@ -30,7 +30,7 @@ class ShopifyProductCompletenessCandidatesTest extends TestCase
     public function test_zombie_candidates_use_active_catalogue_with_inventory_fields(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['products' => ['edges' => [['node' => $this->product(false, null)]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => ['products' => ['edges' => [['node' => $this->product(false, null)]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])]);
 
         $result = $this->client()->zombieProductsCandidates($this->store());
 
@@ -43,7 +43,7 @@ class ShopifyProductCompletenessCandidatesTest extends TestCase
     public function test_catalog_quality_candidates_request_discovery_fields(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['products' => ['edges' => [['node' => $this->product(false, null)]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => ['products' => ['edges' => [['node' => $this->product(false, null)]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])]);
 
         $result = $this->client()->catalogQualityCandidates($this->store());
 

@@ -189,7 +189,7 @@ class CustomsReadinessAnalyzer
         if (! $itemsComplete) {
             $findings[] = 'Shopify item coverage is incomplete; declaration quantities and item mapping are unconfirmed.';
         }
-        if (($order['cancelledAt'] ?? null) !== null || ($order['displayFulfillmentStatus'] ?? null) === 'FULFILLED' || $lines === []) {
+        if (($order['cancelledAt'] ?? null) !== null || in_array($order['displayFulfillmentStatus'] ?? null, ['FULFILLED', 'FULFILLMENT_NOT_REQUIRED'], true) || $lines === []) {
             $findings[] = 'No upcoming physical Shopify items were confirmed.';
         }
 

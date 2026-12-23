@@ -237,6 +237,22 @@ class McpQuickReportsTest extends TestCase
         $this->assertSame(['5403', '5402', '5401'], array_column($response->viewData('result')['rows'], 'order_number'));
     }
 
+    public function test_order_attention_excludes_paid_orders_that_do_not_require_fulfillment(): void
+    {
+        [$operator, $store] = $this->userWithStore(true, ['import_grace_hours' => 24]);
+        $this->travelTo('2026-10-29 12:00:00 UTC');
+        $paid = [
+            'financial_status' => 'paid', 'fulfillment_status' => null, 'created_at' => now()->subDays(10)->toIso8601String(),
+            'line_items' => [['requires_shipping' => true, 'fulfillable_quantity' => 1]],
+        ];
+        OrderObservation::factory()->for($store)->create(['order_number' => '5501', 'shopify_id' => '5501', 'summary' => $paid]);
+        OrderObservation::factory()->for($store)->create(['order_number' => '5502', 'shopify_id' => '5502', 'summary' => array_replace($paid, ['fulfillment_status' => 'fulfillment_not_required'])]);
+
+        $response = $this->actingAs($operator)->get(route('mcp-quick-reports.index', 'orders-needing-attention'))->assertOk();
+
+        $this->assertSame(['5501'], array_column($response->viewData('result')['rows'], 'order_number'));
+    }
+
     public function test_return_reconciliation_preserves_unknowns_and_ignores_reversed_receipts(): void
     {
         [$operator, $store] = $this->userWithStore(true);
