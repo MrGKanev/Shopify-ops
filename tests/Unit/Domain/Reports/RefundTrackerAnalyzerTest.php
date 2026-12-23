@@ -39,6 +39,18 @@ class RefundTrackerAnalyzerTest extends TestCase
         $this->assertSame('ok', $rows[0]['risk']);
     }
 
+    public function test_refunded_amount_uses_refund_totals_including_shipping_and_adjustments(): void
+    {
+        $rows = (new RefundTrackerAnalyzer)->analyze([
+            $this->order('#1001', ['financial_status' => 'partially_refunded', 'refunds' => [
+                ['total_refunded' => '12.10', 'refund_line_items' => [['subtotal' => 10]]],
+                ['total_refunded' => '0.20', 'refund_line_items' => []],
+            ]]),
+        ], [['orderNumber' => '1001', 'orderStatus' => 'shipped']]);
+
+        $this->assertSame(12.3, $rows[0]['refunded_amount']);
+    }
+
     /** @param array<string, mixed> $overrides @return array<string, mixed> */
     private function order(string $number, array $overrides = []): array
     {

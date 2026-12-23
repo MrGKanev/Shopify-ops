@@ -4,6 +4,7 @@ namespace App\Domain\Reports;
 
 use App\Domain\Reports\Concerns\MatchesOrderNumbers;
 use App\Domain\Reports\Concerns\NormalizesText;
+use Brick\Math\BigDecimal;
 
 class RefundTrackerAnalyzer
 {
@@ -56,27 +57,43 @@ class RefundTrackerAnalyzer
         return $rows;
     }
 
-    /** @param array<string, mixed> $order */
+    /**
+     * Sums each refund's total, which includes refunded shipping and order adjustments; a refund without a total
+     * falls back to its line item subtotals. A fully refunded order with no refund detail reports its order total.
+     *
+     * @param  array<string, mixed>  $order
+     */
     private function refundedAmount(array $order): float
     {
-        $amount = 0.0;
+        $amount = BigDecimal::zero();
 
         foreach (is_array($order['refunds'] ?? null) ? $order['refunds'] : [] as $refund) {
             if (! is_array($refund)) {
                 continue;
             }
 
+            if (is_numeric($refund['total_refunded'] ?? null)) {
+                $amount = $amount->plus($this->decimal($refund['total_refunded']));
+
+                continue;
+            }
+
             foreach (is_array($refund['refund_line_items'] ?? null) ? $refund['refund_line_items'] : [] as $item) {
                 if (is_array($item) && is_numeric($item['subtotal'] ?? null)) {
-                    $amount += (float) $item['subtotal'];
+                    $amount = $amount->plus($this->decimal($item['subtotal']));
                 }
             }
         }
 
-        if ($amount === 0.0 && ($order['financial_status'] ?? '') === 'refunded' && is_numeric($order['total_price'] ?? null)) {
+        if ($amount->isZero() && ($order['financial_status'] ?? '') === 'refunded' && is_numeric($order['total_price'] ?? null)) {
             return (float) $order['total_price'];
         }
 
-        return $amount;
+        return $amount->toFloat();
+    }
+
+    private function decimal(int|float|string $value): BigDecimal
+    {
+        return BigDecimal::of(is_float($value) ? (string) $value : $value);
     }
 }
