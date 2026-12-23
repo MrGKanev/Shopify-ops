@@ -7,7 +7,7 @@
             <x-button variant="ghost" :href="route('mcp-quick-reports.index')">{{ __('Quick reports') }}</x-button>
         </x-page-header>
         @if ($errors->any())<x-alert tone="error">{{ $errors->first() }}</x-alert>@endif
-        @if (session('mcp_plain_token'))<x-alert><p>{{ __('Copy this token now. It is shown only once.') }}</p><code class="mt-2 block break-all select-all">{{ session('mcp_plain_token') }}</code></x-alert>@endif
+        @if (filled($plainToken ?? null))<x-alert><p>{{ __('Copy this token now. It is shown only once.') }}</p><code class="mt-2 block break-all select-all">{{ $plainToken }}</code></x-alert>@endif
         <x-card>
             <h2 class="text-lg font-semibold">{{ __('Shopify Ops MCP server') }}</h2>
             <p class="mt-2 text-sm">{{ __('Use this endpoint in an HTTP MCP client with an Authorization: Bearer token header.') }}</p><code class="mt-2 block break-all select-all">{{ route('mcp.server') }}</code>

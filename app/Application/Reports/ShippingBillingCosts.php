@@ -19,7 +19,7 @@ class ShippingBillingCosts
         if ($shipmentIds === []) {
             return ['groups' => [], 'truncated' => false];
         }
-        $entries = $store->shippingBillingEntries()->select(['id', 'source_account', 'shipment_id', 'order_id', 'order_number', 'type', 'amount', 'currency', 'expected_refund', 'refund_due_at', 'excluded', 'carrier', 'service', 'package', 'skus', 'tracking_number'])->where('account_fingerprint', ShippingBillingEntry::accountFingerprint($store))->whereIn('shipment_id', array_unique($shipmentIds))->whereDate('posted_at', '<=', $asOf ?? CarbonImmutable::now($store->shopTimezone())->toDateString())->orderBy('id')->limit(10001)->get();
+        $entries = $store->shippingBillingEntries()->select(['id', 'source_account', 'shipment_id', 'order_id', 'order_number', 'type', 'amount', 'currency', 'expected_refund', 'refund_due_at', 'excluded', 'carrier', 'service', 'package', 'skus', 'tracking_number'])->forStoreAccount($store)->whereIn('shipment_id', array_unique($shipmentIds))->postedThrough($asOf ?? CarbonImmutable::now($store->shopTimezone())->toDateString())->orderBy('id')->limit(10001)->get();
 
         return ['groups' => $this->analyzer->analyze(array_values($entries->take(10000)->map(fn (ShippingBillingEntry $entry): array => $entry->toArray())->all()), CarbonImmutable::now($store->shopTimezone())), 'truncated' => $entries->count() > 10000];
     }

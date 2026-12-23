@@ -61,4 +61,17 @@ class ReadinessEndpointTest extends TestCase
 
         $this->getJson('/ready')->assertStatus(503)->assertJsonPath('checks.scheduler', false);
     }
+
+    public function test_public_health_endpoints_are_throttled_per_client(): void
+    {
+        config()->set('queue.default', 'sync');
+
+        foreach (range(1, 60) as $attempt) {
+            $this->getJson('/ready');
+        }
+
+        $this->getJson('/ready')->assertTooManyRequests();
+        $this->get('/status')->assertTooManyRequests();
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->get('/status')->assertSuccessful();
+    }
 }

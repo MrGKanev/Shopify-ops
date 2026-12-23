@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Integrations\Shopify;
 
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyOrdersClient;
 use App\Models\Store;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -21,9 +21,9 @@ class ShopifySameIpCandidatesTest extends TestCase
         Http::assertSent(fn (Request $request): bool => $request['variables']['search'] === 'status:any financial_status:paid created_at:>=2026-09-01T00:00:00Z created_at:<=2026-09-07T23:59:59Z' && str_contains((string) $request['query'], 'clientIp'));
     }
 
-    private function client(): ShopifyAdminClient
+    private function client(): ShopifyOrdersClient
     {
-        return app(ShopifyAdminClient::class);
+        return app(ShopifyOrdersClient::class);
     }
 
     private function store(): Store

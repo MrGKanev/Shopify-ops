@@ -15,7 +15,8 @@ class ReportTrendController extends Controller
         $today = CarbonImmutable::now($store->shopTimezone());
         $start = (string) ($validated['start_date'] ?? $today->subDays(30)->toDateString());
         $end = (string) ($validated['end_date'] ?? $today->toDateString());
-        $backlogHistory = $store->auditSnapshots()->where('tool', 'shipment_backlog')->whereDate('report_date', '>=', CarbonImmutable::parse($start)->subWeek()->toDateString())->whereDate('report_date', '<=', $end)->oldest('report_date')->get();
+        $endExclusive = CarbonImmutable::parse($end)->addDay()->toDateString();
+        $backlogHistory = $store->auditSnapshots()->where('tool', 'shipment_backlog')->where('report_date', '>=', CarbonImmutable::parse($start)->subWeek()->toDateString())->where('report_date', '<', $endExclusive)->oldest('report_date')->get();
         $backlogByDate = $backlogHistory->keyBy(fn ($snapshot): string => $snapshot->report_date->toDateString());
         $backlogRows = [];
         foreach ($backlogHistory as $snapshot) {
@@ -26,7 +27,7 @@ class ReportTrendController extends Controller
             $previousWeek = $backlogByDate->get($snapshot->report_date->copy()->subWeek()->toDateString());
             $backlogRows[] = ['id' => $snapshot->getKey(), 'date' => $date, 'total' => $snapshot->rows_found, 'weekly_delta' => $previousWeek === null ? null : $snapshot->rows_found - $previousWeek->rows_found, ...$snapshot->result];
         }
-        $shopifyHistory = $store->auditSnapshots()->where('tool', 'shopify_backlog')->whereDate('report_date', '>=', CarbonImmutable::parse($start)->subWeek()->toDateString())->whereDate('report_date', '<=', $end)->oldest('report_date')->get();
+        $shopifyHistory = $store->auditSnapshots()->where('tool', 'shopify_backlog')->where('report_date', '>=', CarbonImmutable::parse($start)->subWeek()->toDateString())->where('report_date', '<', $endExclusive)->oldest('report_date')->get();
         $shopifyByDate = $shopifyHistory->keyBy(fn ($snapshot): string => $snapshot->report_date->toDateString());
         $shopifyBacklogRows = [];
         foreach ($shopifyHistory as $snapshot) {
@@ -40,7 +41,7 @@ class ReportTrendController extends Controller
                 && ($previous->result['scopes'] ?? null) === $data['scopes'] && ($previous->result['timezone'] ?? null) === $data['timezone'];
             $shopifyBacklogRows[] = ['id' => $snapshot->getKey(), 'date' => $date, ...$data, 'weekly_units_delta' => $comparable ? $data['remaining_units'] - $previous->result['remaining_units'] : null];
         }
-        $snapshots = $store->auditSnapshots()->where('tool', 'run_audit')->whereDate('report_date', '>=', $start)->whereDate('report_date', '<=', $end)->oldest('report_date')->get();
+        $snapshots = $store->auditSnapshots()->where('tool', 'run_audit')->where('report_date', '>=', $start)->where('report_date', '<', $endExclusive)->oldest('report_date')->get();
         $rows = [];
         $previous = null;
         foreach ($snapshots as $snapshot) {

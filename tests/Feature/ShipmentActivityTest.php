@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Application\Reports\RunShipmentActivityReport;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyOrdersClient;
 use App\Models\ShipmentMovementObservation;
 use App\Models\Store;
 use App\Models\User;
@@ -111,7 +111,7 @@ class ShipmentActivityTest extends TestCase
             return Http::response(['data' => ['orders' => ['edges' => [], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]]);
         }]);
 
-        $result = app(ShopifyAdminClient::class)->shipmentArrivalCandidates($store, '2026-10-23', '2026-10-24');
+        $result = app(ShopifyOrdersClient::class)->shipmentArrivalCandidates($store, '2026-10-23', '2026-10-24');
 
         $this->assertSame([], $result['orders']);
         $this->assertSame(['read_orders'], $result['scopes']);
@@ -126,7 +126,7 @@ class ShipmentActivityTest extends TestCase
         Http::fake(['*.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['currentAppInstallation' => ['accessScopes' => [['handle' => 'read_orders']]]]])]);
         try {
             $this->expectException(ShopifyGraphqlException::class);
-            app(ShopifyAdminClient::class)->shipmentArrivalCandidates($store, '2026-01-01', '2026-01-31');
+            app(ShopifyOrdersClient::class)->shipmentArrivalCandidates($store, '2026-01-01', '2026-01-31');
         } finally {
             Http::assertSentCount(1);
         }

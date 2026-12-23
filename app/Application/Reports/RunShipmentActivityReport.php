@@ -3,7 +3,6 @@
 namespace App\Application\Reports;
 
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
-use App\Models\ShipmentMovementObservation;
 use App\Models\Store;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
@@ -50,7 +49,7 @@ class RunShipmentActivityReport
                 $created[$day] = ($created[$day] ?? 0) + 1;
             }
         }
-        $observations = $store->shipmentMovementObservations()->where('account_fingerprint', ShipmentMovementObservation::accountFingerprint($store));
+        $observations = $store->shipmentMovementObservations()->forStoreAccount($store);
         $observedAsOf = (clone $observations)->max('checked_at');
         $accepted = (clone $observations)->select('shipment_id')->selectRaw('MIN(carrier_acceptance_at) as accepted_at')->whereNotNull('carrier_acceptance_at')->groupBy('shipment_id')
             ->havingRaw('MIN(carrier_acceptance_at) >= ?', [$start->utc()->format('Y-m-d H:i:s')])->havingRaw('MIN(carrier_acceptance_at) <= ?', [$end->utc()->format('Y-m-d H:i:s')])->limit(10001)->get();

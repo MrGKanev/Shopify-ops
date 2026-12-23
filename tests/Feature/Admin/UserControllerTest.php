@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Http\Requests\UserUpdateRequest;
 use App\Models\Store;
 use App\Models\User;
 use App\UserRole;
@@ -12,6 +13,13 @@ use Tests\TestCase;
 class UserControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withSession(['auth.password_confirmed_at' => now()->timestamp]);
+    }
 
     public function test_user_email_with_array_value_fails_validation(): void
     {
@@ -203,5 +211,43 @@ class UserControllerTest extends TestCase
 
         $response->assertRedirect();
         $this->assertSame(UserRole::Operator, $admin->fresh()->role);
+    }
+
+    public function test_user_changes_require_a_recent_password_confirmation(): void
+    {
+        $this->flushSession();
+        $admin = User::factory()->admin()->create();
+        $store = Store::factory()->create();
+        $admin->stores()->attach($store);
+        $user = User::factory()->create(['role' => UserRole::Operator]);
+        $input = ['name' => 'Example', 'email' => 'new-admin@example.com', 'role' => UserRole::Admin->value, 'store_ids' => [$store->id], 'password' => 'secure-password', 'password_confirmation' => 'secure-password'];
+
+        $this->actingAs($admin)->from(route('admin.users.edit', $user))->put(route('admin.users.update', $user), $input)
+            ->assertRedirect(route('password.confirm'));
+        $this->assertSame(route('admin.users.edit', $user), session('url.intended'));
+        $this->actingAs($admin)->post(route('admin.users.store'), $input)->assertRedirect(route('password.confirm'));
+
+        $this->assertSame(UserRole::Operator, $user->fresh()->role);
+        $this->assertDatabaseMissing('users', ['email' => 'new-admin@example.com']);
+    }
+
+    public function test_final_administrator_check_is_repeated_inside_the_update_transaction(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $otherAdmin = User::factory()->admin()->create();
+        $store = Store::factory()->create();
+        $admin->stores()->attach($store);
+        $this->app->afterResolving(UserUpdateRequest::class, function () use ($otherAdmin): void {
+            $otherAdmin->update(['role' => UserRole::Operator]);
+        });
+
+        $this->actingAs($admin)->from(route('admin.users.edit', $admin))->put(route('admin.users.update', $admin), [
+            'name' => $admin->name,
+            'email' => $admin->email,
+            'role' => UserRole::Operator->value,
+            'store_ids' => [$store->getKey()],
+        ])->assertRedirect(route('admin.users.edit', $admin))->assertSessionHasErrors(['role' => 'The final administrator cannot be demoted.']);
+
+        $this->assertSame(UserRole::Admin, $admin->fresh()->role);
     }
 }

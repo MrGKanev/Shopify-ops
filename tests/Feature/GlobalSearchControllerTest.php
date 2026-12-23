@@ -24,4 +24,21 @@ class GlobalSearchControllerTest extends TestCase
         $this->actingAs($operator)->get('/search?q=letters')->assertSessionHasErrors('q');
         $this->actingAs($operator)->get('/search?q=%231001')->assertOk()->assertSeeText('3 matches')->assertSeeText('Saved reports')->assertSeeText('Push log')->assertSeeText('Ignored orders')->assertSee(route('saved-reports.show', $report), false)->assertDontSee('<script>', false)->assertDontSee('<img>', false)->assertDontSeeText('1001-other');
     }
+
+    public function test_order_numbers_match_in_either_direction_of_digit_containment(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $store->pushLogs()->create(['order_number' => '#1001', 'shopify_id' => '1', 'pushed_at' => now()]);
+        $store->pushLogs()->create(['order_number' => '#210015', 'shopify_id' => '2', 'pushed_at' => now()]);
+        $store->pushLogs()->create(['order_number' => '#2002', 'shopify_id' => '3', 'pushed_at' => now()]);
+        $store->ignoredOrders()->create(['order_number' => '1001', 'reason' => 'Duplicate', 'ignored_at' => today()]);
+        $store->ignoredOrders()->create(['order_number' => '3003', 'reason' => 'Duplicate', 'ignored_at' => today()]);
+
+        $response = $this->actingAs($operator)->get('/search?q=10015');
+
+        $response->assertOk();
+        $results = $response->viewData('results');
+        $this->assertEqualsCanonicalizing(['#1001', '#210015'], $results['pushes']->pluck('order_number')->all());
+        $this->assertSame(['1001'], $results['ignored']->pluck('order_number')->all());
+    }
 }

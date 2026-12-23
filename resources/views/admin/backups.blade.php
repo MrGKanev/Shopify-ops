@@ -8,6 +8,7 @@
 
         @error('verification')<x-alert tone="error">{{ __($message) }}</x-alert>@enderror
         @error('restore')<x-alert tone="error">{{ __($message) }}</x-alert>@enderror
+        @error('confirmation')<x-alert tone="error">{{ __($message) }}</x-alert>@enderror
 
         @if (session('status'))<x-alert tone="ok">{{ session('status') }}</x-alert>@endif
 
@@ -15,12 +16,23 @@
             <x-card>
                 <h2 class="font-semibold">Последни операции по възстановяване</h2>
                 <div class="mt-3 flex flex-col gap-2">
+                    @php($stepLabels = ['verify' => 'проверка на архива', 'safety_backup' => 'предпазен архив', 'maintenance_on' => 'maintenance режим', 'database' => 'възстановяване на базата', 'files' => 'възстановяване на файловете', 'maintenance_off' => 'изход от maintenance режим'])
                     @foreach ($operations as $operation)
-                        <div class="text-sm">
-                            <span class="font-mono">{{ basename($operation['path']) }}</span>
-                            <x-badge :tone="$operation['status'] === 'completed' ? 'ok' : ($operation['status'] === 'failed' ? 'danger' : 'warn')">{{ ['queued' => 'Изчаква', 'running' => 'В процес', 'completed' => 'Готово', 'failed' => 'Неуспешно'][$operation['status']] ?? $operation['status'] }}</x-badge>
-                            @if ($operation['status'] === 'completed' && ! empty($operation['safety_backup']))<span class="text-slate-500 dark:text-slate-400">Предпазен архив: {{ basename($operation['safety_backup']) }}</span>@endif
-                            @if ($operation['status'] === 'failed')<span class="text-red-600 dark:text-red-400">{{ $operation['error'] }}</span>@endif
+                        @php($filesProgress = $operation['checkpoints']['files_restored'] ?? null)
+                        <div class="flex flex-col gap-2 text-sm">
+                            <div>
+                                <span class="font-mono">{{ basename($operation['path']) }}</span>
+                                <x-badge :tone="$operation['status'] === 'completed' ? 'ok' : ($operation['status'] === 'failed' ? 'danger' : 'warn')">{{ ['queued' => 'Изчаква', 'running' => 'В процес', 'completed' => 'Готово', 'failed' => 'Неуспешно'][$operation['status']] ?? $operation['status'] }}</x-badge>
+                                @if ($operation['status'] === 'running' && ! empty($operation['current_step']))<span class="text-slate-500 dark:text-slate-400">Стъпка: {{ $stepLabels[$operation['current_step']] ?? $operation['current_step'] }}</span>@endif
+                                @if (is_array($filesProgress))<span class="text-slate-500 dark:text-slate-400">Файлове: {{ $filesProgress['restored'] }}/{{ $filesProgress['total'] }}</span>@endif
+                                @if (! empty($operation['safety_backup']))<span class="text-slate-500 dark:text-slate-400">Предпазен архив: {{ basename($operation['safety_backup']) }}</span>@endif
+                            </div>
+                            @if ($operation['status'] === 'failed')
+                                <x-alert tone="error"><span>@if (! empty($operation['failed_step']))Спря на стъпка „{{ $stepLabels[$operation['failed_step']] ?? $operation['failed_step'] }}“: @endif{{ $operation['error'] ?? '' }}@if (! empty($operation['maintenance_required'])) Приложението може да е още в maintenance режим.@endif</span></x-alert>
+                            @endif
+                            @if ($operation['resumable'])
+                                <form class="flex flex-wrap items-center gap-2" method="POST" action="{{ route('admin.backups.restore.resume') }}" data-confirm="Restore-ът ще продължи от последната завършена стъпка. Предпазният архив няма да бъде създаден отново. Продължаваме?">@csrf<input type="hidden" name="operation" value="{{ $operation['id'] }}"><label class="sr-only" for="resume-confirm-{{ $loop->index }}">Въведи името на архива за потвърждение</label><input class="w-40 rounded-lg border border-slate-300 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950" id="resume-confirm-{{ $loop->index }}" name="confirmation" placeholder="Име на архива" required><x-button type="submit" size="sm" variant="danger">Продължи restore</x-button></form>
+                            @endif
                         </div>
                     @endforeach
                 </div>

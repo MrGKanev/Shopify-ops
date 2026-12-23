@@ -44,6 +44,8 @@ if (config('queue.default') === 'redis') {
 Schedule::command('shipstation:catch-up')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
 
 Schedule::command('mcp:refresh-archive --isolated')->hourlyAt(25)->withoutOverlapping(120)->onOneServer();
+Schedule::command('ops:prune-data')->dailyAt('03:15')->withoutOverlapping()->onOneServer();
+
 Schedule::command('mcp:refresh-archive --prune')->dailyAt('04:20')->withoutOverlapping()->onOneServer();
 
 Schedule::command('ops:refresh-local-rollups --isolated')->dailyAt('05:10')->withoutOverlapping()->onOneServer();

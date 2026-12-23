@@ -13,7 +13,7 @@ use Throwable;
 
 class LoadOperationalFields
 {
-    public function __construct(private readonly ShipStationClientFactory $clients, private readonly ShopifyOrders $shopify, private readonly OperationalFieldResolver $resolver, private readonly FindStoreShipStationOrders $findOrders) {}
+    public function __construct(private readonly ShipStationClientFactory $clients, private readonly ShopifyOrders $shopify, private readonly OperationalFieldResolver $resolver, private readonly FindStoreShipStationOrders $findOrders, private readonly RecordOrderObservation $observations) {}
 
     /**
      * Read-only. Required fields that are missing or unreadable become findings; nothing is written to Shopify or ShipStation.
@@ -73,6 +73,7 @@ class LoadOperationalFields
         foreach (array_chunk(array_map('strval', $numbers), 50) as $chunk) {
             try {
                 $found = $this->shopify->findByOrderNumbers($store, $chunk);
+                $this->observations->batchLookup($store, $found);
                 $ids = [];
                 foreach ($chunk as $number) {
                     $matches = $found[ltrim($number, '#')] ?? [];

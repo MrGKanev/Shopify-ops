@@ -2,8 +2,8 @@
 
 namespace App\Application\Reports;
 
-use App\Domain\Reports\CustomsReadinessAnalyzer;
 use App\Domain\Reports\ExactDecimalAmount;
+use App\Domain\Reports\WeightUnitConverter;
 use App\Models\ShippingBillingEntry;
 use App\Models\Store;
 use Carbon\CarbonImmutable;
@@ -19,7 +19,7 @@ class ImportShippingBilling
 
     public const array WEIGHT_HEADERS = ['actual_weight', 'actual_weight_unit', 'billable_weight', 'billable_weight_unit', 'label_package_count'];
 
-    public function __construct(private readonly ExactDecimalAmount $amounts, private readonly CustomsReadinessAnalyzer $weights) {}
+    public function __construct(private readonly ExactDecimalAmount $amounts, private readonly WeightUnitConverter $weights) {}
 
     /** @return list<array<string, string>> */
     public function parse(UploadedFile $file, Store $store): array

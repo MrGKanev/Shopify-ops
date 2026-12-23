@@ -4,7 +4,7 @@ namespace Tests\Feature\Integrations\Shopify;
 
 use App\Domain\Reports\SkuDuplicatesAnalyzer;
 use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyCatalogClient;
 use App\Models\Store;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -59,9 +59,9 @@ class ShopifySkuDuplicatesCandidatesTest extends TestCase
         $this->client()->skuDuplicatesCandidates($this->store());
     }
 
-    private function client(): ShopifyAdminClient
+    private function client(): ShopifyCatalogClient
     {
-        return app(ShopifyAdminClient::class);
+        return app(ShopifyCatalogClient::class);
     }
 
     private function store(): Store

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Application\Reports\RunAudit;
 use App\Models\ReportRun;
+use App\Models\RunLog;
 use App\Models\Store;
 use App\Models\User;
 use App\ReportRunStatus;
@@ -106,6 +107,28 @@ class JobQueueControllerTest extends TestCase
             ->assertOk()
             ->assertSeeText('4')
             ->assertSeeText('ShipStation is unavailable.');
+    }
+
+    public function test_audit_rows_found_only_loads_run_logs_within_the_displayed_ranges(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $store->runLogs()->create(['tool' => 'run_audit', 'status' => 'ok', 'start_date' => '2026-09-01', 'end_date' => '2026-09-12', 'rows_found' => 4]);
+        $store->runLogs()->create(['tool' => 'run_audit', 'status' => 'issues_found', 'start_date' => '2026-09-01', 'end_date' => '2026-09-12', 'rows_found' => 7]);
+        $store->runLogs()->create(['tool' => 'run_audit', 'status' => 'ok', 'start_date' => '2025-01-01', 'end_date' => '2025-01-31', 'rows_found' => 99]);
+        $store->runLogs()->create(['tool' => 'run_audit', 'status' => 'error', 'start_date' => null, 'end_date' => null, 'rows_found' => 98]);
+        $store->runLogs()->create(['tool' => 'shopify_backlog', 'status' => 'ok', 'start_date' => '2026-09-01', 'end_date' => '2026-09-12', 'rows_found' => 97]);
+        $this->auditRun($store, ReportRunStatus::Completed, '2026-09-01', '2026-09-12');
+        $loadedRowsFound = [];
+        RunLog::retrieved(function (RunLog $run) use (&$loadedRowsFound): void {
+            $loadedRowsFound[] = $run->rows_found;
+        });
+
+        $this->actingAs($operator)->get('/jobs')
+            ->assertOk()
+            ->assertSeeText('7 missing')
+            ->assertDontSeeText('4 missing');
+
+        $this->assertSame([4, 7], $loadedRowsFound);
     }
 
     private function auditRun(Store $store, ReportRunStatus $status, string $startDate, string $endDate): ReportRun

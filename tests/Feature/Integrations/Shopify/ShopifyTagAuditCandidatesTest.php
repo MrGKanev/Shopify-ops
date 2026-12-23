@@ -3,7 +3,7 @@
 namespace Tests\Feature\Integrations\Shopify;
 
 use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyOrdersClient;
 use App\Models\Store;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -54,9 +54,9 @@ class ShopifyTagAuditCandidatesTest extends TestCase
         $this->client()->tagAuditCandidates($this->store(), '2026-09-01', '2026-09-06');
     }
 
-    private function client(): ShopifyAdminClient
+    private function client(): ShopifyOrdersClient
     {
-        return app(ShopifyAdminClient::class);
+        return app(ShopifyOrdersClient::class);
     }
 
     private function store(): Store

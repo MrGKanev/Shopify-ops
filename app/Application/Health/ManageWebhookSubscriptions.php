@@ -3,7 +3,7 @@
 namespace App\Application\Health;
 
 use App\Integrations\Shopify\Contracts\ShopifyTransport;
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyGraphqlTransport;
 use App\Integrations\Shopify\ShopifyMutations;
 use App\Integrations\Shopify\ShopifyQueries;
 use App\Models\Store;
@@ -41,7 +41,7 @@ class ManageWebhookSubscriptions
                 'id' => $node['id'], 'topic' => $topic, 'address' => $node['uri'], 'format' => $node['format'],
                 'created_at' => $node['createdAt'] ?? '', 'api_version' => $node['apiVersion']['handle'] ?? '',
                 'expected' => $expected,
-                'healthy' => $expected && ($node['apiVersion']['handle'] ?? '') === ShopifyAdminClient::API_VERSION,
+                'healthy' => $expected && ($node['apiVersion']['handle'] ?? '') === ShopifyGraphqlTransport::API_VERSION,
                 'removable' => $ours && ! $expected,
             ];
         }

@@ -4,7 +4,7 @@ namespace App\Domain\Reports;
 
 class ProductSyncAnalyzer
 {
-    public function __construct(private readonly CustomsReadinessAnalyzer $customs) {}
+    public function __construct(private readonly CustomsReadinessAnalyzer $customs, private readonly WeightUnitConverter $weights) {}
 
     /** @param list<array<string, mixed>> $variants
      * @param list<array<string, mixed>> $products
@@ -67,6 +67,6 @@ class ProductSyncAnalyzer
      * @return array<string, mixed> */
     public function ssSource(array $product): array
     {
-        return ['grams' => $this->customs->grams($product['weightOz'] ?? null, 'ounces'), 'description' => (string) ($product['customsDescription'] ?? ''), 'hs' => (string) ($product['customsTariffNo'] ?? ''), 'origin' => (string) ($product['customsCountryCode'] ?? '')];
+        return ['grams' => $this->weights->grams($product['weightOz'] ?? null, 'ounces'), 'description' => (string) ($product['customsDescription'] ?? ''), 'hs' => (string) ($product['customsTariffNo'] ?? ''), 'origin' => (string) ($product['customsCountryCode'] ?? '')];
     }
 }

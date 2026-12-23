@@ -16,6 +16,7 @@ class BatchLookupOrders
         private readonly ShipStationClientFactory $shipStationClients,
         private readonly OrderRiskScorer $riskScorer,
         private readonly FindStoreShipStationOrders $findOrders,
+        private readonly RecordOrderObservation $observations,
     ) {}
 
     /** @param list<string> $orderNumbers */
@@ -36,6 +37,7 @@ class BatchLookupOrders
         $shopifyOrdersByNumber = $checkShopify
             ? $this->shopify->findByOrderNumbers($store, $orderNumbers)
             : [];
+        $this->observations->batchLookup($store, $shopifyOrdersByNumber);
         $results = [];
         $shopifyFoundCount = 0;
         $shipStationFoundCount = 0;

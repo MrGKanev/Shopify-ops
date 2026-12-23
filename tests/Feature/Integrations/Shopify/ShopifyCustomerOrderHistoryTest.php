@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Integrations\Shopify;
 
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyCustomersClient;
 use App\Models\Store;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -14,7 +14,7 @@ class ShopifyCustomerOrderHistoryTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake(['*' => Http::response(['data' => ['orders' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'edges' => [['node' => ['legacyResourceId' => '42', 'name' => '#1', 'createdAt' => '2026-09-02', 'cancelledAt' => null, 'email' => 'jane@example.com', 'tags' => ['VIP'], 'displayFinancialStatus' => 'PAID', 'displayFulfillmentStatus' => 'UNFULFILLED', 'totalPriceSet' => ['shopMoney' => ['amount' => '50', 'currencyCode' => 'USD']], 'customer' => ['firstName' => 'Jane']]]]]]])]);
-        $client = app(ShopifyAdminClient::class);
+        $client = app(ShopifyCustomersClient::class);
 
         $result = $client->customerOrderHistory(new Store(['shopify_store' => 'acme', 'shopify_access_token' => 'token']), ' Jane@Example.com ');
 

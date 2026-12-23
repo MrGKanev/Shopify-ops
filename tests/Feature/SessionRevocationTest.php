@@ -49,7 +49,7 @@ class SessionRevocationTest extends TestCase
         $this->flushSession();
         Auth::forgetGuards();
         $this->post(route('login.store'), ['email' => $admin->email, 'password' => 'admin-password'])->assertRedirect();
-        $this->put(route('admin.users.update', $user), ['name' => $user->name, 'email' => $user->email, 'password' => 'replacement-password', 'password_confirmation' => 'replacement-password', 'role' => 'viewer', 'store_ids' => [$store->id]])->assertRedirect();
+        $this->withSession(['auth.password_confirmed_at' => now()->timestamp])->put(route('admin.users.update', $user), ['name' => $user->name, 'email' => $user->email, 'password' => 'replacement-password', 'password_confirmation' => 'replacement-password', 'role' => 'viewer', 'store_ids' => [$store->id]])->assertRedirect();
         $this->assertNotSame($oldToken, $user->fresh()->remember_token);
 
         $this->flushSession();

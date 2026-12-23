@@ -6,14 +6,18 @@ use App\Application\Health\Checks\ScheduledTasksHealthCheck;
 use App\Application\Health\Checks\ShipStationApiHealthCheck;
 use App\Application\Health\Checks\ShopifyApiHealthCheck;
 use App\Application\Reports\ReportRegistry;
-use App\Integrations\Shopify\Contracts\ShopifyAdminGateway;
 use App\Integrations\Shopify\Contracts\ShopifyCatalog;
 use App\Integrations\Shopify\Contracts\ShopifyCustomers;
 use App\Integrations\Shopify\Contracts\ShopifyHealth;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\Integrations\Shopify\Contracts\ShopifyPayments;
 use App\Integrations\Shopify\Contracts\ShopifyTransport;
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyCatalogClient;
+use App\Integrations\Shopify\ShopifyCustomersClient;
+use App\Integrations\Shopify\ShopifyGraphqlTransport;
+use App\Integrations\Shopify\ShopifyHealthClient;
+use App\Integrations\Shopify\ShopifyOrdersClient;
+use App\Integrations\Shopify\ShopifyPaymentsClient;
 use App\Listeners\AlertOnOperationalFailure;
 use App\Listeners\LogNotificationDelivery;
 use App\Models\AppSetting;
@@ -54,11 +58,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(ShopifyAdminGateway::class, ShopifyAdminClient::class);
+        $this->app->bind(ShopifyOrders::class, ShopifyOrdersClient::class);
+        $this->app->bind(ShopifyCatalog::class, ShopifyCatalogClient::class);
+        $this->app->bind(ShopifyCustomers::class, ShopifyCustomersClient::class);
+        $this->app->bind(ShopifyPayments::class, ShopifyPaymentsClient::class);
+        $this->app->bind(ShopifyHealth::class, ShopifyHealthClient::class);
+        $this->app->bind(ShopifyTransport::class, ShopifyGraphqlTransport::class);
 
-        foreach ([ShopifyOrders::class, ShopifyCatalog::class, ShopifyCustomers::class, ShopifyPayments::class, ShopifyHealth::class, ShopifyTransport::class] as $shopifyCapability) {
-            $this->app->bind($shopifyCapability, fn () => $this->app->make(ShopifyAdminGateway::class));
-        }
         $this->app->singleton(ReportRegistry::class, fn (): ReportRegistry => new ReportRegistry(config('reports')));
     }
 
@@ -136,6 +142,11 @@ class AppServiceProvider extends ServiceProvider
             Str::transliterate(Str::lower((string) $request->input('email')).'|'.$request->ip()),
         ));
         RateLimiter::for('installation', fn (Request $request): Limit => Limit::perHour(5)->by($request->ip()));
+        RateLimiter::for('health-probe', fn (Request $request): Limit => Limit::perMinute(60)->by($request->ip()));
+        RateLimiter::for('webhooks', fn (Request $request): array => [
+            Limit::perMinute(1000)->by('store|'.$request->route()?->getName().'|'.$request->route()?->originalParameter('store')),
+            Limit::perMinute(5000)->by('ip|'.$request->ip()),
+        ]);
 
         RateLimiter::for('spot-check', fn (Request $request): Limit => Limit::perMinute(10)->by(
             ($request->user()?->getAuthIdentifier() ?? 'guest').'|'.$request->ip(),

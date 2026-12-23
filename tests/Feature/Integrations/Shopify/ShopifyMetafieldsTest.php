@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Integrations\Shopify;
 
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyOrdersClient;
 use App\Models\Store;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -68,9 +68,9 @@ class ShopifyMetafieldsTest extends TestCase
         return ['legacyResourceId' => '42', 'name' => '#1', 'createdAt' => '2026-01-01', 'email' => 'a@x.com', 'displayFinancialStatus' => 'PAID', 'displayFulfillmentStatus' => 'UNFULFILLED', 'totalPriceSet' => ['shopMoney' => ['amount' => '10', 'currencyCode' => 'USD']], 'metafield' => $value === null ? null : ['value' => $value, 'type' => 'text']];
     }
 
-    private function client(): ShopifyAdminClient
+    private function client(): ShopifyOrdersClient
     {
-        return app(ShopifyAdminClient::class);
+        return app(ShopifyOrdersClient::class);
     }
 
     private function store(): Store

@@ -2,14 +2,15 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Application\Backups\DispatchRestoreChain;
+use App\Application\Backups\RestoreBackupArchive;
+use App\Application\Backups\RestoreOperationStore;
 use App\Http\Controllers\Controller;
-use App\Jobs\RestoreBackup;
 use App\Models\BackupVerification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -18,7 +19,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class BackupController extends Controller
 {
-    public function index(): View
+    public function index(RestoreOperationStore $operationStore): View
     {
         $disk = Storage::disk('backups');
         $folder = (string) config('backup.backup.name');
@@ -41,13 +42,8 @@ class BackupController extends Controller
                 ->unique('path')
                 ->keyBy('path');
 
-        $operationDirectory = storage_path('app/backup-operations');
-        File::ensureDirectoryExists($operationDirectory, 0700);
-        $operations = collect(File::files($operationDirectory))
-            ->filter(fn (\SplFileInfo $file): bool => $file->getExtension() === 'json')
-            ->map(fn (\SplFileInfo $file): array => json_decode(File::get($file->getPathname()), true))
-            ->sortByDesc('requested_at')
-            ->take(5);
+        $operations = collect($operationStore->recent(5))
+            ->map(fn (array $operation): array => [...$operation, 'resumable' => $operationStore->isResumable($operation)]);
 
         return view('admin.backups', compact('backups', 'latestVerifications', 'operations'));
     }
@@ -79,7 +75,7 @@ class BackupController extends Controller
         return back()->with('status', $validated['scope'] === 'database' ? 'Database backup-ът е създаден.' : 'Пълният backup е създаден.');
     }
 
-    public function restore(Request $request): RedirectResponse
+    public function restore(Request $request, RestoreOperationStore $operations, DispatchRestoreChain $dispatchRestore): RedirectResponse
     {
         $validated = $request->validate([
             'path' => ['required', 'string', 'max:255'],
@@ -101,20 +97,64 @@ class BackupController extends Controller
         }
 
         $operationId = (string) Str::uuid();
-        $operationDirectory = storage_path('app/backup-operations');
-        File::ensureDirectoryExists($operationDirectory, 0700);
-        $operationFile = $operationDirectory.'/'.$operationId.'.json';
-        File::put($operationFile, json_encode([
-            'id' => $operationId,
+        if (! $operations->claimLease($operationId)) {
+            throw ValidationException::withMessages(['restore' => 'Друг restore все още работи. Изчакай го да приключи.']);
+        }
+
+        $operations->create($operationId, [
             'path' => $path,
+            'checksum' => $verification->checksum,
             'status' => 'queued',
             'requested_by' => $this->authenticatedUser($request)->name,
             'requested_at' => now()->toIso8601String(),
-        ], JSON_THROW_ON_ERROR));
-        chmod($operationFile, 0600);
-
-        RestoreBackup::dispatch($operationId, $path, $verification->checksum, $this->authenticatedUser($request)->name)->onConnection('background');
+        ]);
+        $dispatchRestore->handle($operationId);
 
         return back()->with('status', __('Restore-ът е стартиран. Презареди страницата, за да видиш статуса.'));
+    }
+
+    /**
+     * Continues a failed restore chain from its last recorded checkpoint.
+     */
+    public function resume(Request $request, RestoreOperationStore $operations, RestoreBackupArchive $archives, DispatchRestoreChain $dispatchRestore): RedirectResponse
+    {
+        $validated = $request->validate([
+            'operation' => ['required', 'uuid'],
+            'confirmation' => ['required', 'string', 'max:255'],
+        ]);
+        $operation = $operations->find($validated['operation']);
+        abort_if($operation === null, 404);
+        $operationId = (string) $operation['id'];
+        $path = (string) $operation['path'];
+
+        if (! hash_equals(basename($path), $validated['confirmation'])) {
+            throw ValidationException::withMessages(['confirmation' => 'Въведи точното име на архива, за да потвърдиш продължаването на restore-а.']);
+        }
+        if (($operation['status'] ?? null) === 'completed') {
+            throw ValidationException::withMessages(['restore' => 'Този restore вече е завършен.']);
+        }
+        if (! $operations->isResumable($operation)) {
+            throw ValidationException::withMessages(['restore' => 'Този restore не може да бъде продължен. Стартирай нов restore.']);
+        }
+        $checksum = $operation['checksum'] ?? null;
+        if (! is_string($checksum) || ! hash_equals($checksum, (string) $archives->checksum($path))) {
+            throw ValidationException::withMessages(['restore' => 'Архивът липсва или е различен от одобрения. Качи същия файл отново, за да продължиш.']);
+        }
+        if (! $operations->claimLease($operationId)) {
+            throw ValidationException::withMessages(['restore' => 'Друг restore все още работи. Изчакай го да приключи.']);
+        }
+
+        $operations->update($operationId, [
+            'status' => 'queued',
+            'error' => null,
+            'failed_step' => null,
+            'finished_at' => null,
+            'resumed_by' => $this->authenticatedUser($request)->name,
+            'resumed_at' => now()->toIso8601String(),
+            'resume_count' => (int) ($operation['resume_count'] ?? 0) + 1,
+        ]);
+        $dispatchRestore->handle($operationId);
+
+        return back()->with('status', __('Restore-ът продължава от последната завършена стъпка. Презареди страницата, за да видиш статуса.'));
     }
 }

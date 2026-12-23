@@ -14,7 +14,7 @@ class ReceiveShipStationEvent
     {
         $generation = hash('sha256', (string) $store->shipstation_monitoring_token);
         $event = ShipStationEvent::firstOrCreate(
-            ['store_id' => $store->id, 'event_key' => hash('sha256', $generation.'|'.$topic.'|'.$identity)],
+            ['store_id' => $store->id, 'event_key' => self::eventKey($generation, $topic, $identity)],
             ['generation' => $generation, 'topic' => $topic, 'payload' => $payload, 'available_at' => $availableAt ?? now()],
         );
         if ($event->wasRecentlyCreated) {
@@ -22,5 +22,13 @@ class ReceiveShipStationEvent
         }
 
         return $event;
+    }
+
+    /**
+     * The deduplication key of an event within its store, for the monitoring generation (hashed token) it belongs to.
+     */
+    public static function eventKey(string $generation, string $topic, string $identity): string
+    {
+        return hash('sha256', $generation.'|'.$topic.'|'.$identity);
     }
 }

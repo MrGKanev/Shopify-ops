@@ -4,9 +4,9 @@ namespace Tests\Unit\Application\Reports;
 
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunOrderEditReport;
+use App\Domain\Orders\OrderEventClassifier;
 use App\Domain\Reports\OrderEditAnalyzer;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
-use App\Integrations\Shopify\ShopifyOrderEventNormalizer;
 use App\Models\Store;
 use Mockery;
 use PHPUnit\Framework\TestCase;
@@ -30,7 +30,7 @@ class RunOrderEditReportTest extends TestCase
             'truncated' => false,
         ]);
 
-        $result = (new RunOrderEditReport($gateway, new OrderEditAnalyzer(new ShopifyOrderEventNormalizer)))->handle($store, '2026-01-01', '2026-01-31');
+        $result = (new RunOrderEditReport($gateway, new OrderEditAnalyzer(new OrderEventClassifier)))->handle($store, '2026-01-01', '2026-01-31');
 
         $this->assertInstanceOf(ReportResult::class, $result);
         $this->assertSame('2026-01-01', $result->params['startDate']);

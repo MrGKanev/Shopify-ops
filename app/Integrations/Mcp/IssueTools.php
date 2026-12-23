@@ -29,7 +29,7 @@ class IssueTools extends StoreTool
         $overdue = (bool) ($input['overdue'] ?? false);
         $issues = $store->operationalIssues()->when(isset($input['status']), fn ($query) => $query->where('status', $input['status']))
             ->when($overdue, fn ($query) => $query->whereIn('status', IssueStatus::active())
-                ->whereDate('due_date', '<', today())->oldest('due_date'))
+                ->whereDate('due_date', '<', $store->shopToday()->toDateString())->oldest('due_date'))
             ->latest('last_seen_at')->latest('id')->simplePaginate(50, ['id', 'title', 'reference', 'source_tool', 'status', 'priority', 'owner_user_id', 'due_date', 'updated_at'], 'page', $input['page'] ?? 1);
 
         return Response::json(['issues' => $issues->items(), 'page' => $issues->currentPage(), 'has_more' => $issues->hasMorePages()]);

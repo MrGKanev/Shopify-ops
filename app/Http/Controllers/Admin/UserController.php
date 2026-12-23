@@ -7,9 +7,11 @@ use App\Http\Requests\UserStoreRequest;
 use App\Http\Requests\UserUpdateRequest;
 use App\Models\Store;
 use App\Models\User;
+use App\UserRole;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class UserController extends Controller
@@ -75,6 +77,7 @@ class UserController extends Controller
     {
         $previousStoreIds = $user->stores()->orderBy('stores.id')->pluck('stores.id')->all();
         DB::transaction(function () use ($request, $user): void {
+            $this->ensureAnAdministratorRemains($user, UserRole::from($request->validated('role')));
             $attributes = $request->safe()->except(['password', 'password_confirmation', 'store_ids']);
 
             if ($request->filled('password')) {
@@ -90,6 +93,24 @@ class UserController extends Controller
         }
 
         return back()->with('status', __('User updated.'));
+    }
+
+    /**
+     * Re-check the final-administrator rule under row locks so concurrent demotions cannot both pass validation.
+     *
+     * @throws ValidationException
+     */
+    private function ensureAnAdministratorRemains(User $user, UserRole $newRole): void
+    {
+        if ($newRole === UserRole::Admin) {
+            return;
+        }
+
+        $administratorIds = User::query()->where('role', UserRole::Admin)->lockForUpdate()->pluck('id');
+
+        if ($administratorIds->contains($user->getKey()) && $administratorIds->count() <= 1) {
+            throw ValidationException::withMessages(['role' => 'The final administrator cannot be demoted.']);
+        }
     }
 
     /**

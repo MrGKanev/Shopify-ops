@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Domain\Orders\CustomerFulfillmentContext;
 use App\Integrations\Shopify\Contracts\ShopifyCustomers;
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyCustomersClient;
 use App\Models\CustomerContextFilter;
 use App\Models\Store;
 use App\Models\User;
@@ -86,7 +86,7 @@ class CustomerContextTest extends TestCase
         $node = fn (string $name, bool $more, ?string $sku): array => ['node' => ['legacyResourceId' => '1', 'name' => $name, 'createdAt' => '2026-09-02T00:00:00Z', 'cancelledAt' => null, 'test' => false, 'customer' => ['id' => 'gid://shopify/Customer/1'], 'lineItems' => ['pageInfo' => ['hasNextPage' => $more], 'edges' => [['node' => ['sku' => $sku, 'quantity' => 1]], ['node' => ['sku' => '', 'quantity' => 1]]]]]];
         Http::fake(['*' => Http::response(['data' => ['orders' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'edges' => [$node('#1', false, ' TEE '), $node('#2', true, null)]]]])]);
 
-        $result = app(ShopifyAdminClient::class)->customerFulfillmentHistory(new Store(['shopify_store' => 'acme', 'shopify_access_token' => 'token']), ' Jane@Example.com ');
+        $result = app(ShopifyCustomersClient::class)->customerFulfillmentHistory(new Store(['shopify_store' => 'acme', 'shopify_access_token' => 'token']), ' Jane@Example.com ');
 
         $this->assertSame(['tee'], $result['orders'][0]['skus']);
         $this->assertTrue($result['orders'][0]['lines_complete']);

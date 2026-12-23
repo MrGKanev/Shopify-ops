@@ -13,6 +13,13 @@ class BackupControllerTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withSession(['auth.password_confirmed_at' => now()->timestamp]);
+    }
+
     public function test_only_an_admin_can_view_or_download_backups(): void
     {
         Storage::fake('backups');
@@ -75,5 +82,20 @@ class BackupControllerTest extends TestCase
         $user->stores()->attach($store);
 
         return [$user, $store];
+    }
+
+    public function test_backup_download_requires_a_recent_password_confirmation(): void
+    {
+        $this->flushSession();
+        Storage::fake('backups');
+        $folder = config('backup.backup.name');
+        Storage::disk('backups')->put("{$folder}/2026-09-11-00-00-00.zip", 'archive');
+        $admin = User::factory()->admin()->create();
+        $store = Store::factory()->create();
+        $admin->stores()->attach($store);
+        $url = route('admin.backups.download', ["{$folder}/2026-09-11-00-00-00.zip"]);
+
+        $this->actingAs($admin)->get($url)->assertRedirect(route('password.confirm'));
+        $this->assertSame($url, session('url.intended'));
     }
 }

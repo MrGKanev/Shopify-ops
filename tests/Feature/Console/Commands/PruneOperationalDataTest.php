@@ -7,11 +7,12 @@ use App\Models\NotificationDelivery;
 use App\Models\OrderObservation;
 use App\Models\ReportRun;
 use App\Models\RunLog;
+use App\Models\ShipStationEvent;
 use App\Models\Store;
 use App\Models\WebhookEvent;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Schedule;
 use Tests\TestCase;
 
 class PruneOperationalDataTest extends TestCase
@@ -71,11 +72,42 @@ class PruneOperationalDataTest extends TestCase
         $this->assertSame([], $event->fresh()->payload);
     }
 
-    public function test_it_rejects_a_retention_period_below_one_day_and_is_not_scheduled(): void
+    public function test_it_deletes_finished_shipstation_events_after_the_retention_window(): void
+    {
+        $store = Store::factory()->create();
+        $oldProcessed = ShipStationEvent::factory()->for($store)->create(['status' => 'processed', 'processed_at' => now()->subDays(31)]);
+        $oldSkipped = ShipStationEvent::factory()->for($store)->create(['status' => 'skipped', 'processed_at' => now()->subDays(31)]);
+        $recentProcessed = ShipStationEvent::factory()->for($store)->create(['status' => 'processed', 'processed_at' => now()->subDays(29)]);
+        $oldReceived = ShipStationEvent::factory()->for($store)->create(['status' => 'received', 'available_at' => now()->subDays(60)]);
+        $oldFailed = ShipStationEvent::factory()->for($store)->create(['status' => 'failed', 'processed_at' => now()->subDays(60)]);
+
+        $this->artisan('ops:prune-data', ['--dry-run' => true])->assertSuccessful();
+        $this->assertDatabaseCount('ship_station_events', 5);
+
+        $this->artisan('ops:prune-data')->assertSuccessful();
+
+        $this->assertModelMissing($oldProcessed);
+        $this->assertModelMissing($oldSkipped);
+        $this->assertModelExists($recentProcessed);
+        $this->assertModelExists($oldReceived);
+        $this->assertModelExists($oldFailed);
+    }
+
+    public function test_it_rejects_a_retention_period_below_one_day(): void
     {
         $this->artisan('ops:prune-data', ['--run-log-days' => 0])->assertExitCode(2);
+        $this->artisan('ops:prune-data', ['--shipstation-event-days' => 0])->assertExitCode(2);
+    }
 
-        $this->assertFalse(collect(Schedule::events())->contains(fn ($event): bool => str_contains((string) $event->command, 'ops:prune-data')));
+    public function test_it_is_scheduled_daily_off_peak_on_one_server(): void
+    {
+        $event = collect(app(Schedule::class)->events())
+            ->first(fn ($scheduledEvent): bool => str_contains((string) $scheduledEvent->command, 'ops:prune-data'));
+
+        $this->assertNotNull($event);
+        $this->assertSame('15 3 * * *', $event->expression);
+        $this->assertTrue($event->withoutOverlapping);
+        $this->assertTrue($event->onOneServer);
     }
 
     private function loginAttempt(string $ip, Carbon $updatedAt, ?Carbon $bannedUntil = null): LoginAttempt

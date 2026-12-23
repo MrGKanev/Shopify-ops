@@ -13,8 +13,9 @@ use Illuminate\Console\Command;
     {--delivery-days=90 : Delete notification delivery records older than this many days}
     {--run-log-days=180 : Delete run history older than this many days}
     {--report-run-days=7 : Delete queued report runs and their stored results older than this many days}
+    {--shipstation-event-days=30 : Delete processed or skipped ShipStation events finished more than this many days ago}
     {--dry-run : Only count what would be removed}')]
-#[Description('Remove old operational history and strip customer data from old webhook payloads. Run manually.')]
+#[Description('Remove old operational history and strip customer data from old webhook payloads. Scheduled daily.')]
 class PruneOperationalData extends Command
 {
     public function handle(OperationalDataPruner $pruner): int
@@ -25,6 +26,7 @@ class PruneOperationalData extends Command
             'notification_delivery_days' => (int) $this->option('delivery-days'),
             'run_log_days' => (int) $this->option('run-log-days'),
             'report_run_days' => (int) $this->option('report-run-days'),
+            'shipstation_event_days' => (int) $this->option('shipstation-event-days'),
         ];
 
         if (min($retentionDays) < 1) {
@@ -44,6 +46,7 @@ class PruneOperationalData extends Command
                 ['Notification deliveries', $counts['notification_deliveries'], $retentionDays['notification_delivery_days'].' days'],
                 ['Run history', $counts['run_logs'], $retentionDays['run_log_days'].' days'],
                 ['Report results', $counts['report_runs'], $retentionDays['report_run_days'].' days'],
+                ['ShipStation events', $counts['shipstation_events'], $retentionDays['shipstation_event_days'].' days'],
             ],
         );
 

@@ -18,7 +18,7 @@ class PackagingReportController extends Controller
     public function show(PackagingReportRequest $request, EstimatePackagingUsage $estimate): View
     {
         $store = $this->resolveStore($request);
-        $filters = $this->filters($request);
+        $filters = $this->filters($request, $store);
 
         return view('packaging.report', [
             'rows' => $this->rows($store, $filters),
@@ -31,23 +31,24 @@ class PackagingReportController extends Controller
 
     public function export(PackagingReportRequest $request, CsvExporter $csv): StreamedResponse
     {
-        $filters = $this->filters($request);
+        $store = $this->resolveStore($request);
+        $filters = $this->filters($request, $store);
         $rows = array_map(
             fn (array $row): array => [$row['material'], $row['unit'], $row['location'], $filters['from'], $filters['to'], $row['start'], $row['opening'], $row['received'], $row['used'], $row['adjusted'], $row['count_difference'], $row['end']],
-            $this->rows($this->resolveStore($request), $filters),
+            $this->rows($store, $filters),
         );
 
         return $csv->download('packaging-usage-'.$filters['from'].'-'.$filters['to'].'.csv', ['Material', 'Unit', 'Location', 'From', 'To', 'Start balance', 'Opening count', 'Received', 'Used', 'Adjusted', 'Count difference', 'End balance'], $rows);
     }
 
     /**
-     * Defaults to the last 30 days.
+     * Defaults to the last 30 days, ending today in the shop's timezone.
      *
      * @return array{from: string, to: string, material: int|null, location: string|null}
      */
-    private function filters(PackagingReportRequest $request): array
+    private function filters(PackagingReportRequest $request, Store $store): array
     {
-        $to = $request->validated('to') ?? today()->toDateString();
+        $to = $request->validated('to') ?? $store->shopToday()->toDateString();
 
         return [
             'from' => (string) ($request->validated('from') ?? Carbon::parse($to)->subDays(29)->toDateString()),

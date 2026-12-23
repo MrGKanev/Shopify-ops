@@ -11,73 +11,179 @@ use PDO;
 use RuntimeException;
 use ZipArchive;
 
+/**
+ * Restores a backup archive in independently repeatable steps (download + checksum, database, application
+ * files) so the admin restore chain can checkpoint and resume them. Archive entries are streamed to disk; the
+ * database dump is never extracted into a PHP string.
+ */
 class RestoreBackupArchive
 {
     /** @return array{database_dump:string,restored_files:int} */
     public function handle(string $path, ?string $expectedChecksum = null): array
     {
+        $workspace = sys_get_temp_dir().'/shopify-ops-restore-'.bin2hex(random_bytes(16));
+        File::ensureDirectoryExists($workspace, 0700);
+
+        try {
+            $archive = $workspace.'/archive.zip';
+            $this->downloadVerifiedArchive($path, $expectedChecksum, $archive);
+            $databaseDump = $this->restoreDatabase($archive, $workspace);
+            $restoredFiles = $this->restoreApplicationFiles($archive, 0);
+
+            return ['database_dump' => $databaseDump, 'restored_files' => $restoredFiles];
+        } finally {
+            File::deleteDirectory($workspace);
+        }
+    }
+
+    /**
+     * Places a local copy of the archive at $destination whose SHA-256 equals the approved checksum. An existing
+     * local copy is reused only when it still matches; otherwise the archive is downloaded again, so a re-uploaded
+     * archive is accepted only when it is byte-for-byte identical.
+     */
+    public function downloadVerifiedArchive(string $path, ?string $expectedChecksum, string $destination): void
+    {
+        if ($expectedChecksum !== null && is_file($destination) && hash_equals($expectedChecksum, (string) hash_file('sha256', $destination))) {
+            return;
+        }
+
         $disk = Storage::disk('backups');
-        $folder = (string) config('backup.backup.name');
-        if (! in_array($path, $disk->allFiles($folder), true)) {
+        if (! in_array($path, $disk->allFiles((string) config('backup.backup.name')), true)) {
             throw new RuntimeException('The backup archive no longer exists.');
         }
 
-        $temporaryPath = tempnam(sys_get_temp_dir(), 'shopify-ops-restore-');
-        if ($temporaryPath === false) {
-            throw new RuntimeException('A temporary restore file could not be created.');
+        $this->downloadArchive($disk, $path, $destination);
+        chmod($destination, 0600);
+        if ($expectedChecksum !== null && ! hash_equals($expectedChecksum, (string) hash_file('sha256', $destination))) {
+            unlink($destination);
+
+            throw new RuntimeException('The backup archive changed after it was verified.');
+        }
+    }
+
+    /**
+     * SHA-256 of the archive currently stored on the backups disk, or null when it no longer exists.
+     */
+    public function checksum(string $path): ?string
+    {
+        $disk = Storage::disk('backups');
+        if (! in_array($path, $disk->allFiles((string) config('backup.backup.name')), true)) {
+            return null;
         }
 
-        $stagingDirectory = sys_get_temp_dir().'/shopify-ops-restore-'.bin2hex(random_bytes(16));
-        File::ensureDirectoryExists($stagingDirectory, 0700);
+        $source = $disk->readStream($path);
+        if (! is_resource($source)) {
+            return null;
+        }
 
         try {
-            $this->downloadArchive($disk, $path, $temporaryPath);
-            if ($expectedChecksum !== null && ! hash_equals($expectedChecksum, (string) hash_file('sha256', $temporaryPath))) {
-                throw new RuntimeException('The backup archive changed after it was verified.');
-            }
+            $context = hash_init('sha256');
+            hash_update_stream($context, $source);
 
-            $zip = new ZipArchive;
-            $opened = $zip->open($temporaryPath, ZipArchive::CHECKCONS);
-            if ($opened !== true) {
-                throw new RuntimeException("ZIP integrity check failed with code {$opened}.");
-            }
+            return hash_final($context);
+        } finally {
+            fclose($source);
+        }
+    }
 
+    /**
+     * Replaces the database from the archive's dump after checking that every application file is readable.
+     *
+     * @return string the archive entry name of the restored dump
+     */
+    public function restoreDatabase(string $archive, string $workspace): string
+    {
+        $dumpPath = $workspace.'/database-dump.sql';
+
+        try {
+            $zip = $this->openArchive($archive);
             try {
-                $password = config('backup.backup.password');
-                if (is_string($password) && $password !== '') {
-                    $zip->setPassword($password);
+                $databaseDump = $this->extractDatabaseDump($zip, $dumpPath);
+                foreach ($this->applicationFileEntries($zip) as $entry) {
+                    $this->copyEntry($zip, $entry['index'], null);
                 }
-
-                $databaseDump = $this->extractDatabaseDump($zip);
-                $stagedFiles = $this->stageApplicationFiles($zip, $stagingDirectory);
             } finally {
                 $zip->close();
             }
 
-            $this->restoreDatabase($databaseDump['contents']);
-            $restoredFiles = 0;
-            foreach ($stagedFiles as $file) {
-                $stream = fopen($file['staged_path'], 'rb');
+            $this->restoreDatabaseFrom($dumpPath);
+
+            return $databaseDump;
+        } finally {
+            if (is_file($dumpPath)) {
+                unlink($dumpPath);
+            }
+        }
+    }
+
+    public function applicationFileCount(string $archive): int
+    {
+        $zip = $this->openArchive($archive);
+        try {
+            return count($this->applicationFileEntries($zip));
+        } finally {
+            $zip->close();
+        }
+    }
+
+    /**
+     * Streams application files from the archive to their disks, starting at the $offset-th file (archive order).
+     * Stops early when $shouldStop returns true after a file. $progress receives the running count.
+     *
+     * @param  (callable(): bool)|null  $shouldStop
+     * @param  (callable(int): void)|null  $progress
+     * @return int number of application files restored so far, counting the $offset already restored
+     */
+    public function restoreApplicationFiles(string $archive, int $offset, ?callable $shouldStop = null, ?callable $progress = null): int
+    {
+        $zip = $this->openArchive($archive);
+        try {
+            $entries = $this->applicationFileEntries($zip);
+            $restored = min(max(0, $offset), count($entries));
+            for ($position = $restored; $position < count($entries); $position++) {
+                $entry = $entries[$position];
+                $stream = $zip->getStreamIndex($entry['index']);
                 if ($stream === false) {
-                    throw new RuntimeException('A staged restore file could not be read.');
+                    throw new RuntimeException("Archive entry {$entry['name']} could not be read.");
                 }
                 try {
-                    if (! Storage::disk($file['disk'])->put($file['path'], $stream)) {
+                    if (! Storage::disk($entry['disk'])->put($entry['path'], $stream)) {
                         throw new RuntimeException('An application file could not be restored.');
                     }
-                    $restoredFiles++;
                 } finally {
-                    fclose($stream);
+                    if (is_resource($stream)) {
+                        fclose($stream);
+                    }
+                }
+                $restored++;
+                if ($progress !== null) {
+                    $progress($restored);
+                }
+                if ($shouldStop !== null && $restored < count($entries) && $shouldStop()) {
+                    break;
                 }
             }
 
-            return ['database_dump' => $databaseDump['name'], 'restored_files' => $restoredFiles];
+            return $restored;
         } finally {
-            File::deleteDirectory($stagingDirectory);
-            if (is_file($temporaryPath)) {
-                unlink($temporaryPath);
-            }
+            $zip->close();
         }
+    }
+
+    private function openArchive(string $archive): ZipArchive
+    {
+        $zip = new ZipArchive;
+        $opened = $zip->open($archive, ZipArchive::CHECKCONS);
+        if ($opened !== true) {
+            throw new RuntimeException("ZIP integrity check failed with code {$opened}.");
+        }
+
+        $password = config('backup.backup.password');
+        if (is_string($password) && $password !== '') {
+            $zip->setPassword($password);
+        }
+
+        return $zip;
     }
 
     private function downloadArchive(Filesystem $disk, string $path, string $temporaryPath): void
@@ -99,8 +205,8 @@ class RestoreBackupArchive
         }
     }
 
-    /** @return array{name:string,contents:string} */
-    private function extractDatabaseDump(ZipArchive $zip): array
+    /** @return string the archive entry name of the dump */
+    private function extractDatabaseDump(ZipArchive $zip, string $dumpPath): string
     {
         for ($index = 0; $index < $zip->numFiles; $index++) {
             $entry = $zip->statIndex($index);
@@ -108,19 +214,58 @@ class RestoreBackupArchive
                 continue;
             }
 
-            $contents = $zip->getFromIndex($index);
-            if ($contents === false) {
-                throw new RuntimeException("Archive entry {$entry['name']} could not be read.");
-            }
+            $this->copyEntry($zip, $index, $dumpPath);
 
-            return ['name' => $entry['name'], 'contents' => $contents];
+            return $entry['name'];
         }
 
         throw new RuntimeException('No database dump was found in the backup archive.');
     }
 
-    /** @return list<array{disk:string,path:string,staged_path:string}> */
-    private function stageApplicationFiles(ZipArchive $zip, string $stagingDirectory): array
+    /**
+     * Streams one archive entry to $destination (or only reads it through when null) and checks its full size
+     * was decoded, which also catches entries that cannot be decrypted.
+     */
+    private function copyEntry(ZipArchive $zip, int $index, ?string $destination): void
+    {
+        $entry = $zip->statIndex($index);
+        $name = is_array($entry) ? $entry['name'] : (string) $index;
+        $source = $zip->getStreamIndex($index);
+        if ($source === false) {
+            throw new RuntimeException("Archive entry {$name} could not be read.");
+        }
+        $target = $destination === null ? null : fopen($destination, 'wb');
+        if ($target === false) {
+            fclose($source);
+            throw new RuntimeException('A restore file could not be staged.');
+        }
+
+        try {
+            $copied = 0;
+            while (! feof($source)) {
+                $chunk = fread($source, 1024 * 1024);
+                if ($chunk === false || $chunk === '') {
+                    break;
+                }
+                $copied += strlen($chunk);
+                if ($target !== null && fwrite($target, $chunk) !== strlen($chunk)) {
+                    throw new RuntimeException('A restore file could not be staged.');
+                }
+            }
+            if (! is_array($entry) || $copied !== $entry['size']) {
+                throw new RuntimeException("Archive entry {$name} could not be read.");
+            }
+        } finally {
+            fclose($source);
+            if ($target !== null) {
+                fclose($target);
+                chmod((string) $destination, 0600);
+            }
+        }
+    }
+
+    /** @return list<array{index:int,name:string,disk:string,path:string}> */
+    private function applicationFileEntries(ZipArchive $zip): array
     {
         $markers = ['storage/app/private/' => 'local', 'storage/app/public/' => 'public'];
         $files = [];
@@ -145,37 +290,31 @@ class RestoreBackupArchive
             if ($relative === '' || str_contains($relative, chr(0)) || str_contains($relative, '\\') || in_array('..', explode('/', $relative), true)) {
                 continue;
             }
-            $contents = $zip->getFromIndex($index);
-            if ($contents === false) {
-                throw new RuntimeException("Archive entry {$entry['name']} could not be read.");
-            }
-            $stagedPath = $stagingDirectory.'/'.$index;
-            if (File::put($stagedPath, $contents) === false) {
-                throw new RuntimeException('An application file could not be staged for restore.');
-            }
-            $files[] = ['disk' => $markers[$marker], 'path' => $relative, 'staged_path' => $stagedPath];
+            $files[] = ['index' => $index, 'name' => $entry['name'], 'disk' => $markers[$marker], 'path' => $relative];
         }
 
         return $files;
     }
 
-    private function restoreDatabase(string $sql): void
+    private function restoreDatabaseFrom(string $dumpPath): void
     {
         $connectionName = (string) config('database.default');
         $connection = (array) config("database.connections.{$connectionName}");
         $driver = (string) ($connection['driver'] ?? '');
 
         match ($driver) {
-            'sqlite' => $this->restoreSqlite($connectionName, $connection, $sql),
-            'mysql', 'mariadb' => $this->restoreMysql($connection, $sql),
+            'sqlite' => $this->restoreSqlite($connectionName, $connection, $dumpPath),
+            'mysql', 'mariadb' => $this->restoreMysql($connection, $dumpPath),
             default => throw new RuntimeException("Restoring the '{$driver}' driver is not supported."),
         };
     }
 
     /** @param array<string,mixed> $connection */
-    private function restoreSqlite(string $connectionName, array $connection, string $sql): void
+    private function restoreSqlite(string $connectionName, array $connection, string $dumpPath): void
     {
         $database = (string) ($connection['database'] ?? '');
+        // PDO::exec() needs the whole script as one string, so the dump file is read only at execution time.
+        $sql = File::get($dumpPath);
 
         if ($database === '' || $database === ':memory:') {
             $pdo = DB::connection($connectionName)->getPdo();
@@ -244,7 +383,7 @@ class RestoreBackupArchive
     }
 
     /** @param array<string,mixed> $connection */
-    private function restoreMysql(array $connection, string $sql): void
+    private function restoreMysql(array $connection, string $dumpPath): void
     {
         $command = [
             'mysql',
@@ -256,9 +395,19 @@ class RestoreBackupArchive
 
         $password = (string) ($connection['password'] ?? '');
 
-        $result = Process::env($password !== '' ? ['MYSQL_PWD' => $password] : [])
-            ->input($sql)
-            ->run($command);
+        $dump = fopen($dumpPath, 'rb');
+        if ($dump === false) {
+            throw new RuntimeException('The database dump could not be opened for restore.');
+        }
+
+        try {
+            $result = Process::env($password !== '' ? ['MYSQL_PWD' => $password] : [])
+                ->forever()
+                ->input($dump)
+                ->run($command);
+        } finally {
+            fclose($dump);
+        }
 
         if ($result->failed()) {
             throw new RuntimeException('The mysql client failed to restore the dump: '.$result->errorOutput());
