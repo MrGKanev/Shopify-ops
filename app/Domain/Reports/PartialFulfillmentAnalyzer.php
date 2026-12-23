@@ -3,10 +3,11 @@
 namespace App\Domain\Reports;
 
 use App\Domain\Reports\Concerns\NormalizesText;
+use App\Domain\Reports\Concerns\ReadsEffectiveFulfillments;
 
 class PartialFulfillmentAnalyzer
 {
-    use NormalizesText;
+    use NormalizesText, ReadsEffectiveFulfillments;
 
     /**
      * @param  list<array<string, mixed>>  $orders
@@ -17,8 +18,8 @@ class PartialFulfillmentAnalyzer
         $rows = [];
         foreach ($orders as $order) {
             $lastFulfilled = '';
-            foreach (is_array($order['fulfillments'] ?? null) ? $order['fulfillments'] : [] as $fulfillment) {
-                $date = is_array($fulfillment) ? $this->text($fulfillment['created_at'] ?? '') : '';
+            foreach ($this->effectiveFulfillments($order) as $fulfillment) {
+                $date = $this->text($fulfillment['created_at'] ?? '');
                 if ($date > $lastFulfilled) {
                     $lastFulfilled = $date;
                 }

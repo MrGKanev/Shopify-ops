@@ -45,4 +45,19 @@ class ShippingMarginAnalyzerTest extends TestCase
         $this->assertSame([], $analyzer->analyze([$label], [array_replace($order, ['order_number' => '1001'])], 0));
         $this->assertSame([], $analyzer->analyze([$label], [$order], 1.0));
     }
+
+    public function test_imported_cost_in_another_currency_is_not_compared_with_order_shipping(): void
+    {
+        $analyzer = new ShippingMarginAnalyzer;
+        $label = [...$this->shipment('7001', 8, 0, 'ups'), 'shipmentId' => '1', 'currencyCode' => 'USD', 'imported_billing_cost' => '1500.00', 'imported_billing_currency' => 'JPY'];
+        $order = ['order_number' => '7001', 'currency' => 'USD', 'shipping_lines' => [['price' => '10.00']]];
+
+        $this->assertSame([], $analyzer->analyze([$label], [$order], 0));
+
+        $rows = $analyzer->analyze([[...$label, 'shipmentCost' => 25]], [$order], 0);
+
+        $this->assertNull($rows[0]['imported_cost']);
+        $this->assertSame(25.0, $rows[0]['ship_cost']);
+        $this->assertSame(15.0, $rows[0]['loss']);
+    }
 }

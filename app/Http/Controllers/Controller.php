@@ -8,12 +8,13 @@ use Illuminate\Http\Request;
 
 abstract class Controller
 {
+    /** The active store EnsureActiveStore already loaded from the user's own stores for this request, so controllers do not query it again. */
     protected function resolveStore(Request $request): Store
     {
-        /** @var Store $activeStore */
         $activeStore = $request->attributes->get('activeStore');
+        abort_unless($activeStore instanceof Store && $activeStore->exists, 403);
 
-        return $this->authenticatedUser($request)->stores()->whereKey($activeStore->getKey())->firstOrFail();
+        return $activeStore;
     }
 
     protected function authenticatedUser(Request $request): User

@@ -66,11 +66,11 @@
         ],
         "test": [
             "@php artisan config:clear --ansi @no_additional_args",
-            "@php -d memory_limit=512M artisan test"
-        ],
-        "test:parallel": [
-            "@php artisan config:clear --ansi",
             "PAO_DISABLE=1 php -d memory_limit=512M artisan test --parallel"
+        ],
+        "test:serial": [
+            "@php artisan config:clear --ansi @no_additional_args",
+            "@php -d memory_limit=512M artisan test"
         ],
         "analyse": [
             "@php vendor/bin/phpstan analyse --no-progress --memory-limit=1G"

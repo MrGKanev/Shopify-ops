@@ -153,6 +153,36 @@ class DetectOrderWebhookIssuesTest extends TestCase
         $this->assertDatabaseCount('push_logs', 0);
     }
 
+    public function test_an_order_whose_latest_snapshot_moved_to_another_address_no_longer_counts(): void
+    {
+        $this->freezeTime();
+        $store = Store::factory()->create();
+        $this->orderEvent($store, '1001');
+        $this->orderEvent($store, '1002');
+        $this->travel(1)->seconds();
+        $this->orderEvent($store, '1002', ['shipping_address' => ['name' => 'Ivan Petrov', 'address1' => '22 Other St', 'city' => 'Sofia', 'country_code' => 'BG', 'zip' => '1000'], 'updated_at' => now()->toIso8601String()]);
+        $third = $this->orderEvent($store, '1003');
+
+        ProcessShopifyWebhookEvent::dispatchSync($third->id);
+
+        $this->assertDatabaseCount('operational_issues', 0);
+    }
+
+    public function test_order_events_stored_before_address_hashing_are_still_compared(): void
+    {
+        $this->freezeTime();
+        $store = Store::factory()->create();
+        $legacy = $this->orderEvent($store, '1001');
+        $this->assertSame(64, strlen((string) $legacy->shipping_address_hash));
+        WebhookEvent::query()->whereKey($legacy->id)->update(['shipping_address_hash' => null]);
+        $this->orderEvent($store, '1002');
+        $third = $this->orderEvent($store, '1003');
+
+        ProcessShopifyWebhookEvent::dispatchSync($third->id);
+
+        $this->assertSame(3, $store->operationalIssues()->sole()->payload['order_count']);
+    }
+
     /** @param array<string, mixed> $overrides */
     private function orderEvent(Store $store, string $id, array $overrides = []): WebhookEvent
     {

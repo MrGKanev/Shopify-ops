@@ -5,6 +5,9 @@ namespace App\Models;
 use App\Application\Notifications\ChatRules;
 use App\Application\Notifications\EmailRules;
 use App\Models\Concerns\AsNotificationRules;
+use App\Models\StoreSettings\MovementPolicy;
+use App\Models\StoreSettings\OperationalDigestPolicy;
+use App\Models\StoreSettings\ReturnExceptionPolicy;
 use Database\Factories\StoreFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -61,9 +64,7 @@ class Store extends Model
         });
         static::saving(function (Store $store): void {
             if ($store->exists && $store->isDirty(['shipstation_api_key', 'shipstation_api_secret', 'shipstation_v2_api_key', 'store_number'])) {
-                $policy = $store->movementPolicy();
-                $policy['access_verified'] = false;
-                $store->movement_policy = $policy;
+                $store->movement_policy = MovementPolicy::fromStored($store->movement_policy)->withoutAccessVerification()->toArray();
             }
             if ($store->exists && $store->isDirty('shopify_store')) {
                 $store->sku_aliases_enabled = false;
@@ -83,10 +84,7 @@ class Store extends Model
     /** @return array{access_verified: bool, lookback_days: int, acceptance_hours: int, stale_hours: int, max_labels: int, daily_limit: int, carriers: list<string>} */
     public function movementPolicy(): array
     {
-        $policy = is_array($this->movement_policy) ? $this->movement_policy : [];
-
-        return ['access_verified' => ($policy['access_verified'] ?? false) === true || ($policy['access_verified'] ?? null) === '1' || ($policy['access_verified'] ?? null) === 1,
-            'lookback_days' => max(1, min(90, (int) ($policy['lookback_days'] ?? 30))), 'acceptance_hours' => max(1, min(720, (int) ($policy['acceptance_hours'] ?? 48))), 'stale_hours' => max(1, min(2160, (int) ($policy['stale_hours'] ?? 72))), 'max_labels' => max(1, min(10, (int) ($policy['max_labels'] ?? 5))), 'daily_limit' => max(0, min(1000, (int) ($policy['daily_limit'] ?? 100))), 'carriers' => array_values($policy['carriers'] ?? ['ups', 'fedex', 'usps', 'stamps_com'])];
+        return MovementPolicy::fromStored($this->movement_policy)->toArray();
     }
 
     public const int DEFAULT_IMPORT_GRACE_HOURS = 6;
@@ -316,28 +314,13 @@ class Store extends Model
     /** @return array{approval_days: int, processing_days: int, exchange_days: int} */
     public function returnExceptionPolicy(): array
     {
-        $policy = is_array($this->return_exception_policy) ? $this->return_exception_policy : [];
-        $defaults = ['approval_days' => 2, 'processing_days' => 3, 'exchange_days' => 5];
-        foreach ($defaults as $key => $default) {
-            $value = $policy[$key] ?? $default;
-            $validated = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 90]]);
-            $defaults[$key] = $validated === false ? $default : $validated;
-        }
-
-        return $defaults;
+        return ReturnExceptionPolicy::fromStored($this->return_exception_policy)->toArray();
     }
 
     /** @return array{sla_days: int, lookback_days: int} */
     public function operationalDigestPolicy(): array
     {
-        $policy = is_array($this->operational_digest_policy) ? $this->operational_digest_policy : [];
-        $defaults = ['sla_days' => 3, 'lookback_days' => 30];
-        foreach ($defaults as $key => $default) {
-            $value = filter_var($policy[$key] ?? $default, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 365]]);
-            $defaults[$key] = $value === false ? $default : $value;
-        }
-
-        return $defaults;
+        return OperationalDigestPolicy::fromStored($this->operational_digest_policy)->toArray();
     }
 
     public function missingShopifyCredentials(): bool

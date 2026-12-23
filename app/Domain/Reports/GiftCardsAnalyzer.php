@@ -27,9 +27,9 @@ class GiftCardsAnalyzer
             $daysUntilExpiry = null;
             $expiresOn = $this->text($giftCard['expires_on'] ?? null);
             if ($expiresOn !== '') {
-                $expiryTimestamp = strtotime($expiresOn);
+                $expiryTimestamp = strtotime(substr($expiresOn, 0, 10).'T00:00:00Z');
                 if (is_int($expiryTimestamp)) {
-                    $daysUntilExpiry = (int) floor(($expiryTimestamp - $now) / 86400);
+                    $daysUntilExpiry = intdiv($expiryTimestamp - (int) strtotime(gmdate('Y-m-d', $now).'T00:00:00Z'), 86400);
                     if ($daysUntilExpiry <= $days) {
                         $reasons[] = $daysUntilExpiry < 0 ? 'Expired' : "Expiring in {$daysUntilExpiry}d";
                     }

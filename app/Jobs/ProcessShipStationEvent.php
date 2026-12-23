@@ -6,6 +6,7 @@ use App\Application\Operations\CheckShipStationShipment;
 use App\Application\Operations\ReceiveShipStationEvent;
 use App\Integrations\ShipStation\ShipStationClientFactory;
 use App\Models\ShipStationEvent;
+use App\Models\Store;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -42,14 +43,14 @@ class ProcessShipStationEvent implements ShouldQueue
 
     public function handle(ShipStationClientFactory $clients, ReceiveShipStationEvent $events, CheckShipStationShipment $checks): void
     {
-        $event = ShipStationEvent::with('store')->find($this->eventId);
+        $event = ShipStationEvent::query()->find($this->eventId);
         if ($event === null) {
             return;
         }
         try {
             Cache::lock('shipstation-monitoring:'.$event->store_id, 300)->block(5, function () use ($event, $clients, $events, $checks): void {
                 $event->refresh();
-                $store = $event->store?->fresh();
+                $store = Store::query()->find($event->store_id);
                 if ($store === null || in_array($event->status, ['processed', 'skipped'], true)) {
                     return;
                 }

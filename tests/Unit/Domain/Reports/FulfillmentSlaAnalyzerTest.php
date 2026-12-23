@@ -36,6 +36,19 @@ class FulfillmentSlaAnalyzerTest extends TestCase
         $this->assertSame('Express, Freight', $rows[0]['method']);
     }
 
+    public function test_cancelled_fulfillments_do_not_stop_the_sla_clock(): void
+    {
+        $rows = (new FulfillmentSlaAnalyzer(new OrderTypeClassifier))->analyze([
+            $this->order('#VOIDED', 10, [
+                ['created_at' => gmdate('c', self::NOW - 9 * 86400), 'status' => 'cancelled'],
+                ['created_at' => gmdate('c', self::NOW - 8 * 86400), 'status' => 'failure'],
+            ]),
+        ], 3, self::NOW);
+
+        $this->assertSame(10, $rows[0]['days']);
+        $this->assertSame('', $rows[0]['fulfilled_at']);
+    }
+
     private function order(string $name, int $age, array $fulfillments = [], array $overrides = []): array
     {
         return $overrides + ['id' => 1, 'name' => $name, 'created_at' => gmdate('c', self::NOW - $age * 86400), 'cancelled_at' => null, 'financial_status' => 'paid', 'fulfillment_status' => null, 'fulfillments' => $fulfillments, 'shipping_lines' => [['title' => 'Express']], 'shipping_address' => ['province_code' => 'MA', 'country_code' => 'US']];

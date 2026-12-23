@@ -5,11 +5,16 @@ namespace Tests;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Foundation\Testing\WithCachedConfig;
+use Illuminate\Foundation\Testing\WithCachedRoutes;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 
 abstract class TestCase extends BaseTestCase
 {
+    use WithCachedConfig;
+    use WithCachedRoutes;
+
     /** Every Feature test starts on this instant, so date-dependent behaviour cannot rot or flake as real time moves; a test needing another instant calls travelTo() itself. */
     protected const string FROZEN_NOW = '2026-10-28 12:00:00 UTC';
 

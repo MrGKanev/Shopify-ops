@@ -4,10 +4,11 @@ namespace App\Domain\Reports;
 
 use App\Domain\Orders\OrderTypeClassifier;
 use App\Domain\Reports\Concerns\NormalizesText;
+use App\Domain\Reports\Concerns\ReadsEffectiveFulfillments;
 
 class FulfillmentSlaAnalyzer
 {
-    use NormalizesText;
+    use NormalizesText, ReadsEffectiveFulfillments;
 
     public function __construct(private readonly OrderTypeClassifier $classifier) {}
 
@@ -27,8 +28,8 @@ class FulfillmentSlaAnalyzer
                 continue;
             }
             $fulfilledAt = '';
-            foreach (is_array($order['fulfillments'] ?? null) ? $order['fulfillments'] : [] as $fulfillment) {
-                $date = is_array($fulfillment) && is_scalar($fulfillment['created_at'] ?? null) ? (string) $fulfillment['created_at'] : '';
+            foreach ($this->effectiveFulfillments($order) as $fulfillment) {
+                $date = is_scalar($fulfillment['created_at'] ?? null) ? (string) $fulfillment['created_at'] : '';
                 if ($date !== '' && ($fulfilledAt === '' || $date < $fulfilledAt)) {
                     $fulfilledAt = $date;
                 }

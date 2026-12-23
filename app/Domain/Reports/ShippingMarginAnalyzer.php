@@ -61,7 +61,7 @@ class ShippingMarginAnalyzer
                 $services[] = (string) ($shipment['serviceCode'] ?? '');
                 $dates[] = substr((string) ($shipment['shipDate'] ?? ''), 0, 10);
             }
-            $useImported = $allImported && count(array_unique($currencies)) === 1;
+            $useImported = $allImported && count(array_unique($currencies)) === 1 && (! isset($order['currency']) || strtoupper((string) $currencies[0]) === strtoupper((string) $order['currency']));
             $shipCost = $useImported ? (float) (string) $importedCost : $labelCost;
             if (! is_array($order['shipping_lines'] ?? null)) {
                 continue;

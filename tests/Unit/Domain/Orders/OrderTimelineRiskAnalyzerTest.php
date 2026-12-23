@@ -67,6 +67,24 @@ class OrderTimelineRiskAnalyzerTest extends TestCase
         ], array_column($risks, 'message'));
     }
 
+    public function test_cancelled_fulfillments_are_not_treated_as_shipments(): void
+    {
+        $order = $this->order('2026-06-02T10:00:00Z');
+        $order['fulfillments'][0]['status'] = 'cancelled';
+        $order['fulfillments'][] = ['created_at' => '2026-06-06T10:00:00Z', 'tracking_number' => 'TRACK-2', 'status' => 'success'];
+        $order['cancelled_at'] = null;
+
+        $this->assertSame(5, $this->analyzer()->timeToShip($order));
+        $this->assertSame(['Slow to ship: 5 days between order placement and first fulfillment'], array_column($this->analyzer()->analyze($order, []), 'message'));
+
+        $cancelled = $this->order('2026-06-02T10:00:00Z');
+        $cancelled['fulfillments'][0]['status'] = 'cancelled';
+        $cancelled['cancelled_at'] = '2026-06-03T10:00:00Z';
+
+        $this->assertNull($this->analyzer()->timeToShip($cancelled));
+        $this->assertSame([], $this->analyzer()->analyze($cancelled, []));
+    }
+
     private function order(string $fulfilledAt): array
     {
         return [
