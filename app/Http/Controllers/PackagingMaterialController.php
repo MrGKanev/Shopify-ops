@@ -68,17 +68,21 @@ class PackagingMaterialController extends Controller
         $store = $this->resolveStore($request);
         $model = $store->packagingMaterials()->findOrFail($material);
         $balances = [];
-        $history = [];
-        foreach ($model->entries()->with(['user', 'reversal'])->orderBy('id')->get() as $entry) {
-            $before = $balances[$entry->location] ?? 0;
-            $balances[$entry->location] = $before + $entry->quantity;
-            $history[] = ['entry' => $entry, 'expected' => $before, 'balance' => $balances[$entry->location]];
+        foreach ($model->entries()->toBase()->selectRaw('location, sum(quantity) as balance')->groupBy('location')->get() as $sum) {
+            $balances[(string) $sum->location] = (int) $sum->balance;
         }
         ksort($balances);
+        $running = $balances;
+        $history = [];
+        foreach ($model->entries()->with(['user', 'reversal'])->orderByDesc('id')->limit(200)->get() as $entry) {
+            $balance = $running[$entry->location] ?? 0;
+            $running[$entry->location] = $balance - $entry->quantity;
+            $history[] = ['entry' => $entry, 'expected' => $running[$entry->location], 'balance' => $balance];
+        }
 
         return view('packaging.show', [
             'material' => $model,
-            'history' => array_slice(array_reverse($history), 0, 200),
+            'history' => $history,
             'balances' => $balances,
             'locations' => $store->packagingEntries()->distinct()->orderBy('location')->pluck('location'),
             'submissionKey' => (string) Str::uuid(),

@@ -4,7 +4,6 @@
 @source "../views/**/*.blade.php";
 @source "../js/**/*.js";
 @source "../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php";
-@source "../../storage/framework/views/*.php";
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
