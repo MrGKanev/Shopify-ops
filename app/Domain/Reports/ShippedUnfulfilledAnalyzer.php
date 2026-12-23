@@ -36,7 +36,7 @@ class ShippedUnfulfilledAnalyzer
             }
             $shopify = $index[$number];
             $status = $this->text($shopify['fulfillment_status'] ?? '');
-            if (in_array($status, ['fulfilled', 'fulfillment_not_required'], true)) {
+            if ($status === 'fulfilled') {
                 continue;
             }
             $shipTo = is_array($order['shipTo'] ?? null) ? $order['shipTo'] : [];
