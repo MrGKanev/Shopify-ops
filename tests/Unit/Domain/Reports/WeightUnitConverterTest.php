@@ -12,6 +12,12 @@ class WeightUnitConverterTest extends TestCase
     #[TestWith([1.5, 'kilograms', 1500.0])]
     #[TestWith([2, ' Pounds ', 907.18474])]
     #[TestWith(['16', 'OUNCES', 453.59237])]
+    #[TestWith([250, 'g', 250.0])]
+    #[TestWith([2, 'KG', 2000.0])]
+    #[TestWith([16, 'oz', 453.59237])]
+    #[TestWith([1, 'lb', 453.59237])]
+    #[TestWith([2, 'lbs', 907.18474])]
+    #[TestWith([1, 'pound', 453.59237])]
     public function test_converts_supported_units_to_grams(mixed $value, string $unit, float $grams): void
     {
         $this->assertEqualsWithDelta($grams, (new WeightUnitConverter)->grams($value, $unit), 0.000001);
