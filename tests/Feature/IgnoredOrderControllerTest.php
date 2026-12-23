@@ -92,4 +92,20 @@ class IgnoredOrderControllerTest extends TestCase
 
         $this->assertSame(0, $store->ignoredOrders()->count());
     }
+
+    public function test_index_pages_ignored_orders_newest_first_and_counts_all_of_them(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $store->ignoredOrders()->createMany(array_map(fn (int $number): array => [
+            'order_number' => (string) (7000 + $number), 'ignored_at' => today()->subDays($number),
+        ], range(1, 101)));
+
+        $firstPage = $this->actingAs($operator)->get('/ignored-orders')->assertOk();
+        $secondPage = $this->actingAs($operator)->get('/ignored-orders?page=2')->assertOk();
+
+        $firstPage->assertSeeText('101 orders excluded from audits');
+        $firstPage->assertViewHas('orders', fn ($orders): bool => $orders->count() === 100 && $orders->first()->order_number === '7001');
+        $firstPage->assertDontSeeText('#7101');
+        $secondPage->assertViewHas('orders', fn ($orders): bool => $orders->pluck('order_number')->all() === ['7101']);
+    }
 }
