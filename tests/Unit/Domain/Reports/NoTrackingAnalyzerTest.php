@@ -21,4 +21,15 @@ class NoTrackingAnalyzerTest extends TestCase
         $this->assertSame([48, 24], array_column($rows[0]['missing'], 'hours_ago'));
         $this->assertSame('UPS', $rows[0]['missing'][0]['company']);
     }
+
+    public function test_cancelled_fulfillments_without_tracking_are_not_flagged(): void
+    {
+        $now = strtotime('2026-06-20T12:00:00Z');
+        $orders = [['id' => 1, 'name' => '#1', 'created_at' => '2026-06-01', 'fulfillments' => [
+            ['id' => 1, 'created_at' => '2026-06-18T12:00:00Z', 'tracking_number' => '', 'status' => 'cancelled'],
+            ['id' => 2, 'created_at' => '2026-06-18T12:00:00Z', 'tracking_number' => '', 'status' => 'error'],
+        ]]];
+
+        $this->assertSame([], (new NoTrackingAnalyzer)->analyze($orders, '2026-06-15', '2026-06-20', 24, $now));
+    }
 }

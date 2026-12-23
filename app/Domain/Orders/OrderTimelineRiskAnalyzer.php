@@ -2,8 +2,12 @@
 
 namespace App\Domain\Orders;
 
+use App\Domain\Reports\Concerns\ReadsEffectiveFulfillments;
+
 class OrderTimelineRiskAnalyzer
 {
+    use ReadsEffectiveFulfillments;
+
     /**
      * @param  array<string, mixed>  $order
      * @param  list<array<string, mixed>>  $shipStationOrders
@@ -20,7 +24,7 @@ class OrderTimelineRiskAnalyzer
             $risks[] = ['level' => 'warn', 'message' => "Slow to ship: {$timeToShip} days between order placement and first fulfillment"];
         }
 
-        $fulfillments = is_array($order['fulfillments'] ?? null) ? $order['fulfillments'] : [];
+        $fulfillments = $this->effectiveFulfillments($order);
 
         if (! empty($order['cancelled_at']) && $fulfillments !== []) {
             $risks[] = ['level' => 'danger', 'message' => 'Order is cancelled but has fulfillments - items may have already shipped'];
@@ -56,7 +60,7 @@ class OrderTimelineRiskAnalyzer
     /** @param array<string, mixed> $order */
     public function timeToShip(array $order): ?int
     {
-        $fulfillments = is_array($order['fulfillments'] ?? null) ? $order['fulfillments'] : [];
+        $fulfillments = $this->effectiveFulfillments($order);
 
         if ($fulfillments === [] || empty($order['created_at'])) {
             return null;

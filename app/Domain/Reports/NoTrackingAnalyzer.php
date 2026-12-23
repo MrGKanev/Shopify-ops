@@ -3,10 +3,11 @@
 namespace App\Domain\Reports;
 
 use App\Domain\Reports\Concerns\NormalizesText;
+use App\Domain\Reports\Concerns\ReadsEffectiveFulfillments;
 
 class NoTrackingAnalyzer
 {
-    use NormalizesText;
+    use NormalizesText, ReadsEffectiveFulfillments;
 
     /**
      * @param  list<array<string, mixed>>  $orders
@@ -17,10 +18,7 @@ class NoTrackingAnalyzer
         $rows = [];
         foreach ($orders as $order) {
             $missing = [];
-            foreach (is_array($order['fulfillments'] ?? null) ? $order['fulfillments'] : [] as $fulfillment) {
-                if (! is_array($fulfillment)) {
-                    continue;
-                }
+            foreach ($this->effectiveFulfillments($order) as $fulfillment) {
                 $createdAt = $this->text($fulfillment['created_at'] ?? '');
                 $timestamp = strtotime($createdAt);
                 $hoursAgo = $timestamp === false ? 0 : (int) floor(($now - $timestamp) / 3600);

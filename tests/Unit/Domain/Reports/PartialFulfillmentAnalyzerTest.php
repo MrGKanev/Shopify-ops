@@ -23,6 +23,16 @@ class PartialFulfillmentAnalyzerTest extends TestCase
         $this->assertSame([['name' => 'Widget', 'sku' => 'W-1', 'qty' => 2]], $rows[0]['unfulfilled_items']);
     }
 
+    public function test_cancelled_fulfillments_do_not_reset_the_stall_clock(): void
+    {
+        $rows = (new PartialFulfillmentAnalyzer)->analyze([
+            $this->order('#VOIDED', 20, [['created_at' => gmdate('c', self::NOW - 86400), 'status' => 'cancelled']]),
+        ], 7, self::NOW);
+
+        $this->assertSame(20, $rows[0]['days_stalled']);
+        $this->assertSame('', $rows[0]['last_fulfilled']);
+    }
+
     private function order(string $name, int $age, array $fulfillments = [], ?array $items = null): array
     {
         return ['id' => 1, 'name' => $name, 'created_at' => gmdate('c', self::NOW - $age * 86400), 'financial_status' => 'paid', 'fulfillments' => $fulfillments, 'line_items' => $items ?? [['name' => 'Widget', 'sku' => 'W-1', 'fulfillable_quantity' => 2]]];
