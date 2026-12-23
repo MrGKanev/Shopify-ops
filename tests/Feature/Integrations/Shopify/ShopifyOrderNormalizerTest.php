@@ -161,7 +161,6 @@ class ShopifyOrderNormalizerTest extends TestCase
                 'created_at' => '2026-09-02T11:30:00Z',
                 'note' => 'Customer return',
                 'total_refunded' => '39.95',
-                'refund_line_items' => [],
                 'transactions' => [[
                     'id' => 321,
                     'kind' => 'refund',
