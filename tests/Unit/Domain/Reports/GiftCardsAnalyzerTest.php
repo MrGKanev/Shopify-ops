@@ -57,6 +57,19 @@ class GiftCardsAnalyzerTest extends TestCase
         $this->assertSame('<script>x</script>', $rows[0]['customer_email']);
     }
 
+    public function test_expiry_days_count_calendar_days_so_a_card_expiring_today_is_not_yet_expired(): void
+    {
+        $now = strtotime('2026-12-31T10:00:00Z');
+        $rows = (new GiftCardsAnalyzer)->analyze([
+            $this->card(['masked_code' => '****1', 'expires_on' => '2026-12-31']),
+            $this->card(['masked_code' => '****2', 'expires_on' => '2027-01-01']),
+            $this->card(['masked_code' => '****3', 'expires_on' => '2026-12-30']),
+        ], 30, $now);
+
+        $this->assertSame([0, 1, -1], array_column($rows, 'days_until_expiry'));
+        $this->assertSame(['Expiring in 0d', 'Expiring in 1d', 'Expired'], array_column(array_column($rows, 'reasons'), 0));
+    }
+
     /** @param list<array<string, mixed>> $cards */
     private function analyze(array $cards): array
     {
