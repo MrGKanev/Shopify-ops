@@ -26,7 +26,7 @@
 <div class="layout">
     <aside class="sidebar" id="js-sidebar">
         <div class="sidebar-header">
-            <div class="sidebar-header-top"><a class="brand" href="{{ route('dashboard') }}">@if($appSettings->logoUrl())<img class="sidebar-logo" src="{{ $appSettings->logoUrl() }}" alt="{{ $appSettings->displayName() }}">@else{{ $appSettings->displayName() }}@endif</a><button class="theme-icon-btn" id="js-theme-toggle" type="button" title="{{ __('Toggle theme') }}"><span id="js-theme-icon">🌙</span></button></div>
+            <div class="sidebar-header-top"><a class="brand" href="{{ route('dashboard') }}">@if($appSettings->logoUrl())<img class="sidebar-logo" src="{{ $appSettings->logoUrl() }}" alt="{{ $appSettings->displayName() }}">@else{{ $appSettings->displayName() }}@endif</a><button class="theme-icon-btn" id="js-theme-toggle" type="button" title="{{ __('Toggle theme') }}" aria-label="{{ __('Toggle theme') }}"><span id="js-theme-icon" aria-hidden="true">🌙</span></button></div>
             <div class="store"><span class="store-label">{{ __('Store') }}</span> {{ $activeStore->shopify_store }}</div>
             @if($availableStores->count() > 1)<form class="store-switcher" method="POST" action="{{ route('stores.active', $activeStore) }}" data-store-switcher>@csrf<select class="store-select" title="{{ __('Switch store') }}">@foreach($availableStores as $store)<option value="{{ route('stores.active', $store) }}" @selected($store->is($activeStore))>{{ $store->label }}</option>@endforeach</select></form>@endif
         </div>

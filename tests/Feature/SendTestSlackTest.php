@@ -22,6 +22,9 @@ class SendTestSlackTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.api-health.test-slack'))
+            ->assertRedirect(route('admin.api-health'));
+
+        $this->get(route('admin.api-health'))
             ->assertOk()
             ->assertSeeText('Test Slack notification sent successfully')
             ->assertSeeText('hooks.slack.com')
@@ -42,6 +45,9 @@ class SendTestSlackTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.api-health.test-slack'))
+            ->assertRedirect(route('admin.api-health'));
+
+        $this->get(route('admin.api-health'))
             ->assertOk()
             ->assertSeeText('Test Slack notification could not be sent')
             ->assertDontSeeText('Slack delivery is not configured');

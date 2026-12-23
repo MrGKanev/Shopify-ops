@@ -35,7 +35,7 @@
                 <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('print-queue.dimensions') }}">{{ __('Missing package dimensions') }}</a>
                 <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('operational-fields.index') }}">{{ __('Operational fields') }}</a>
                 @if ($items->isNotEmpty())
-                    <form method="POST" action="{{ route('print-queue.clear') }}">
+                    <form method="POST" action="{{ route('print-queue.clear') }}" data-confirm="{{ __('Clear the whole print queue?') }}">
                         @csrf
                         @method('DELETE')
                         <x-button type="submit" variant="danger">{{ __('Clear all') }}</x-button>
@@ -53,7 +53,7 @@
                             <div class="flex flex-wrap items-center gap-3">
                                 <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('orders.packing-slip', ['order' => $item->order_number]) }}" target="_blank" rel="noopener noreferrer">{{ __('Print') }}</a>
                                 <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('orders.spot-check', ['prefill' => $item->order_number]) }}">{{ __('Spot-check') }}</a>
-                                <form method="POST" action="{{ route('print-queue.destroy', $item) }}">
+                                <form method="POST" action="{{ route('print-queue.destroy', $item) }}" data-confirm="{{ __('Remove this order from the print queue?') }}">
                                     @csrf
                                     @method('DELETE')
                                     <button class="font-medium text-red-600 hover:underline dark:text-red-400" type="submit">{{ __('Remove') }}</button>

@@ -40,7 +40,7 @@
                         <td class="px-4 py-3">{{ $webhook['created_at'] ? substr($webhook['created_at'], 0, 10) : '—' }}</td>
                         <td class="px-4 py-3">{{ $webhook['api_version'] ?: '—' }}</td>
                         <td class="px-4 py-3">@if ($webhook['removable'])
-                            <form method="POST" action="{{ route('admin.webhook-health.destroy') }}">@csrf @method('DELETE')
+                            <form method="POST" action="{{ route('admin.webhook-health.destroy') }}" data-confirm="{{ __('Remove this outdated webhook subscription from Shopify?') }}">@csrf @method('DELETE')
                                 <input type="hidden" name="subscription_id" value="{{ $webhook['id'] }}">
                                 <x-button size="sm" type="submit" variant="ghost">{{ __('Remove outdated') }}</x-button>
                             </form>

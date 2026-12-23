@@ -53,6 +53,45 @@ class UserControllerTest extends TestCase
             ->assertDontSee('hidden-password');
     }
 
+    public function test_bulgarian_user_form_posts_raw_role_values_that_pass_validation(): void
+    {
+        app()->setLocale('bg');
+        $admin = User::factory()->admin()->create();
+        $store = Store::factory()->create();
+        $admin->stores()->attach($store);
+        $user = User::factory()->create();
+        $user->stores()->attach($store);
+
+        $form = $this->actingAs($admin)->get(route('admin.users.create'))->assertOk();
+        foreach (UserRole::cases() as $role) {
+            $form->assertSee('<option value="'.$role->value.'"', false)
+                ->assertSeeText(__($role->value));
+        }
+        $form->assertDontSee('<option value="'.__(UserRole::Operator->value).'"', false);
+
+        $this->actingAs($admin)->get(route('admin.users.edit', $user))
+            ->assertOk()
+            ->assertSee('<option value="'.UserRole::Viewer->value.'"', false);
+
+        $this->actingAs($admin)->post(route('admin.users.store'), [
+            'name' => 'Оператор',
+            'email' => 'bg-operator@example.com',
+            'password' => 'secure-password',
+            'password_confirmation' => 'secure-password',
+            'role' => UserRole::Operator->value,
+            'store_ids' => [$store->getKey()],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(UserRole::Operator, User::query()->where('email', 'bg-operator@example.com')->firstOrFail()->role);
+
+        $this->actingAs($admin)->put(route('admin.users.update', $user), [
+            'name' => $user->name,
+            'email' => $user->email,
+            'role' => UserRole::Admin->value,
+            'store_ids' => [$store->getKey()],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(UserRole::Admin, $user->fresh()->role);
+    }
+
     public function test_administrator_can_render_the_user_list_with_escaped_content(): void
     {
         $admin = User::factory()->admin()->create();

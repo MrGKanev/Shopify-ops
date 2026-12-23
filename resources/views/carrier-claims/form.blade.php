@@ -127,7 +127,7 @@
                         <li class="flex flex-wrap items-center gap-3">
                             <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('carrier-claims.documents.download', [$claim->id, $document->id]) }}">{{ $document->original_name }}</a>
                             <span class="text-slate-500">{{ number_format($document->size / 1024, 0) }} KB · {{ $document->created_at?->format('Y-m-d') }}</span>
-                            <form method="POST" action="{{ route('carrier-claims.documents.destroy', [$claim->id, $document->id]) }}">@csrf @method('DELETE')<button class="font-medium text-red-600 hover:underline dark:text-red-400" type="submit">{{ __('Delete') }}</button></form>
+                            <form method="POST" action="{{ route('carrier-claims.documents.destroy', [$claim->id, $document->id]) }}" data-confirm="{{ __('Delete this document?') }}">@csrf @method('DELETE')<button class="font-medium text-red-600 hover:underline dark:text-red-400" type="submit">{{ __('Delete') }}</button></form>
                         </li>
                     @empty
                         <li class="text-slate-500">{{ __('No documents yet.') }}</li>

@@ -43,7 +43,7 @@
                     <td class="px-4 py-3">{{ $field->source_type === 'metafield' ? __('Shopify order metafield') : __('ShipStation custom field') }}</td>
                     <td class="px-4 py-3 font-mono text-sm">{{ $field->source }}</td>
                     <td class="px-4 py-3">{{ $field->required ? __('Yes') : __('No') }}</td>
-                    <td class="px-4 py-3"><form method="POST" action="{{ route('operational-fields.destroy', $field->id) }}">@csrf @method('DELETE')<button class="font-medium text-red-600 hover:underline dark:text-red-400" type="submit">{{ __('Delete') }}</button></form></td>
+                    <td class="px-4 py-3"><form method="POST" action="{{ route('operational-fields.destroy', $field->id) }}" data-confirm="{{ __('Delete this field and its stored values?') }}">@csrf @method('DELETE')<button class="font-medium text-red-600 hover:underline dark:text-red-400" type="submit">{{ __('Delete') }}</button></form></td>
                 </tr>
             @empty
                 <tr><td class="px-4 py-8 text-center text-slate-500 dark:text-slate-400" colspan="5">{{ __('No operational fields yet.') }}</td></tr>
@@ -58,7 +58,7 @@
                         <span class="inline-flex items-center gap-2 rounded-full border border-slate-300 px-3 py-1 dark:border-slate-700 {{ $savedFilter?->id === $filter->id ? 'bg-indigo-50 dark:bg-indigo-950' : '' }}">
                             <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('operational-fields.index', ['filter' => $filter->id, 'generate' => 1]) }}">{{ $filter->name }}</a>
                             <span class="text-xs text-slate-500">{{ $filter->field->alias }}: {{ $conditionLabels[$filter->condition] }}@if ($filter->condition === 'contains') “{{ $filter->text }}”@endif</span>
-                            <form method="POST" action="{{ route('operational-fields.filters.destroy', $filter->id) }}">@csrf @method('DELETE')<button class="text-sm text-red-600 hover:underline dark:text-red-400" type="submit" aria-label="{{ __('Delete') }}">×</button></form>
+                            <form method="POST" action="{{ route('operational-fields.filters.destroy', $filter->id) }}" data-confirm="{{ __('Delete this saved filter?') }}">@csrf @method('DELETE')<button class="text-sm text-red-600 hover:underline dark:text-red-400" type="submit" aria-label="{{ __('Delete') }}">×</button></form>
                         </span>
                     @empty
                         <span class="text-sm text-slate-500">{{ __('No saved filters yet.') }}</span>

@@ -11,7 +11,7 @@
                     <td class="px-4 py-3">{{ $entry->attempts }}</td>
                     <td class="px-4 py-3">{{ \App\Support\UiFormat::date($entry->banned_until, true) }}</td>
                     <td class="px-4 py-3 text-right">
-                        <form method="POST" action="{{ route('admin.banned-ips.destroy') }}">
+                        <form method="POST" action="{{ route('admin.banned-ips.destroy') }}" data-confirm="{{ __('Unban this IP address?') }}">
                             @csrf
                             @method('DELETE')
                             <input type="hidden" name="ip" value="{{ $entry->ip }}">

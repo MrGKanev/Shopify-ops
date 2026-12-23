@@ -48,7 +48,7 @@
             <ul class="mt-3 space-y-1 text-sm">
                 @forelse ($policies as $policy)
                     <li class="flex flex-wrap items-center gap-2">{{ $policy->label() }} <a class="text-indigo-600 hover:underline dark:text-indigo-400" href="{{ $policy->source_url }}" target="_blank" rel="noopener noreferrer">{{ __('Source') }}</a> <span class="text-slate-500">{{ __('verified') }} {{ \App\Support\UiFormat::date($policy->verified_on) }}</span>
-                        <form method="POST" action="{{ route('carrier-claims.policies.destroy', $policy->id) }}">@csrf @method('DELETE')<button class="text-red-600 hover:underline dark:text-red-400" type="submit">{{ __('Delete') }}</button></form></li>
+                        <form method="POST" action="{{ route('carrier-claims.policies.destroy', $policy->id) }}" data-confirm="{{ __('Delete this claim policy?') }}">@csrf @method('DELETE')<button class="text-red-600 hover:underline dark:text-red-400" type="submit">{{ __('Delete') }}</button></form></li>
                 @empty
                     <li class="text-slate-500">{{ __('No policies yet.') }}</li>
                 @endforelse

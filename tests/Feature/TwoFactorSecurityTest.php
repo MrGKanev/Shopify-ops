@@ -89,6 +89,60 @@ class TwoFactorSecurityTest extends TestCase
         $this->postJson(route('password.confirm.store'), ['password' => 'wrong'])->assertTooManyRequests();
     }
 
+    public function test_wrong_challenge_code_shows_an_error_on_the_challenge_page(): void
+    {
+        config()->set('services.google.login_only', false);
+        $user = User::factory()->create(['password' => 'correct-password']);
+        $this->enableMfa($user);
+        $this->mock(TwoFactorAuthenticationProvider::class)->shouldReceive('verify')->andReturnFalse();
+
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'correct-password'])->assertRedirect(route('two-factor.login'));
+        $this->get(route('two-factor.login'))->assertOk()->assertSee('<label class="text-sm font-medium" for="code">', false);
+
+        $this->post(route('two-factor.login.store'), ['code' => '000000'])->assertRedirect(route('two-factor.login'))->assertSessionHasErrors('code');
+        $this->withSession($this->serializedErrors('default', 'code', 'The provided two factor authentication code was invalid.'))
+            ->get(route('two-factor.login'))->assertOk()
+            ->assertSee('role="alert"', false)
+            ->assertSeeText('The provided two factor authentication code was invalid.');
+
+        $this->post(route('two-factor.login.store'), ['recovery_code' => 'not-a-code'])->assertSessionHasErrors(['recovery_code' => 'The provided two factor recovery code was invalid.']);
+        $this->withSession($this->serializedErrors('default', 'recovery_code', 'The provided two factor recovery code was invalid.'))
+            ->get(route('two-factor.login'))->assertSeeText('The provided two factor recovery code was invalid.');
+        $this->assertGuest();
+    }
+
+    public function test_wrong_setup_code_shows_a_labelled_error_and_disable_form_asks_for_confirmation(): void
+    {
+        [$user] = $this->userWithStore();
+        $user->forceFill(['two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP')])->save();
+        $provider = $this->mock(TwoFactorAuthenticationProvider::class);
+        $provider->shouldReceive('verify')->andReturnFalse();
+        $provider->shouldReceive('qrCodeUrl')->andReturn('otpauth://totp/Shopify%20Ops:user?secret=JBSWY3DPEHPK3PXP');
+        $this->actingAs($user)->withSession(['auth.password_confirmed_at' => now()->timestamp]);
+
+        $this->get(route('two-factor.settings'))->assertOk()->assertSee('<label class="block text-sm font-medium" for="two-factor-code">', false);
+        $this->from(route('two-factor.settings'))->post(route('two-factor.confirm'), ['code' => '000000'])
+            ->assertRedirect(route('two-factor.settings'))
+            ->assertSessionHasErrorsIn('confirmTwoFactorAuthentication', 'code');
+        $this->withSession($this->serializedErrors('confirmTwoFactorAuthentication', 'code', 'The provided two factor authentication code was invalid.'))
+            ->get(route('two-factor.settings'))->assertOk()
+            ->assertSee('aria-invalid="true"', false)
+            ->assertSeeText('The provided two factor authentication code was invalid.');
+
+        $this->enableMfa($user);
+        $this->get(route('two-factor.settings'))->assertOk()->assertSee('data-confirm="Disable two-factor authentication for your account?"', false);
+    }
+
+    /**
+     * Session errors in the JSON-serialized shape the session store persists between requests.
+     *
+     * @return array{errors: array<string, array{format: string, messages: array<string, list<string>>}>}
+     */
+    private function serializedErrors(string $bag, string $field, string $message): array
+    {
+        return ['errors' => [$bag => ['format' => ':message', 'messages' => [$field => [$message]]]]];
+    }
+
     private function enableMfa(User $user): void
     {
         $user->forceFill([

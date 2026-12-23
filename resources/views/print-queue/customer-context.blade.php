@@ -55,7 +55,7 @@
                 @forelse ($filters as $filter)
                     <span class="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-1 dark:border-slate-700">
                         <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('print-queue.customer-context', ['filter' => $filter->id, 'generate' => 1]) }}">{{ $filter->name }}</a>
-                        <form method="POST" action="{{ route('print-queue.customer-context.filters.destroy', $filter->id) }}">@csrf @method('DELETE')<button class="text-sm text-red-600 hover:underline dark:text-red-400" type="submit" aria-label="{{ __('Delete') }}">×</button></form>
+                        <form method="POST" action="{{ route('print-queue.customer-context.filters.destroy', $filter->id) }}" data-confirm="{{ __('Delete this saved filter?') }}">@csrf @method('DELETE')<button class="text-sm text-red-600 hover:underline dark:text-red-400" type="submit" aria-label="{{ __('Delete') }}">×</button></form>
                     </span>
                 @empty
                     <span class="text-sm text-slate-500">{{ __('No saved filters yet.') }}</span>

@@ -8,7 +8,7 @@
             <p class="text-slate-500 dark:text-slate-400">{{ __('Search the active store in Shopify and ShipStation without changing either system.') }}</p>
         </section>
 
-        <form class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-end dark:border-slate-800 dark:bg-slate-900" method="GET" action="{{ route('orders.lookup') }}">
+        <x-card><form class="flex flex-col gap-3 sm:flex-row sm:items-end" method="GET" action="{{ route('orders.lookup') }}">
             <div class="flex grow flex-col gap-2">
                 <label class="text-sm font-medium" for="order_number">{{ __('Order number') }}</label>
                 <input
@@ -26,8 +26,8 @@
                 @enderror
             </div>
 
-            <button class="rounded-lg bg-indigo-600 px-5 py-2.5 font-semibold text-white hover:bg-indigo-500" type="submit">{{ __('Search') }}</button>
-        </form>
+            <x-button type="submit">{{ __('Search') }}</x-button>
+        </form></x-card>
 
         @if ($lookupFailed)
             <x-alert tone="error">
@@ -44,7 +44,7 @@
                     </div>
 
                     @forelse ($result->shopifyOrders as $order)
-                        <article class="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                        <x-card as="article" class="grid gap-3">
                             <div class="flex items-start justify-between gap-3">
                                 <h3 class="text-lg font-semibold">{{ $order['name'] ?? ('#'.$result->orderNumber) }}</h3>
                                 <span class="text-sm font-medium capitalize text-slate-500 dark:text-slate-400">{{ __($order['financial_status'] ?? 'unknown') }}</span>
@@ -90,9 +90,9 @@
                                     @endif
                                 </details>
                             @endif
-                        </article>
+                        </x-card>
                     @empty
-                        <div class="rounded-xl border border-slate-200 bg-white p-5 text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">{{ __('No Shopify order found.') }}</div>
+                        <x-card class="text-slate-500 dark:text-slate-400">{{ __('No Shopify order found.') }}</x-card>
                     @endforelse
                 </div>
 
@@ -108,27 +108,27 @@
                         <x-alert tone="warn">{{ __('ShipStation credentials are not configured for this store.') }}</x-alert>
                     @else
                         @forelse ($result->shipStationOrders as $order)
-                            <article class="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                            <x-card as="article" class="grid gap-3">
                                 <div class="flex items-start justify-between gap-3">
                                     <h3 class="text-lg font-semibold">#{{ $order['order_number'] ?: $result->orderNumber }}</h3>
                                     <span class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ __($order['status']) }}</span>
                                 </div>
                                 <p class="text-sm text-slate-600 dark:text-slate-300">{{ $order['customer_email'] ?? 'No email' }}</p>
                                 <p class="text-sm">{{ __('Total:') }} {{ $order['total'] ?? '—' }}</p>
-                            </article>
+                            </x-card>
                         @empty
-                            <div class="rounded-xl border border-slate-200 bg-white p-5 text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">{{ __('No ShipStation order found.') }}</div>
+                            <x-card class="text-slate-500 dark:text-slate-400">{{ __('No ShipStation order found.') }}</x-card>
                         @endforelse
 
                         @if ($result->shipStationShipments !== [])
-                            <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                            <x-card class="flex flex-col gap-2">
                                 <h3 class="font-semibold">{{ __('Shipments') }}</h3>
                                 @foreach ($result->shipStationShipments as $shipment)
                                     <p class="text-sm text-slate-600 dark:text-slate-300">
                                         {{ $shipment['carrierCode'] ?? __('Carrier') }} · {{ $shipment['trackingNumber'] ?? __('No tracking number') }}
                                     </p>
                                 @endforeach
-                            </div>
+                            </x-card>
                         @endif
                     @endif
                 </div>
@@ -142,7 +142,7 @@
                 </div>
 
                 @if ($result->comparisonState === 'not_configured')
-                    <div class="rounded-xl border border-slate-200 bg-white p-5 text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">{{ __('Configure ShipStation to enable detailed comparison.') }}</div>
+                    <x-card class="text-slate-500 dark:text-slate-400">{{ __('Configure ShipStation to enable detailed comparison.') }}</x-card>
                 @elseif ($result->comparisonState === 'shopify_missing')
                     <x-alert tone="warn">{{ __('Comparison unavailable because the order was not found in Shopify.') }}</x-alert>
                 @elseif ($result->comparisonState === 'shipstation_missing')
@@ -180,7 +180,7 @@
                     </div>
 
                     <div class="grid gap-4 lg:grid-cols-2">
-                        <article class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                        <x-card as="article">
                             <h3 class="font-semibold">{{ __('Shopify ordered SKU quantities') }}</h3>
                             <div class="mt-3 flex flex-col gap-1 text-sm">
                                 @forelse ($result->comparison['items']['shopify'] as $sku => $quantity)
@@ -189,8 +189,8 @@
                                     <p class="text-slate-500 dark:text-slate-400">{{ __('No comparable SKU values.') }}</p>
                                 @endforelse
                             </div>
-                        </article>
-                        <article class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                        </x-card>
+                        <x-card as="article">
                             <h3 class="font-semibold">{{ __('ShipStation order SKU quantities') }}</h3>
                             <div class="mt-3 flex flex-col gap-1 text-sm">
                                 @forelse ($result->comparison['items']['shipstation'] as $sku => $quantity)
@@ -199,7 +199,7 @@
                                     <p class="text-slate-500 dark:text-slate-400">{{ __('No comparable SKU values.') }}</p>
                                 @endforelse
                             </div>
-                        </article>
+                        </x-card>
                     </div>
 
                     @if ($result->comparison['items']['state'] === 'different')

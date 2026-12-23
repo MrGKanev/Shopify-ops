@@ -15,7 +15,7 @@
         <label class="text-sm font-medium" for="role">{{ __('Role') }}</label>
         <select class="rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950" id="role" name="role" required>
             @foreach (\App\UserRole::cases() as $role)
-                <option value="{{ __($role->value) }}" @selected(old('role', $user?->role?->value) === $role->value)>{{ __($role->value) }}</option>
+                <option value="{{ $role->value }}" @selected(old('role', $user?->role?->value) === $role->value)>{{ __($role->value) }}</option>
             @endforeach
         </select>
         @error('role') <p class="text-sm text-red-600 dark:text-red-400">{{ __($message) }}</p> @enderror

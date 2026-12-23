@@ -8,7 +8,7 @@
             <p class="text-slate-500 dark:text-slate-400">{{ __('Review Shopify and ShipStation activity in one chronological view, with operational and order-risk signals.') }}</p>
         </section>
 
-        <form class="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-end dark:border-slate-800 dark:bg-slate-900" method="GET" action="{{ route('orders.timeline') }}">
+        <x-card><form class="flex flex-col gap-4 sm:flex-row sm:items-end" method="GET" action="{{ route('orders.timeline') }}">
             <div class="flex flex-1 flex-col gap-2">
                 <label class="text-sm font-medium" for="order_number">{{ __('Order number') }}</label>
                 <input class="rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none ring-indigo-500 focus:ring-2 dark:border-slate-700 dark:bg-slate-950" id="order_number" name="order_number" value="{{ old('order_number', $orderNumber) }}" placeholder="#100042" maxlength="64" aria-invalid="{{ $errors->has('order_number') ? 'true' : 'false' }}" @if ($errors->has('order_number')) aria-describedby="order-number-error" @endif>
@@ -17,8 +17,8 @@
                 @enderror
             </div>
 
-            <button class="rounded-lg bg-indigo-600 px-5 py-2.5 font-semibold text-white hover:bg-indigo-500" type="submit">{{ __('Load timeline') }}</button>
-        </form>
+            <x-button type="submit">{{ __('Load timeline') }}</x-button>
+        </form></x-card>
 
         @if ($timelineFailed)
             <x-alert tone="error">
@@ -36,33 +36,33 @@
             </x-alert>
         @elseif ($result !== null && $result->state === 'ready')
             <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <article class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                <x-card as="article">
                     <p class="text-sm text-slate-500 dark:text-slate-400">{{ __('Order') }}</p>
                     <p class="mt-2 text-lg font-semibold">{{ $result->order['name'] ?? '#'.$result->orderNumber }}</p>
                     <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ $result->order['email'] ?? 'No email' }}</p>
-                </article>
+                </x-card>
 
-                <article class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                <x-card as="article">
                     <p class="text-sm text-slate-500 dark:text-slate-400">{{ __('Risk score') }}</p>
                     <p class="mt-2 text-lg font-semibold">{{ $result->riskScore['score'] }} · {{ __(ucfirst($result->riskScore['level'])) }}</p>
                     <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ count($result->riskScore['signals']) }} {{ __('detected') }} {{ __(count($result->riskScore['signals']) === 1 ? 'signal' : 'signals') }}</p>
-                </article>
+                </x-card>
 
-                <article class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                <x-card as="article">
                     <p class="text-sm text-slate-500 dark:text-slate-400">{{ __('Time to ship') }}</p>
                     <p class="mt-2 text-lg font-semibold">{{ $result->timeToShip === null ? __('Not shipped') : $result->timeToShip.' '.__('days') }}</p>
-                </article>
+                </x-card>
 
-                <article class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                <x-card as="article">
                     <p class="text-sm text-slate-500 dark:text-slate-400">ShipStation</p>
                     <p class="mt-2 text-lg font-semibold">{{ $result->shipStationConfigured ? __(':count order matches', ['count' => count($result->shipStationOrders)]) : __('Not configured') }}</p>
                     <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ \App\Support\UiFormat::count(count($result->shipStationShipments), 'shipments') }}</p>
-                </article>
+                </x-card>
             </section>
 
             @if ($result->riskScore['signals'] !== [] || $result->operationalRisks !== [])
                 <section class="grid gap-4 lg:grid-cols-2">
-                    <div class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                    <x-card>
                         <h2 class="text-lg font-semibold">{{ __('Order-risk signals') }}</h2>
                         @if ($result->riskScore['signals'] === [])
                             <p class="mt-3 text-sm text-slate-500 dark:text-slate-400">{{ __('No order-risk signals detected.') }}</p>
@@ -73,9 +73,9 @@
                                 @endforeach
                             </ul>
                         @endif
-                    </div>
+                    </x-card>
 
-                    <div class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                    <x-card>
                         <h2 class="text-lg font-semibold">{{ __('Operational risks') }}</h2>
                         @if ($result->operationalRisks === [])
                             <p class="mt-3 text-sm text-slate-500 dark:text-slate-400">{{ __('No operational risks detected.') }}</p>
@@ -91,7 +91,7 @@
                                 @endforeach
                             </ul>
                         @endif
-                    </div>
+                    </x-card>
                 </section>
             @endif
 
@@ -102,7 +102,7 @@
                 </div>
 
                 @forelse ($result->timeline as $item)
-                    <article class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                    <x-card as="article">
                         <div class="flex flex-col justify-between gap-2 sm:flex-row">
                             <div>
                                 <div class="flex flex-wrap items-center gap-2">
@@ -122,11 +122,11 @@
                         @if ($item['url'] !== '')
                             <a class="mt-3 inline-flex text-sm font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400" href="{{ $item['url'] }}" target="_blank" rel="noopener noreferrer">{{ __('Open details') }}</a>
                         @endif
-                    </article>
+                    </x-card>
                 @empty
-                    <div class="rounded-xl border border-slate-200 bg-white p-5 text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                    <x-card class="text-slate-500 dark:text-slate-400">
                         {{ __('No timestamped activity is available for this order.') }}
-                    </div>
+                    </x-card>
                 @endforelse
             </section>
         @endif

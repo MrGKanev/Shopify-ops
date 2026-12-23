@@ -299,14 +299,21 @@ class McpServerTest extends TestCase
     {
         [$operator, $store] = $this->userWithStore(true);
         $response = $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => now()->timestamp])->post(route('mcp-settings.tokens.store'), ['name' => 'Codex', 'can_write' => 0, 'expires_days' => 30]);
-        $response->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertSessionMissing('mcp_plain_token');
-        $plain = $response->viewData('plainToken');
+        $response->assertRedirect(route('mcp-settings.index'))->assertSessionMissing('mcp_plain_token');
         $token = $store->mcpAccessTokens()->firstOrFail();
-        $response->assertSee($plain);
+        $ciphertext = session('mcp_token_ciphertext');
+        $this->assertIsString($ciphertext);
+        $this->assertStringNotContainsString('ops_', $ciphertext);
+        $settings = $this->get(route('mcp-settings.index'))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $plain = $settings->viewData('plainToken');
+        $this->assertIsString($plain);
+        $settings->assertSee($plain)->assertSee('data-confirm="Revoke this MCP token? Clients using it will lose access immediately."', false);
+        $this->assertNotSame($ciphertext, $plain);
         $this->assertNotContains($plain, Arr::flatten(session()->all()));
         $this->assertSame(hash('sha256', $plain), $token->token_hash);
         $this->assertArrayNotHasKey('token_hash', $token->toArray());
-        $this->get(route('mcp-settings.index'))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $this->get(route('mcp-settings.index'))->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertViewHas('plainToken', null)->assertDontSee($plain);
+        $this->assertSame(1, $store->mcpAccessTokens()->count());
         $this->delete(route('mcp-settings.tokens.destroy', $token))->assertRedirect();
         $this->assertDatabaseMissing('mcp_access_tokens', ['id' => $token->id]);
     }
