@@ -46,7 +46,7 @@ class EmailRulesDeliveryTest extends TestCase
         $store->runLogs()->create(['tool' => 'run_audit', 'rows_found' => 0]);
         $store->runLogs()->create(['tool' => 'scan_test', 'rows_found' => 2]);
 
-        Artisan::call('reports:email-digest');
+        Artisan::call('reports:email-digest', ['--force' => true]);
 
         Notification::assertSentOnDemand(ReportDigestNotification::class, fn (ReportDigestNotification $notification): bool => count($notification->sections) === 2);
     }

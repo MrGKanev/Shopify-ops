@@ -9,7 +9,8 @@ use RuntimeException;
 
 /**
  * Phase 6: leaves maintenance mode, marks the operation completed, releases the restore lease and removes the
- * archive workspace.
+ * archive workspace. `up` also runs on a resume after maintenance_off was recorded whenever the application is
+ * down again, so a completed restore never leaves the site in maintenance mode.
  */
 class FinishBackupRestore extends RestoreBackupPhase
 {
@@ -27,7 +28,8 @@ class FinishBackupRestore extends RestoreBackupPhase
                 throw new RuntimeException('The restore cannot finish before the database and all files are restored.');
             }
 
-            if (RestoreOperationStore::checkpointOf($operation, 'maintenance_off') === null) {
+            $maintenanceOffRecorded = RestoreOperationStore::checkpointOf($operation, 'maintenance_off') !== null;
+            if (! $maintenanceOffRecorded || app()->isDownForMaintenance()) {
                 if (Artisan::call('up') !== 0) {
                     throw new RuntimeException('The application could not leave maintenance mode.');
                 }

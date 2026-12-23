@@ -30,6 +30,20 @@ class ProcessShopifyWebhookEventTest extends TestCase
         $this->assertSame('processed', $dispute->fresh()->status);
     }
 
+    public function test_an_event_pruned_before_processing_is_skipped_without_failing(): void
+    {
+        $event = WebhookEvent::factory()->create(['topic' => 'refunds/create']);
+        $eventId = $event->getKey();
+        $event->delete();
+        $job = (new ProcessShopifyWebhookEvent($eventId))->withFakeQueueInteractions();
+
+        app()->call([$job, 'handle']);
+
+        $job->assertNotFailed();
+        $this->assertDatabaseCount('operational_issues', 0);
+        $this->assertDatabaseCount('order_observations', 0);
+    }
+
     public function test_other_events_are_recorded_as_processed_without_creating_an_issue(): void
     {
         $event = WebhookEvent::factory()->create(['topic' => 'orders/updated']);

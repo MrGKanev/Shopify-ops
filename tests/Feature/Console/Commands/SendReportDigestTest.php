@@ -3,10 +3,12 @@
 namespace Tests\Feature\Console\Commands;
 
 use App\Application\Notifications\ReportDigestOutbox;
+use App\Application\Notifications\ReportNotifier;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunOperationalDigest;
 use App\Jobs\BuildOperationalDigestEmail;
+use App\Jobs\RunQueuedReport;
 use App\Models\ReportDigestDelivery;
 use App\Models\ReportDigestExecution;
 use App\Models\RunLog;
@@ -24,6 +26,16 @@ use Tests\TestCase;
 class SendReportDigestTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    /** 08:30 in UTC, the send hour of stores without a Shopify timezone. */
+    private const string SEND_TIME = '2026-10-28 08:30:00 UTC';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo(self::SEND_TIME);
+    }
 
     /** @return array<string, array<string, mixed>> */
     private function digestRules(array $overrides = []): array
@@ -49,6 +61,81 @@ class SendReportDigestTest extends TestCase
         });
     }
 
+    public function test_each_store_is_sent_at_eight_in_its_shop_timezone_once_per_local_day(): void
+    {
+        Notification::fake();
+        $sofia = $this->store($this->digestRules(), 'sofia@example.com');
+        $sofia->forceFill(['shopify_timezone' => 'Europe/Sofia'])->save();
+        $losAngeles = $this->store($this->digestRules(), 'la@example.com');
+        $losAngeles->forceFill(['shopify_timezone' => 'America/Los_Angeles'])->save();
+        foreach ([$sofia, $losAngeles] as $store) {
+            RunLog::create(['store_id' => $store->id, 'tool' => 'run_audit', 'status' => 'issues_found', 'rows_found' => 4]);
+        }
+
+        $this->travelTo('2026-10-28 05:00:00 UTC');
+        $this->artisan('reports:email-digest')->assertSuccessful();
+        Notification::assertNothingSent();
+
+        $this->travelTo('2026-10-28 06:10:00 UTC');
+        $this->artisan('reports:email-digest')->assertSuccessful();
+        Notification::assertSentOnDemandTimes(ReportDigestNotification::class, 1);
+        Notification::assertSentOnDemand(ReportDigestNotification::class, fn ($notice, $channels, $notifiable): bool => $notifiable->routes['mail'] === 'sofia@example.com');
+
+        $this->travelTo('2026-10-28 15:10:00 UTC');
+        $this->artisan('reports:email-digest')->assertSuccessful();
+        $this->artisan('reports:email-digest')->assertSuccessful();
+        Notification::assertSentOnDemandTimes(ReportDigestNotification::class, 2);
+        Notification::assertSentOnDemand(ReportDigestNotification::class, fn ($notice, $channels, $notifiable): bool => $notifiable->routes['mail'] === 'la@example.com');
+        $this->assertSame('2026-10-28', ReportDigestExecution::query()->where('store_id', $losAngeles->id)->sole()->day);
+        $this->assertSame('2026-10-28', ReportDigestExecution::query()->where('store_id', $sofia->id)->sole()->day);
+    }
+
+    public function test_the_digest_window_and_day_key_follow_the_shop_local_day(): void
+    {
+        Notification::fake();
+        $store = $this->store($this->digestRules());
+        $store->forceFill(['shopify_timezone' => 'America/Los_Angeles'])->save();
+        $this->travelTo('2026-10-28 08:00:00 UTC');
+        RunLog::create(['store_id' => $store->id, 'tool' => 'run_audit', 'status' => 'issues_found', 'rows_found' => 4]);
+        $this->travelTo('2026-10-28 05:00:00 UTC');
+        RunLog::create(['store_id' => $store->id, 'tool' => 'run_audit', 'status' => 'issues_found', 'rows_found' => 9]);
+
+        $this->travelTo('2026-10-28 15:30:00 UTC');
+        $this->artisan('reports:email-digest')->assertSuccessful();
+
+        Notification::assertSentOnDemand(ReportDigestNotification::class, fn (ReportDigestNotification $notification): bool => $notification->sections === [['tool' => 'run_audit', 'rows' => 4]]);
+        $this->assertSame('2026-10-28', ReportDigestExecution::query()->sole()->day);
+    }
+
+    public function test_a_shop_ahead_of_utc_uses_its_own_date_as_the_day_key(): void
+    {
+        Notification::fake();
+        $store = $this->store($this->digestRules());
+        $store->forceFill(['shopify_timezone' => 'Pacific/Auckland'])->save();
+        $this->travelTo('2026-10-28 19:05:00 UTC');
+        RunLog::create(['store_id' => $store->id, 'tool' => 'run_audit', 'status' => 'issues_found', 'rows_found' => 4]);
+
+        $this->artisan('reports:email-digest')->assertSuccessful();
+
+        Notification::assertSentOnDemandTimes(ReportDigestNotification::class, 1);
+        $this->assertSame('2026-10-29', ReportDigestExecution::query()->sole()->day);
+        $this->assertStringStartsWith('2026-10-29', (string) $store->fresh()->report_digest_sent_on);
+    }
+
+    public function test_force_queues_the_digest_outside_the_send_hour(): void
+    {
+        Notification::fake();
+        $store = $this->store($this->digestRules());
+        $this->travelTo('2026-10-28 13:00:00 UTC');
+        RunLog::create(['store_id' => $store->id, 'tool' => 'run_audit', 'status' => 'issues_found', 'rows_found' => 4]);
+
+        $this->artisan('reports:email-digest')->assertSuccessful();
+        Notification::assertNothingSent();
+        $this->artisan('reports:email-digest --force')->assertSuccessful();
+
+        Notification::assertSentOnDemandTimes(ReportDigestNotification::class, 1);
+    }
+
     public function test_old_failed_and_scheduled_runs_are_left_out_of_the_digest(): void
     {
         Notification::fake();
@@ -56,7 +143,7 @@ class SendReportDigestTest extends TestCase
         $this->travelTo(now()->subDay());
         RunLog::create(['store_id' => $store->id, 'tool' => 'run_audit', 'status' => 'issues_found', 'rows_found' => 9]);
         $this->travelBack();
-        $this->travelTo(self::FROZEN_NOW);
+        $this->travelTo(self::SEND_TIME);
         RunLog::create(['store_id' => $store->id, 'tool' => 'run_audit', 'status' => 'error', 'rows_found' => 7]);
         RunLog::create(['store_id' => $store->id, 'tool' => 'run_audit', 'status' => 'issues_found', 'rows_found' => 5, 'meta' => ['report_schedule_id' => 3]]);
 
@@ -110,7 +197,8 @@ class SendReportDigestTest extends TestCase
 
         $this->artisan('reports:email-digest')->assertExitCode(0);
 
-        Queue::assertPushed(BuildOperationalDigestEmail::class, fn (BuildOperationalDigestEmail $job): bool => $job->storeId === $store->id);
+        Queue::assertPushedWithChain(RunQueuedReport::class, [BuildOperationalDigestEmail::class]);
+        Queue::assertPushed(RunQueuedReport::class, fn (RunQueuedReport $job): bool => $job->reportRunId === $store->reportRuns()->sole()->id);
         Notification::assertNothingSent();
     }
 
@@ -158,22 +246,60 @@ class SendReportDigestTest extends TestCase
 
     public function test_the_operational_digest_is_queued_once_a_day_and_again_after_it_failed(): void
     {
-        Queue::fake([BuildOperationalDigestEmail::class]);
+        Queue::fake();
         $store = $this->store(['operational_digest' => ['mode' => 'digest', 'threshold' => 1, 'include_zero' => false, 'email' => '']]);
 
         $this->artisan('reports:email-digest')->assertExitCode(0);
         $this->artisan('reports:email-digest')->assertExitCode(0);
 
-        Queue::assertPushed(BuildOperationalDigestEmail::class, 1);
+        Queue::assertPushed(RunQueuedReport::class, 1);
+        Queue::assertPushedWithChain(RunQueuedReport::class, [BuildOperationalDigestEmail::class]);
 
-        Queue::releaseUniqueJobLocks();
-        Queue::pushed(BuildOperationalDigestEmail::class)->sole()->failed(null);
+        $execution = ReportDigestExecution::query()->sole();
+        $run = $store->reportRuns()->sole();
+        (new BuildOperationalDigestEmail($store->id, $run->id, digestExecutionId: $execution->id, digestRevision: $execution->revision))->failed(null);
         $this->artisan('reports:email-digest')->assertExitCode(0);
 
-        Queue::assertPushed(BuildOperationalDigestEmail::class, 2);
-        $run = $store->reportRuns()->sole();
-        Queue::assertPushed(BuildOperationalDigestEmail::class, fn (BuildOperationalDigestEmail $job): bool => $job->reportRunId === $run->id);
-        $this->assertSame(ReportRunStatus::Queued, $run->status);
+        Queue::assertPushed(RunQueuedReport::class, 2);
+        Queue::assertPushed(RunQueuedReport::class, fn (RunQueuedReport $job): bool => $job->reportRunId === $run->id);
+        $this->assertSame(ReportRunStatus::Queued, $run->fresh()->status);
+        $this->assertSame(1, $store->reportRuns()->count());
+    }
+
+    public function test_the_build_never_runs_a_queued_report_inline(): void
+    {
+        Notification::fake();
+        Queue::fake();
+        $store = $this->store(['operational_digest' => ['mode' => 'digest', 'threshold' => 0, 'include_zero' => true, 'email' => '']]);
+        $execution = app(ReportDigestOutbox::class)->create($store, CarbonImmutable::today());
+        $this->mock(RunOperationalDigest::class)->shouldNotReceive('handle');
+
+        (new BuildOperationalDigestEmail($store->id, $execution->report_run_id, digestExecutionId: $execution->id, digestRevision: $execution->revision))->handle(app(ReportNotifier::class));
+
+        $this->assertSame('pending', $execution->fresh()->status);
+        $this->assertSame(ReportRunStatus::Queued, $execution->reportRun->fresh()->status);
+        Notification::assertNothingSent();
+    }
+
+    public function test_recovery_builds_the_email_without_rerunning_a_report_whose_job_died(): void
+    {
+        Notification::fake();
+        Queue::fake();
+        $store = $this->store($this->digestRules([
+            'operational_digest' => ['mode' => 'digest', 'threshold' => 0, 'include_zero' => true, 'email' => ''],
+        ]));
+        RunLog::create(['store_id' => $store->id, 'tool' => 'run_audit', 'status' => 'ok', 'rows_found' => 4]);
+        $outbox = app(ReportDigestOutbox::class);
+        $execution = $outbox->create($store, CarbonImmutable::today());
+        $outbox->dispatch($execution);
+        (new RunQueuedReport($execution->report_run_id))->failed(new RuntimeException('Worker timed out'));
+
+        $this->travel(11)->minutes();
+        $this->artisan('reports:email-digest --recover')->assertSuccessful();
+
+        Queue::assertPushed(RunQueuedReport::class, 1);
+        Queue::assertPushed(BuildOperationalDigestEmail::class, fn (BuildOperationalDigestEmail $job): bool => $job->digestExecutionId === $execution->id);
+        $this->assertSame(ReportRunStatus::Failed, $execution->reportRun->fresh()->status);
     }
 
     public function test_operational_report_failure_without_an_email_releases_the_day(): void

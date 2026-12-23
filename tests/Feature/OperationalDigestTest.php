@@ -143,7 +143,7 @@ class OperationalDigestTest extends TestCase
         $store->runLogs()->create(['tool' => 'scan_test', 'rows_found' => 2]);
         $this->fakeSources($store);
 
-        $this->artisan('reports:email-digest')->assertSuccessful();
+        $this->artisan('reports:email-digest --force')->assertSuccessful();
 
         Notification::assertSentOnDemandTimes(ReportDigestNotification::class, 1);
         Notification::assertSentOnDemand(ReportDigestNotification::class, function (ReportDigestNotification $notice, array $channels, $notifiable): bool {
