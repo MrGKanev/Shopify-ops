@@ -10,8 +10,13 @@
     "sail": false,
     "skills": [
         "infer-conventions",
+        "fortify-development",
         "laravel-best-practices",
         "testing-best-practices",
+        "configuring-horizon",
+        "mcp-development",
+        "pulse-development",
+        "socialite-development",
         "tailwindcss-development"
     ]
 }
