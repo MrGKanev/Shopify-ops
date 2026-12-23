@@ -11,7 +11,7 @@
         </div>
 
         <div data-tab-panel="slack" @if ($activeTab !== 'slack') hidden @endif>
-            <div class="flex flex-col gap-5 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+            <x-card padding="p-6" class="flex flex-col gap-5">
                 @unless ($slackConfigured)
                     <x-alert tone="warn">{{ __('Slack webhook is not configured.') }}</x-alert>
                 @endunless
@@ -51,11 +51,11 @@
 
                     <x-button class="self-start" type="submit">{{ __('Save Slack rules') }}</x-button>
                 </form>
-            </div>
+            </x-card>
         </div>
 
         <div data-tab-panel="discord" @if ($activeTab !== 'discord') hidden @endif>
-            <div class="flex flex-col gap-5 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+            <x-card padding="p-6" class="flex flex-col gap-5">
                 @unless ($discordConfigured)
                     <x-alert tone="warn">{{ __('Discord webhook is not configured.') }}</x-alert>
                 @endunless
@@ -91,11 +91,11 @@
 
                     <x-button class="self-start" type="submit">{{ __('Save Discord rules') }}</x-button>
                 </form>
-            </div>
+            </x-card>
         </div>
 
         <div data-tab-panel="email" @if ($activeTab !== 'email') hidden @endif>
-            <div class="flex flex-col gap-5 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+            <x-card padding="p-6" class="flex flex-col gap-5">
                 <form class="flex flex-col gap-5" method="POST" action="{{ route('admin.email-rules.update') }}">
                     @csrf
                     @method('PUT')
@@ -137,7 +137,7 @@
                     @error('rules.*')<p class="text-sm text-red-600 dark:text-red-400">{{ __($message) }}</p>@enderror
                     <x-button class="self-start" type="submit">{{ __('Save email rules') }}</x-button>
                 </form>
-            </div>
+            </x-card>
         </div>
     </div>
 @endsection

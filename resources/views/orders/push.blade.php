@@ -29,7 +29,7 @@
                         <p class="text-sm text-red-600 dark:text-red-400" id="push-order-number-error" role="alert">{{ __($message) }}</p>
                     @enderror
                 </div>
-                <button class="rounded-lg border border-slate-300 px-5 py-2.5 font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800" type="button" id="push-preview-btn">{{ __('Preview payload') }}</button>
+                <x-button variant="ghost" id="push-preview-btn">{{ __('Preview payload') }}</x-button>
                 <x-button type="submit" variant="ghost" :formaction="route('orders.customs.check')">{{ __('Check customs') }}</x-button>
                 <button class="rounded-lg bg-amber-600 px-5 py-2.5 font-semibold text-white hover:bg-amber-500" type="submit">{{ __('Push to ShipStation') }}</button>
             </form>
@@ -50,6 +50,7 @@
                 <input type="checkbox" name="confirm_address_issues" value="1" form="push-form" @checked(old('confirm_address_issues'))>
                 {{ __('Push even if the shipping address has critical problems') }}
             </label>
+            <p id="push-preview-error" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200" role="alert" data-fallback="{{ __('The payload preview could not be loaded. Try again or check API health.') }}" hidden></p>
             <pre id="push-preview-output" class="hidden overflow-x-auto rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-950"></pre>
         </section>
 
@@ -57,14 +58,26 @@
             document.getElementById('push-preview-btn')?.addEventListener('click', async () => {
                 const form = document.getElementById('push-form');
                 const output = document.getElementById('push-preview-output');
-                const response = await fetch('{{ route('orders.push.preview') }}', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest'},
-                    body: new URLSearchParams(new FormData(form)),
-                });
-                const data = await response.json();
-                output.textContent = JSON.stringify(data, null, 2);
-                output.classList.remove('hidden');
+                const error = document.getElementById('push-preview-error');
+                output.classList.add('hidden');
+                error.hidden = true;
+                try {
+                    const response = await fetch('{{ route('orders.push.preview') }}', {
+                        method: 'POST',
+                        headers: {'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest'},
+                        body: new URLSearchParams(new FormData(form)),
+                    });
+                    const data = await response.json().catch(() => null);
+                    if (!response.ok || data === null) {
+                        const validationMessage = data?.errors ? Object.values(data.errors).flat()[0] : null;
+                        throw new Error(data?.error ?? validationMessage ?? data?.message ?? error.dataset.fallback);
+                    }
+                    output.textContent = JSON.stringify(data, null, 2);
+                    output.classList.remove('hidden');
+                } catch (exception) {
+                    error.textContent = exception instanceof Error && exception.message ? exception.message : error.dataset.fallback;
+                    error.hidden = false;
+                }
             });
         </script>
 

@@ -25,8 +25,8 @@ class ProcessShopifyWebhookEvent implements ShouldQueue
 
     public function handle(RaiseOperationalIssue $issues, DetectOrderWebhookIssues $orderIssues, RecordOrderObservation $observations): void
     {
-        $event = WebhookEvent::query()->with('store')->findOrFail($this->eventId);
-        if ($event->status === 'processed') {
+        $event = WebhookEvent::query()->with('store')->find($this->eventId);
+        if ($event === null || $event->status === 'processed') {
             return;
         }
         $observations->webhook($event);

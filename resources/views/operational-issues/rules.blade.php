@@ -22,7 +22,7 @@
         <x-data-table :headers="['Source tool', 'Owner', 'Due after (calendar days)', 'Escalate after (hours)', 'Escalate to', 'Enabled', 'Action']">
             @forelse ($rules as $rule)<tr>
                 <td class="px-4 py-3">{{ $rule->source_tool }}</td><td class="px-4 py-3">{{ $owners->firstWhere('id', $rule->owner_user_id)?->name ?? '—' }}</td><td class="px-4 py-3">{{ $rule->due_days }}</td><td class="px-4 py-3">{{ $rule->escalation_hours }}</td><td class="px-4 py-3">{{ $owners->firstWhere('id', $rule->escalation_user_id)?->name ?? '—' }}</td><td class="px-4 py-3">{{ __($rule->enabled ? 'Yes' : 'No') }}</td>
-                <td class="px-4 py-3"><form method="POST" action="{{ route('admin.issue-workflows.destroy', $rule) }}">@csrf @method('DELETE')<x-button type="submit" size="sm" variant="danger">{{ __('Delete') }}</x-button></form></td>
+                <td class="px-4 py-3"><form method="POST" action="{{ route('admin.issue-workflows.destroy', $rule) }}" data-confirm="{{ __('Delete this workflow rule?') }}">@csrf @method('DELETE')<x-button type="submit" size="sm" variant="danger">{{ __('Delete') }}</x-button></form></td>
             </tr>@empty<tr><td colspan="7" class="p-6"><x-empty-state :title="__('No workflow rules yet.')">{{ __('Add a rule for a source such as run_audit or shipstation_sync.') }}</x-empty-state></td></tr>@endforelse
         </x-data-table>
     </div>

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Application\Backups\DispatchRestoreChain;
 use App\Application\Backups\RestoreOperationStore;
 use App\Jobs\CreateRestoreSafetyBackup;
 use App\Jobs\EnterRestoreMaintenance;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Tests\TestCase;
 
 class BackupRestoreControllerTest extends TestCase
@@ -104,6 +106,49 @@ class BackupRestoreControllerTest extends TestCase
         $this->assertSame($verification->checksum, $operation['checksum']);
         $this->assertSame([], $operation['checkpoints']);
         $this->assertTrue(app(RestoreOperationStore::class)->holdsLease($operation['id']));
+    }
+
+    public function test_a_restore_that_cannot_be_queued_is_marked_failed_and_releases_the_lease(): void
+    {
+        Storage::fake('backups');
+        $path = $this->backupPath();
+        Storage::disk('backups')->put($path, 'archive');
+        BackupVerification::factory()->create(['path' => $path]);
+        [$admin] = $this->makeUserAndStore(true);
+        $this->mock(DispatchRestoreChain::class)->shouldReceive('handle')->once()->andThrow(new RuntimeException('Connection refused'));
+
+        $this->actingAs($admin)->post(route('admin.backups.restore'), [
+            'path' => $path,
+            'confirmation' => basename($path),
+        ])->assertSessionHasErrors('restore');
+
+        $operations = File::glob(storage_path('app/backup-operations/*.json'));
+        $this->assertCount(1, $operations);
+        $operation = json_decode(File::get($operations[0]), true);
+        $this->assertSame('failed', $operation['status']);
+        $this->assertStringContainsString('Connection refused', $operation['error']);
+        $this->assertFalse(app(RestoreOperationStore::class)->holdsLease($operation['id']));
+        $this->assertTrue(app(RestoreOperationStore::class)->claimLease((string) Str::uuid()));
+    }
+
+    public function test_a_resume_that_cannot_be_queued_stays_resumable_and_releases_the_lease(): void
+    {
+        Storage::fake('backups');
+        Storage::disk('backups')->put($this->backupPath(), 'archive');
+        [$admin] = $this->makeUserAndStore(true);
+        $operationId = $this->createOperation(lease: false);
+        $this->mock(DispatchRestoreChain::class)->shouldReceive('handle')->once()->andThrow(new RuntimeException('Connection refused'));
+
+        $this->actingAs($admin)->post(route('admin.backups.restore.resume'), [
+            'operation' => $operationId,
+            'confirmation' => basename($this->backupPath()),
+        ])->assertSessionHasErrors('restore');
+
+        $operations = app(RestoreOperationStore::class);
+        $operation = $operations->find($operationId);
+        $this->assertSame('failed', $operation['status']);
+        $this->assertTrue($operations->isResumable($operation));
+        $this->assertFalse($operations->holdsLease($operationId));
     }
 
     public function test_a_restore_is_refused_while_another_restore_is_active(): void

@@ -22,6 +22,9 @@ class SendTestDiscordTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.api-health.test-discord'))
+            ->assertRedirect(route('admin.api-health'));
+
+        $this->get(route('admin.api-health'))
             ->assertOk()
             ->assertSeeText('Test Discord notification sent successfully')
             ->assertSeeText('discord.com')
@@ -42,6 +45,9 @@ class SendTestDiscordTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.api-health.test-discord'))
+            ->assertRedirect(route('admin.api-health'));
+
+        $this->get(route('admin.api-health'))
             ->assertOk()
             ->assertSeeText('Test Discord notification could not be sent')
             ->assertDontSeeText('Discord delivery is not configured');

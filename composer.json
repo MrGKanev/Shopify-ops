@@ -75,8 +75,10 @@
         "analyse": [
             "@php vendor/bin/phpstan analyse --no-progress --memory-limit=1G"
         ],
+        "audit-deps": [
+            "composer audit"
+        ],
         "ci": [
-            "composer audit",
             "@test",
             "@analyse",
             "vendor/bin/pint --test",

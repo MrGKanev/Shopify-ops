@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Support\ContentSecurityPolicy;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Request;
+use Spatie\Csp\Policy;
 use Tests\TestCase;
 
 class ContentSecurityPolicyTest extends TestCase
@@ -49,5 +52,40 @@ class ContentSecurityPolicyTest extends TestCase
         $response->assertOk()
             ->assertHeader('Content-Security-Policy-Report-Only')
             ->assertHeaderMissing('Content-Security-Policy');
+    }
+
+    public function test_pulse_dashboard_policy_allows_its_inline_assets_without_a_nonce(): void
+    {
+        $response = $this->actingAs(User::factory()->admin()->create())->get('/'.config('pulse.path'));
+
+        $policy = (string) $response->assertOk()->headers->get('Content-Security-Policy');
+
+        $this->assertStringContainsString("script-src 'self' 'unsafe-inline' 'unsafe-eval'", $policy);
+        $this->assertStringContainsString("style-src 'self' 'unsafe-inline' https://fonts.bunny.net", $policy);
+        $this->assertStringContainsString("frame-ancestors 'none'", $policy);
+        $this->assertStringNotContainsString('nonce-', $policy);
+    }
+
+    public function test_horizon_policy_keeps_nonces_and_only_adds_bunny_fonts(): void
+    {
+        $this->app->instance('request', Request::create('/'.config('horizon.path').'/dashboard'));
+
+        $policy = Policy::create([ContentSecurityPolicy::class])->getContents();
+
+        $this->assertMatchesRegularExpression("/style-src 'self' https:\/\/fonts\.bunny\.net 'nonce-[A-Za-z0-9+\/=]+'/", $policy);
+        $this->assertStringContainsString('font-src \'self\' https://fonts.bunny.net', $policy);
+        $this->assertStringNotContainsString('unsafe-inline', $policy);
+        $this->assertStringNotContainsString('unsafe-eval', $policy);
+    }
+
+    public function test_paths_that_only_share_a_prefix_with_pulse_keep_the_strict_policy(): void
+    {
+        $this->app->instance('request', Request::create('/'.config('pulse.path').'-reports'));
+
+        $policy = Policy::create([ContentSecurityPolicy::class])->getContents();
+
+        $this->assertStringNotContainsString('unsafe-inline', $policy);
+        $this->assertStringNotContainsString('fonts.bunny.net', $policy);
+        $this->assertMatchesRegularExpression("/script-src 'self' 'nonce-/", $policy);
     }
 }

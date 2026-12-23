@@ -33,7 +33,7 @@ Current scheduled work includes:
 - Full backup weekly on Sunday at 01:45
 - Backup monitoring hourly and cleanup daily
 - Activity-log cleanup and health-history pruning daily
-- Email report digest daily at 08:00, with outbox recovery every five minutes
+- Email report digest daily at 08:00 shop time (the command runs hourly and picks stores whose local time is 08:xx; `--force` sends outside that hour), with outbox recovery every five minutes
 - ShipStation subscription reconciliation and missed-shipment catch-up every 15 minutes, only for stores with monitoring explicitly enabled
 - Horizon metrics snapshot every five minutes when Redis queues are active
 
@@ -41,7 +41,7 @@ Times use `APP_TIMEZONE`.
 
 ### Daily report digest recovery
 
-The 08:00 command records the store, day, report run, and sections before dispatch. Recovery via `php artisan reports:email-digest --recover` also handles previous days. Queue submission can be repeated after ten minutes if the recipient job has not started. Each job claims its recipient record before handing mail to the transport. A second queued copy cannot send after the first has claimed it.
+The digest command records the store, shop-local day, report run, and sections before dispatch. Recovery via `php artisan reports:email-digest --recover` also handles previous days. Queue submission can be repeated after ten minutes if the recipient job has not started. Each job claims its recipient record before handing mail to the transport. A second queued copy cannot send after the first has claimed it.
 
 Use `php artisan reports:email-digest --status` to see pending preparations and outstanding or ambiguous recipient jobs. For an ambiguous delivery, check the mail provider's logs before deciding whether a manual follow-up is necessary. A transport exception or an interrupted send can leave the outcome unknown. Recovery leaves those deliveries for review. A processed job means the mail channel returned without an error. It does not confirm inbox delivery. Exactly-once delivery requires mail-provider idempotency.
 
@@ -120,7 +120,7 @@ Run the exact checks CI runs, as a single command:
 composer ci
 ```
 
-This chains `composer audit`, `composer test`, `composer analyse`,
+This chains `composer test`, `composer analyse`,
 `vendor/bin/pint --test`, `pnpm install --frozen-lockfile`, `pnpm build`, and
 `pnpm audit --audit-level moderate` — the same steps as `.github/workflows/ci.yml`.
 Run it before considering a change release-ready; a passing local run is
@@ -132,10 +132,14 @@ Individual checks:
 composer test
 composer analyse
 vendor/bin/pint --test
-composer audit
+composer audit-deps
 pnpm build
 pnpm audit --audit-level moderate
 ```
+
+`composer audit-deps` (`composer audit`) is not part of CI or `composer ci`:
+advisories for transitive packages can block unrelated changes, so run it
+manually before dependency updates and releases.
 
 For a focused test:
 
@@ -143,7 +147,7 @@ For a focused test:
 php artisan test --compact tests/Feature/ActiveStoreControllerTest.php
 ```
 
-CI runs on pushes and pull requests to `master` with PHP 8.5 and 8.6, Node.js 24, and pnpm 12.26.0.
+CI runs on pushes and pull requests to `master` with PHP 8.6 and Node.js 24. The pnpm version comes from the `packageManager` field in `package.json`. `composer.json` still allows PHP `^8.5`, but only PHP 8.6 is exercised by CI.
 
 ## Production deployment
 
@@ -156,7 +160,18 @@ At minimum, production must provide:
 - HTTPS with correct `APP_URL`, secure session cookies, and HSTS (set `TRUSTED_PROXIES` only if a reverse proxy/load balancer sits in front of the app)
 - Built frontend assets and cached Laravel configuration/routes/views
 - A tested off-server backup destination
-- `php artisan schedule-monitor:sync` after every deploy, so new or renamed scheduled tasks are monitored and reported by the Health page
+- A Horizon `supervisor-restore` process on the dedicated `restore` queue connection, with `RESTORE_QUEUE_RETRY_AFTER` above 3600 (default 3660) so a long restore is never handed to a second worker
+
+Run on every deploy, after the new code and dependencies are in place:
+
+```bash
+php artisan migrate --force
+php artisan config:cache && php artisan route:cache && php artisan view:cache
+php artisan horizon:terminate
+php artisan schedule-monitor:sync
+```
+
+`horizon:terminate` lets workers finish their current job and restart on the new code (your process manager must restart Horizon). `schedule-monitor:sync` registers new or renamed scheduled tasks so the Health page reports them.
 
 These are the production requirements for the current app; use your hosting provider's process manager and deployment workflow to configure them.
 

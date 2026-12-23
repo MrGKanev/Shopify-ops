@@ -2,17 +2,17 @@
 
 ## Requirements
 
-- PHP 8.5+ with `curl`, `mbstring`, `pdo_sqlite`, and the standard Laravel extensions
+- PHP 8.5+ (CI tests PHP 8.6) with `curl`, `mbstring`, `pdo_sqlite`, and the standard Laravel extensions
 - Composer
 - Node.js 24+
-- pnpm 12.26.0
+- pnpm at the version pinned in `package.json` (`packageManager`; `corepack enable` picks it up)
 - SQLite for the default setup
 - Redis for Horizon and the default production queue/cache configuration
 - `zip` support for backup archives
 
 ## Technology
 
-- PHP 8.5 and Laravel 13
+- PHP 8.5+ (tested on 8.6) and Laravel 13
 - Blade, Tailwind CSS 4, and Vite 8
 - SQLite by default; Laravel-supported production databases can also be used
 - Laravel queues with Redis/Horizon in production

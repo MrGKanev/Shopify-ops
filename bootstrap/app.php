@@ -4,9 +4,11 @@ use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\AttachRequestContext;
 use App\Http\Middleware\EnsureActiveStore;
 use App\Http\Middleware\EnsureSessionIsCurrent;
+use App\Http\Middleware\TrustConfiguredProxies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Sentry\Laravel\Integration;
 use Spatie\Csp\AddCspHeaders;
@@ -20,12 +22,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [EnsureSessionIsCurrent::class]);
         $middleware->append([AttachRequestContext::class, AddCspHeaders::class, AddSecurityHeaders::class]);
+        $middleware->replace(TrustProxies::class, TrustConfiguredProxies::class);
         $middleware->validateCsrfTokens(except: ['webhooks/shopify/*', 'webhooks/shipstation/*']);
-
-        $trustedProxies = array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', '')))));
-        if ($trustedProxies !== []) {
-            $middleware->trustProxies(at: $trustedProxies);
-        }
 
         $middleware->alias([
             'active.store' => EnsureActiveStore::class,

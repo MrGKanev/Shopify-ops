@@ -8,7 +8,7 @@
             <p class="text-slate-500 dark:text-slate-400">{{ __('Place two Shopify orders side by side. Different values are highlighted, with ShipStation status included when configured.') }}</p>
         </section>
 
-        <form class="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end dark:border-slate-800 dark:bg-slate-900" method="GET" action="{{ route('orders.compare') }}">
+        <x-card><form class="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end" method="GET" action="{{ route('orders.compare') }}">
             <div class="flex flex-col gap-2">
                 <label class="text-sm font-medium" for="order_a">{{ __('Order A') }}</label>
                 <input class="rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none ring-indigo-500 focus:ring-2 dark:border-slate-700 dark:bg-slate-950" id="order_a" name="order_a" value="{{ old('order_a', $numberA) }}" placeholder="#100042" maxlength="64" aria-invalid="{{ $errors->has('order_a') ? 'true' : 'false' }}" @if ($errors->has('order_a')) aria-describedby="order-a-error" @endif>
@@ -25,8 +25,8 @@
                 @enderror
             </div>
 
-            <button class="rounded-lg bg-indigo-600 px-5 py-2.5 font-semibold text-white hover:bg-indigo-500" type="submit">{{ __('Compare') }}</button>
-        </form>
+            <x-button type="submit">{{ __('Compare') }}</x-button>
+        </form></x-card>
 
         @if ($comparisonFailed)
             <x-alert tone="error">

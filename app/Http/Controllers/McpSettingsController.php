@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -19,15 +21,21 @@ class McpSettingsController extends Controller
         ]]]);
     }
 
+    private const string FLASHED_TOKEN_KEY = 'mcp_token_ciphertext';
+
+    /**
+     * Show settings; a token created by the previous request is decrypted from the flash once and then discarded.
+     */
     public function index(Request $request): View
     {
-        return $this->settingsView($request);
+        return $this->settingsView($request, $this->pullFlashedToken($request));
     }
 
     /**
-     * Create a token and render its plaintext once in this response, so it is never persisted in the session store.
+     * Create a token and redirect (POST/redirect/GET) with only its encrypted form flashed, so the plaintext is never
+     * persisted in the session store and a refresh cannot create a second token.
      */
-    public function store(Request $request): View
+    public function store(Request $request): RedirectResponse
     {
         $input = $request->validate(['name' => ['required', 'string', 'max:100'], 'can_write' => ['required', 'boolean'], 'expires_days' => ['required', 'integer', 'between:1,90']]);
         $store = $this->resolveStore($request);
@@ -38,7 +46,7 @@ class McpSettingsController extends Controller
         ]);
         activity('operator-actions')->causedBy($request->user())->performedOn($token)->log('create_mcp_token');
 
-        return $this->settingsView($request, $plain);
+        return redirect()->route('mcp-settings.index')->with(self::FLASHED_TOKEN_KEY, Crypt::encryptString($plain));
     }
 
     public function destroy(Request $request, int $token): RedirectResponse
@@ -48,6 +56,20 @@ class McpSettingsController extends Controller
         $model->delete();
 
         return back()->with('status', __('MCP token revoked.'));
+    }
+
+    private function pullFlashedToken(Request $request): ?string
+    {
+        $ciphertext = $request->session()->pull(self::FLASHED_TOKEN_KEY);
+        if (! is_string($ciphertext)) {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString($ciphertext);
+        } catch (DecryptException) {
+            return null;
+        }
     }
 
     private function settingsView(Request $request, ?string $plainToken = null): View

@@ -19,7 +19,9 @@ class SendTestEmailTest extends TestCase
         $this->configureSmtp();
         Mail::fake();
 
-        $this->actingAs($admin)->post(route('admin.api-health.test-email'), ['email' => '  OPS@Example.com '])->assertOk()->assertSeeText('Test email sent successfully');
+        $this->actingAs($admin)->post(route('admin.api-health.test-email'), ['email' => '  OPS@Example.com '])->assertRedirect(route('admin.api-health'))->assertSessionHas('api_health.mail_result', 'sent');
+        $this->get(route('admin.api-health'))->assertOk()->assertSeeText('Test email sent successfully');
+        $this->get(route('admin.api-health'))->assertOk()->assertDontSeeText('Test email sent successfully');
 
         Mail::assertSent(TestEmail::class, fn (TestEmail $mail): bool => $mail->hasTo('ops@example.com')
             && $mail->applicationName === config('app.name'));
@@ -50,7 +52,8 @@ class SendTestEmailTest extends TestCase
         config()->set('mail.default', 'log');
         Mail::fake();
 
-        $this->actingAs($admin)->post(route('admin.api-health.test-email'), ['email' => 'ops@example.com'])->assertOk()->assertSeeText('Test email could not be sent')->assertDontSeeText('SMTP delivery is not configured');
+        $this->actingAs($admin)->post(route('admin.api-health.test-email'), ['email' => 'ops@example.com'])->assertRedirect(route('admin.api-health'));
+        $this->get(route('admin.api-health'))->assertOk()->assertSeeText('Test email could not be sent')->assertDontSeeText('SMTP delivery is not configured');
         Mail::assertNothingSent();
     }
 

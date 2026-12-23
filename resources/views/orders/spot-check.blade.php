@@ -8,7 +8,7 @@
             <p class="text-slate-500 dark:text-slate-400">{{ __('Look up 1–50 order numbers live in Shopify, ShipStation, or both. Separate numbers with spaces, commas, or new lines.') }}</p>
         </section>
 
-        <form class="flex flex-col gap-5 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900" method="POST" action="{{ route('orders.spot-check.store') }}">
+        <x-card><form class="flex flex-col gap-5" method="POST" action="{{ route('orders.spot-check.store') }}">
             @csrf
 
             <div class="flex flex-col gap-2">
@@ -35,9 +35,9 @@
             </fieldset>
 
             <div>
-                <button class="rounded-lg bg-indigo-600 px-5 py-2.5 font-semibold text-white hover:bg-indigo-500" type="submit">{{ __('Run spot-check') }}</button>
+                <x-button type="submit">{{ __('Run spot-check') }}</x-button>
             </div>
-        </form>
+        </form></x-card>
 
         @if ($configurationError)
             <x-alert tone="warn">

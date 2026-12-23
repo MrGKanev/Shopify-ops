@@ -16,7 +16,7 @@ class GlobalSearchController extends Controller
     {
         $validated = $request->validate(['q' => ['nullable', 'string', 'max:64', 'regex:/\d/']]);
         $query = trim((string) ($validated['q'] ?? ''));
-        $number = preg_replace('/\D+/', '', $query) ?? '';
+        $number = PushLog::orderNumberDigits($query);
         $store = $this->resolveStore($request);
         $results = null;
         if ($number !== '') {
@@ -43,7 +43,7 @@ class GlobalSearchController extends Controller
     }
 
     /**
-     * Narrow rows in SQL to order numbers that contain the searched digits, or that are a (#-prefixed) digit run of them.
+     * Narrow rows in SQL to order numbers whose digits contain the searched digits, or are contained in them.
      *
      * @template TModel of PushLog|IgnoredOrder
      *
@@ -52,17 +52,7 @@ class GlobalSearchController extends Controller
      */
     private function candidates(HasMany $relation, string $number): HasMany
     {
-        $fragments = [];
-        $length = strlen($number);
-        for ($start = 0; $start < $length; $start++) {
-            for ($size = 1; $start + $size <= $length; $size++) {
-                $fragment = substr($number, $start, $size);
-                $fragments[$fragment] = $fragment;
-                $fragments['#'.$fragment] = '#'.$fragment;
-            }
-        }
-
-        return $relation->where(fn ($query) => $query->where('order_number', 'like', '%'.$number.'%')->orWhereIn('order_number', array_values($fragments)));
+        return $relation->whereOrderNumberDigitsOverlap($number);
     }
 
     /**

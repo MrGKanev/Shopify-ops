@@ -28,7 +28,7 @@
                     <td class="px-4 py-3">{{ $supplier->cover_days }}</td>
                     <td class="px-4 py-3">{{ $supplier->items_count }}</td>
                     <td class="px-4 py-3">
-                        <form method="POST" action="{{ route('admin.replenishment.suppliers.destroy', $supplier->id) }}">@csrf @method('DELETE')<x-button type="submit" variant="ghost">{{ __('Remove') }}</x-button></form>
+                        <form method="POST" action="{{ route('admin.replenishment.suppliers.destroy', $supplier->id) }}" data-confirm="{{ __('Remove this supplier?') }}">@csrf @method('DELETE')<x-button type="submit" variant="ghost">{{ __('Remove') }}</x-button></form>
                     </td>
                 </tr>
             @endforeach
@@ -64,7 +64,7 @@
                     <td class="px-4 py-3">{{ $item->case_pack ?? '—' }}</td>
                     <td class="px-4 py-3">{{ $item->lead_time_days ?? $item->supplier->lead_time_days }} / {{ $item->safety_days ?? $item->supplier->safety_days }} / {{ $item->cover_days ?? $item->supplier->cover_days }}</td>
                     <td class="px-4 py-3">
-                        <form method="POST" action="{{ route('admin.replenishment.items.destroy', $item->id) }}">@csrf @method('DELETE')<x-button type="submit" variant="ghost">{{ __('Remove') }}</x-button></form>
+                        <form method="POST" action="{{ route('admin.replenishment.items.destroy', $item->id) }}" data-confirm="{{ __('Remove this replenishment item?') }}">@csrf @method('DELETE')<x-button type="submit" variant="ghost">{{ __('Remove') }}</x-button></form>
                     </td>
                 </tr>
             @endforeach
@@ -90,7 +90,7 @@
                     <td class="px-4 py-3">{{ $delivery->expected_on->toDateString() }}</td>
                     <td class="flex gap-2 px-4 py-3">
                         <form method="POST" action="{{ route('admin.replenishment.inbound.receive', $delivery->id) }}">@csrf<x-button type="submit">{{ __('Received') }}</x-button></form>
-                        <form method="POST" action="{{ route('admin.replenishment.inbound.destroy', $delivery->id) }}">@csrf @method('DELETE')<x-button type="submit" variant="ghost">{{ __('Remove') }}</x-button></form>
+                        <form method="POST" action="{{ route('admin.replenishment.inbound.destroy', $delivery->id) }}" data-confirm="{{ __('Remove this inbound delivery?') }}">@csrf @method('DELETE')<x-button type="submit" variant="ghost">{{ __('Remove') }}</x-button></form>
                     </td>
                 </tr>
             @endforeach
