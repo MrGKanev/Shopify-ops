@@ -41,4 +41,22 @@ class GlobalSearchControllerTest extends TestCase
         $this->assertEqualsCanonicalizing(['#1001', '#210015'], $results['pushes']->pluck('order_number')->all());
         $this->assertSame(['1001'], $results['ignored']->pluck('order_number')->all());
     }
+
+    public function test_order_numbers_with_separators_and_prefixes_match_on_their_digits(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $store->pushLogs()->create(['order_number' => 'SO-10-01', 'shopify_id' => '1', 'pushed_at' => now()]);
+        $store->pushLogs()->create(['order_number' => 'SO1001', 'shopify_id' => '2', 'pushed_at' => now()]);
+        $store->pushLogs()->create(['order_number' => 'SO-2002', 'shopify_id' => '3', 'pushed_at' => now()]);
+        $ignored = $store->ignoredOrders()->create(['order_number' => 'X-99', 'reason' => 'Duplicate', 'ignored_at' => today()]);
+        $ignored->update(['order_number' => 'SO-10-01']);
+
+        $direct = $this->actingAs($operator)->get('/search?q=1001')->assertOk()->viewData('results');
+        $reverse = $this->actingAs($operator)->get('/search?q=100123')->assertOk()->viewData('results');
+
+        $this->assertEqualsCanonicalizing(['SO-10-01', 'SO1001'], $direct['pushes']->pluck('order_number')->all());
+        $this->assertSame(['SO-10-01'], $direct['ignored']->pluck('order_number')->all());
+        $this->assertEqualsCanonicalizing(['SO-10-01', 'SO1001'], $reverse['pushes']->pluck('order_number')->all());
+        $this->assertSame('1001', $ignored->fresh()?->order_number_digits);
+    }
 }
