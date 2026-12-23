@@ -68,4 +68,51 @@ class AlertOnOperationalFailureTest extends TestCase
 
         Notification::assertNothingSent();
     }
+
+    public function test_does_not_alert_when_its_own_queued_alert_job_fails(): void
+    {
+        config(['services.slack.notifications.webhook_url' => 'https://hooks.slack.com/services/test']);
+        Notification::fake();
+
+        (new AlertOnOperationalFailure)->handle(new JobFailed('redis', $this->failedJob(OperationalAlertNotification::class), new RuntimeException('webhook down')));
+
+        Notification::assertNothingSent();
+    }
+
+    public function test_leaves_failed_queued_notifications_to_the_notification_failed_event(): void
+    {
+        config(['services.slack.notifications.webhook_url' => 'https://hooks.slack.com/services/test']);
+        Notification::fake();
+
+        (new AlertOnOperationalFailure)->handle(new JobFailed('redis', $this->failedJob(AuditFinishedNotification::class), new RuntimeException('webhook rejected')));
+
+        Notification::assertNothingSent();
+    }
+
+    public function test_throttles_repeated_failures_of_the_same_category(): void
+    {
+        config(['services.slack.notifications.webhook_url' => 'https://hooks.slack.com/services/test']);
+        Notification::fake();
+        $listener = new AlertOnOperationalFailure;
+        $fail = fn (string $jobName) => $listener->handle(new JobFailed('redis', $this->failedJob($jobName), new RuntimeException('boom')));
+
+        $fail('App\\Jobs\\RunAuditJob');
+        $fail('App\\Jobs\\RunAuditJob');
+        $fail('App\\Jobs\\SyncOrdersJob');
+
+        Notification::assertSentOnDemandTimes(OperationalAlertNotification::class, 2);
+
+        $this->travel(11)->minutes();
+        $fail('App\\Jobs\\RunAuditJob');
+
+        Notification::assertSentOnDemandTimes(OperationalAlertNotification::class, 3);
+    }
+
+    private function failedJob(string $resolvedName): Job
+    {
+        $job = Mockery::mock(Job::class);
+        $job->shouldReceive('resolveName')->andReturn($resolvedName);
+
+        return $job;
+    }
 }
