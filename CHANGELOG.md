@@ -10,6 +10,7 @@ All notable changes to this project are documented here. Versions match the git 
 
 ### Added
 
+- **MCP archive freshness.** The archive refresh status tool reports the oldest and newest last-observed timestamps for accessible catalog and current Klaviyo authorization records, helping operators evaluate freshness during the local archive pilot. [MCP local data operating guide](docs/mcp-local-data-roadmap.md).
 - **Financial finding reviews.** Operators can mark individual Sales to Payments Reconciliation findings as reviewed. A changed evidence fingerprint makes the finding open on a subsequent run. [Shopify discussion on reconciling returns](https://community.shopify.com/c/accounting-and-taxes/anyone-else-notice-that-the-new-returns-system-breaks-all-of/m-p/2497084).
 - **Financial event period.** Review up to 31 store-local days by event date. Accessible order candidates, Shopify Payments balance movements, and payouts have separate coverage and currency totals. Shopify Payments events are discovered independently of order creation dates. Verify coverage on a live store. [Shopify Payments date filters](https://shopify.dev/docs/api/admin-graphql/2026-07/objects/ShopifyPaymentsAccount).
 - **Packaging recipes.** Set material quantities per package type and estimate usage from confirmed, unambiguous single-package label links. The stock ledger continues to show confirmed movements. [ShipStation packaging inventory request](https://community.shipstation.com/ideas/add-inventory-tracking-for-packaging-materials-4540/index2.html).

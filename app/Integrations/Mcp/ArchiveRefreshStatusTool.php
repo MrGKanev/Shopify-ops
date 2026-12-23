@@ -2,9 +2,10 @@
 
 namespace App\Integrations\Mcp;
 
-use App\Models\McpCatalogObservation;
-use App\Models\McpKlaviyoObservation;
 use App\Models\Store;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
@@ -21,25 +22,50 @@ class ArchiveRefreshStatusTool extends StoreTool
 
         $connections = $store->mcpConnections()->where('user_id', $token->user_id);
         $shop = (string) $store->shopify_store;
-        $catalogCount = $catalog->enabled($shop) ? McpCatalogObservation::query()
+        $catalogStats = $catalog->enabled($shop) ? $this->observationStats(DB::table('mcp_catalog_observations')
             ->whereIn('mcp_connection_id', (clone $connections)->where('provider', 'shopify_catalog')->select('id'))
-            ->where('shop', $shop)->count() : 0;
+            ->where('shop', $shop)) : $this->emptyObservationStats();
         $klaviyo = (clone $connections)->where('provider', 'klaviyo')->first();
         $authorization = $klaviyo?->credentials['authorization_id'] ?? null;
-        $klaviyoCount = is_string($authorization) && $authorization !== '' ? McpKlaviyoObservation::query()
-            ->where('mcp_connection_id', $klaviyo->id)->where('authorization_id', $authorization)->count() : 0;
+        $klaviyoStats = is_string($authorization) && $authorization !== '' ? $this->observationStats(DB::table('mcp_klaviyo_observations')
+            ->where('mcp_connection_id', $klaviyo->id)->where('authorization_id', $authorization)) : $this->emptyObservationStats();
         $profiles = $this->profiles($states, $store, $token->user_id);
 
         return Response::json([
             'profiles' => $profiles,
             'coverage' => [
-                'catalog_observations' => $catalogCount,
-                'klaviyo_observations' => $klaviyoCount,
+                'catalog_observations' => $catalogStats['count'],
+                'klaviyo_observations' => $klaviyoStats['count'],
                 'configured_profiles' => count($profiles),
                 'profiles_without_success' => count(array_filter($profiles, fn (array $profile): bool => ! isset($profile['last_success_at']))),
                 'profiles_with_pending_pages' => count(array_filter($profiles, fn (array $profile): bool => $profile['has_pending_page'])),
             ],
+            'observation_freshness' => [
+                'catalog' => ['oldest_observed_at' => $catalogStats['oldest'], 'newest_observed_at' => $catalogStats['newest']],
+                'klaviyo' => ['oldest_observed_at' => $klaviyoStats['oldest'], 'newest_observed_at' => $klaviyoStats['newest']],
+            ],
         ]);
+    }
+
+    /** @return array{count: int, oldest: ?string, newest: ?string} */
+    private function observationStats(Builder $query): array
+    {
+        $row = $query->selectRaw('count(*) as total, min(observed_at) as oldest, max(observed_at) as newest')->first();
+        if ($row === null) {
+            throw new \LogicException('The archive observation aggregate returned no row.');
+        }
+
+        return [
+            'count' => (int) $row->total,
+            'oldest' => $row->oldest === null ? null : CarbonImmutable::parse($row->oldest, 'UTC')->toIso8601String(),
+            'newest' => $row->newest === null ? null : CarbonImmutable::parse($row->newest, 'UTC')->toIso8601String(),
+        ];
+    }
+
+    /** @return array{count: int, oldest: null, newest: null} */
+    private function emptyObservationStats(): array
+    {
+        return ['count' => 0, 'oldest' => null, 'newest' => null];
     }
 
     /** @return list<array<string,mixed>> */

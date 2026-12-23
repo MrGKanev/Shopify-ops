@@ -30,6 +30,62 @@ class McpClientTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_archive_status_reports_freshness_only_for_accessible_current_observations(): void
+    {
+        Http::preventStrayRequests();
+        [$operator, $store] = $this->userWithStore(true, ['shopify_store' => 'example']);
+        $catalog = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
+        $klaviyo = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'klaviyo', 'credentials' => ['authorization_id' => 'current']]);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_freshness')]);
+        config(['services.shopify.catalog_archive_stores' => 'example']);
+        foreach (['2026-12-01 10:00:00', '2026-12-05 10:00:00'] as $date) {
+            McpCatalogObservation::factory()->create(['mcp_connection_id' => $catalog->id, 'shop' => 'example', 'observed_at' => $date]);
+        }
+        McpCatalogObservation::factory()->create(['mcp_connection_id' => $catalog->id, 'shop' => 'other', 'observed_at' => '2025-01-01 00:00:00']);
+        McpCatalogObservation::factory()->create(['shop' => 'example', 'observed_at' => '2027-01-01 00:00:00']);
+        foreach ([['current', '2026-12-03 12:00:00'], ['old', '2025-01-01 00:00:00']] as [$authorization, $date]) {
+            McpKlaviyoObservation::create([
+                'mcp_connection_id' => $klaviyo->id, 'authorization_id' => $authorization, 'tool' => 'get_flow_report',
+                'scope_hash' => hash('sha256', $authorization), 'version_hash' => hash('sha256', $date), 'summary' => [],
+                'first_observed_at' => $date, 'observed_at' => $date,
+            ]);
+        }
+
+        $response = $this->withToken('ops_freshness')->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => ['name' => 'archive-refresh-status-tool', 'arguments' => []],
+        ])->assertOk()->assertJsonPath('result.isError', false);
+
+        $status = json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(2, $status['coverage']['catalog_observations']);
+        $this->assertSame(1, $status['coverage']['klaviyo_observations']);
+        $this->assertSame([
+            'catalog' => ['oldest_observed_at' => '2026-12-01T10:00:00+00:00', 'newest_observed_at' => '2026-12-05T10:00:00+00:00'],
+            'klaviyo' => ['oldest_observed_at' => '2026-12-03T12:00:00+00:00', 'newest_observed_at' => '2026-12-03T12:00:00+00:00'],
+        ], $status['observation_freshness']);
+    }
+
+    public function test_archive_status_does_not_expose_disabled_catalog_or_empty_klaviyo_freshness(): void
+    {
+        [$operator, $store] = $this->userWithStore(true, ['shopify_store' => 'example']);
+        $catalog = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
+        McpCatalogObservation::factory()->create(['mcp_connection_id' => $catalog->id, 'shop' => 'example']);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_empty_freshness')]);
+        config(['services.shopify.catalog_archive_stores' => '']);
+
+        $response = $this->withToken('ops_empty_freshness')->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => ['name' => 'archive-refresh-status-tool', 'arguments' => []],
+        ])->assertOk()->assertJsonPath('result.isError', false);
+
+        $status = json_decode($response->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame([
+            'catalog' => ['oldest_observed_at' => null, 'newest_observed_at' => null],
+            'klaviyo' => ['oldest_observed_at' => null, 'newest_observed_at' => null],
+        ], $status['observation_freshness']);
+        $this->assertSame(0, $status['coverage']['catalog_observations']);
+    }
+
     public function test_catalog_tools_require_an_exact_one_time_preview_before_execution(): void
     {
         [$operator, $store] = $this->userWithStore(true, ['shopify_store' => 'example']);

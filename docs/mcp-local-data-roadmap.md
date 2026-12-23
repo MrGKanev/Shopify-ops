@@ -13,7 +13,7 @@
 
 | Command | Purpose |
 | --- | --- |
-| `php artisan mcp:refresh-archive --status` | Shows configured profile status and the last successful run. The `archive-refresh-status-tool` also shows recent attempts, pending pages, and the number of observations the operator can access. |
+| `php artisan mcp:refresh-archive --status` | Shows configured profile status and the last successful run. The `archive-refresh-status-tool` also shows recent attempts, pending pages, and the number of observations the operator can access. Its `observation_freshness` gives the oldest and newest last-observed timestamps for accessible catalog and current Klaviyo authorization records, or null when none are accessible. These bounds do not establish completeness or that all records are current. |
 | `php artisan mcp:refresh-archive --backfill=0` | Restarts profile 0. Subsequent pages resume on the configured schedule. |
 | `php artisan mcp:refresh-archive --reindex` | Populates the SKU and variant ID index for existing observations. |
 | `php artisan mcp:refresh-archive --preview-retention` | Counts records directly eligible for deletion and separately counts additional catalog transitions that would be deleted along with their observations. |
