@@ -88,7 +88,7 @@ class IntegrationThrottleTest extends TestCase
         $this->freezeTime();
         Sleep::fake(syncWithCarbon: true);
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($this->response(100, 0, 50))]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($this->response(100, 0, 50))]);
         $store = $this->store();
         (new ShopifyGraphqlTransport)->graphql($store, 'query { shop { name } }');
         (new ShopifyGraphqlTransport)->graphql($store, 'query { shop { name } }');
@@ -102,8 +102,8 @@ class IntegrationThrottleTest extends TestCase
         Sleep::fake();
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($this->response(100, 0, 50)),
-            'https://other.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => []]),
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($this->response(100, 0, 50)),
+            'https://other.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => []]),
         ]);
         $transport = new ShopifyGraphqlTransport;
         $transport->graphql($this->store(), 'query { shop { name } }');
@@ -120,7 +120,7 @@ class IntegrationThrottleTest extends TestCase
         $throttled = $this->response(100, 0, 50);
         unset($throttled['data']);
         $throttled['errors'] = [['message' => 'Throttled', 'extensions' => ['code' => 'THROTTLED']]];
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()->push($throttled)->push(['data' => ['shop' => ['name' => 'Acme']]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()->push($throttled)->push(['data' => ['shop' => ['name' => 'Acme']]])]);
         $result = (new ShopifyGraphqlTransport)->graphql($this->store(), 'query { shop { name } }');
         $this->assertSame('Acme', $result['data']['shop']['name']);
         Sleep::assertSequence([Sleep::for(2)->seconds()]);
@@ -131,7 +131,7 @@ class IntegrationThrottleTest extends TestCase
     {
         Sleep::fake();
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['errors' => [['extensions' => ['code' => 'THROTTLED']]]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['errors' => [['extensions' => ['code' => 'THROTTLED']]]])]);
         try {
             (new ShopifyGraphqlTransport)->graphql($this->store(), 'query { shop { name } }');
             $this->fail('Exhausted retries must surface rate limiting.');
@@ -145,7 +145,7 @@ class IntegrationThrottleTest extends TestCase
     public function test_other_graphql_errors_and_partial_data_are_never_retried(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['shop' => null], 'errors' => [['extensions' => ['code' => 'THROTTLED']]]])]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => ['shop' => null], 'errors' => [['extensions' => ['code' => 'THROTTLED']]]])]);
         try {
             (new ShopifyGraphqlTransport)->graphql($this->store(), 'mutation { example }');
             $this->fail('Partial mutation execution must not be retried.');
@@ -203,7 +203,7 @@ class IntegrationThrottleTest extends TestCase
     {
         Sleep::fake();
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
             ->push(['errors' => [['extensions' => ['code' => 'THROTTLED']]]])
             ->push(['data' => ['example' => ['id' => '1']]])]);
         $result = (new ShopifyGraphqlTransport)->graphql($this->store(), 'mutation { example }');
@@ -215,7 +215,7 @@ class IntegrationThrottleTest extends TestCase
     public function test_mixed_graphql_errors_are_not_retried(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['errors' => [
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['errors' => [
             ['extensions' => ['code' => 'THROTTLED']], ['extensions' => ['code' => 'ACCESS_DENIED']],
         ]])]);
         try {

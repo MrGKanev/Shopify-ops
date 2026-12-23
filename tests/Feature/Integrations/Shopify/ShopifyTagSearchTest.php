@@ -15,7 +15,7 @@ class ShopifyTagSearchTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
                 ->push($this->response([['node' => $this->node(2, '#1002', ['VIP "Plus"'])]], true, 'next'))
                 ->push($this->response([['node' => $this->node(1, '#1001', ['VIP "Plus"'])]], false, null)),
         ]);
@@ -35,7 +35,7 @@ class ShopifyTagSearchTest extends TestCase
     public function test_date_bounds_follow_the_shop_timezone_including_daylight_saving(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($this->response([], false, null))]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($this->response([], false, null))]);
         $store = new Store(['shopify_store' => 'acme', 'shopify_access_token' => 'token', 'shopify_timezone' => 'Europe/Sofia']);
 
         $this->client()->searchOrdersByTag($store, 'vip', '2026-10-24', '2026-10-25');
@@ -56,7 +56,7 @@ class ShopifyTagSearchTest extends TestCase
     {
         Http::preventStrayRequests();
         $count = 0;
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => function () use (&$count): mixed {
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => function () use (&$count): mixed {
             $count++;
 
             return Http::response($this->response([], true, 'cursor-'.$count));
@@ -72,7 +72,7 @@ class ShopifyTagSearchTest extends TestCase
     public function test_rejects_a_malformed_order_node(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($this->response([['node' => 'bad']], false, null))]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($this->response([['node' => 'bad']], false, null))]);
 
         $this->expectException(ShopifyGraphqlException::class);
 

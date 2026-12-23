@@ -283,7 +283,7 @@ class BuildRemediationPlan
     /** @param array<string, mixed> $order */
     private function requireShippable(array $order, bool $allowFulfilled = false): void
     {
-        if (! empty($order['cancelled_at']) || ($order['financial_status'] ?? '') !== 'paid' || (! $allowFulfilled && ($order['fulfillment_status'] ?? '') === 'fulfilled')) {
+        if (! empty($order['cancelled_at']) || ($order['financial_status'] ?? '') !== 'paid' || ($order['fulfillment_status'] ?? '') === 'fulfillment_not_required' || (! $allowFulfilled && ($order['fulfillment_status'] ?? '') === 'fulfilled')) {
             throw new RemediationUnavailable('A paid, non-cancelled Shopify order with eligible fulfillment status is required.');
         }
     }

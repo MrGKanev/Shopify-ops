@@ -279,7 +279,7 @@ class OrderRemediationTest extends TestCase
         $run = $store->remediationRuns()->latest('id')->first();
         Http::swap(new Factory);
         Http::preventStrayRequests();
-        Http::fake(['https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['tagsRemove' => ['node' => null, 'userErrors' => [['field' => ['id'], 'message' => 'Access denied secret-token']]]]])]);
+        Http::fake(['https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => ['tagsRemove' => ['node' => null, 'userErrors' => [['field' => ['id'], 'message' => 'Access denied secret-token']]]]])]);
         $this->post(route('orders.remediation.store'), ['group_uuid' => $run->group_uuid, 'confirmed' => '1']);
         $this->assertSame('failed', $run->fresh()->status);
         $this->assertStringNotContainsString('secret-token', $run->fresh()->result_message);
@@ -357,7 +357,7 @@ class OrderRemediationTest extends TestCase
         Http::fake([
             'https://ssapi.shipstation.com/orders/77' => Http::response($ss),
             'https://ssapi.shipstation.com/orders/holduntil' => Http::response(['success' => false]),
-            'https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            'https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
                 ->push(['data' => ['order' => ['fulfillmentOrders' => ['nodes' => [['id' => 'gid://shopify/FulfillmentOrder/2', 'status' => 'OPEN', 'supportedActions' => [['action' => 'HOLD'], ['action' => 'RELEASE_HOLD'], ['action' => 'CREATE_FULFILLMENT']], 'fulfillmentHolds' => [], 'lineItems' => ['nodes' => [['id' => 'gid://shopify/FulfillmentOrderLineItem/21', 'remainingQuantity' => 2, 'lineItem' => ['id' => 'gid://shopify/LineItem/11', 'sku' => 'SKU1']]], 'pageInfo' => ['hasNextPage' => false]]]], 'pageInfo' => ['hasNextPage' => false]]]]])
                 ->push(['data' => ['fulfillmentOrderHold' => ['fulfillmentOrder' => ['id' => 'gid://shopify/FulfillmentOrder/2'], 'userErrors' => []]]]),
         ]);
@@ -420,7 +420,7 @@ class OrderRemediationTest extends TestCase
                 return Http::response(['shipments' => [['shipmentId' => 44, 'orderId' => 77, 'trackingNumber' => 'TRACK1', 'voided' => $voidedShipment, 'shipmentItems' => $ss['items'] ?? []]], 'pages' => 1]);
             },
             'https://ssapi.shipstation.com/stores/refreshstore*' => Http::response(['success' => true]),
-            'https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-07/graphql.json' => function (Request $request) use (&$order, &$holds): PromiseInterface {
+            'https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-10/graphql.json' => function (Request $request) use (&$order, &$holds): PromiseInterface {
                 $query = $request['query'];
                 if (str_contains($query, 'query RemediationFulfillmentOrders')) {
                     return Http::response(['data' => ['order' => ['id' => 'gid://shopify/Order/1', 'fulfillmentOrders' => ['nodes' => [['id' => 'gid://shopify/FulfillmentOrder/2', 'status' => 'OPEN', 'supportedActions' => [['action' => 'HOLD'], ['action' => 'RELEASE_HOLD'], ['action' => 'CREATE_FULFILLMENT']], 'fulfillmentHolds' => $holds, 'lineItems' => ['nodes' => [['id' => 'gid://shopify/FulfillmentOrderLineItem/21', 'remainingQuantity' => 2, 'lineItem' => ['id' => 'gid://shopify/LineItem/11', 'sku' => 'SKU1']]], 'pageInfo' => ['hasNextPage' => false]]]], 'pageInfo' => ['hasNextPage' => false]]]]]);

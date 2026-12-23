@@ -112,7 +112,7 @@ class ShopifyReturnsTest extends TestCase
 
     private function url(Store $store): string
     {
-        return 'https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-07/graphql.json';
+        return 'https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-10/graphql.json';
     }
 
     /** @return array<string, mixed> */

@@ -13,7 +13,7 @@ class ShopifyInventoryAgingCandidatesTest extends TestCase
     public function test_fetches_active_inventory_and_paid_orders_with_complete_line_items(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
             ->push(['data' => ['products' => ['edges' => [['node' => $this->product()]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])
             ->push(['data' => ['orders' => ['edges' => [['node' => $this->order(true, 'more')]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])
             ->push(['data' => ['order' => ['lineItems' => ['nodes' => [['id' => 'gid://shopify/LineItem/2', 'sku' => 'AGE-1', 'quantity' => 2]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]]])]);
@@ -34,7 +34,7 @@ class ShopifyInventoryAgingCandidatesTest extends TestCase
     public function test_rejects_malformed_order_edges(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
             ->push(['data' => ['products' => ['edges' => [], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])
             ->push(['data' => ['orders' => ['edges' => [['node' => null]], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]])]);
 

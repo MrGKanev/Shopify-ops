@@ -19,7 +19,7 @@ class OrderLookupFailureTest extends TestCase
             'shipstation_api_secret' => null,
         ]);
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($this->shopifyResponse()),
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($this->shopifyResponse()),
         ]);
 
         $response = $this->actingAs($user)
@@ -38,7 +38,7 @@ class OrderLookupFailureTest extends TestCase
         Http::preventStrayRequests();
         [$user, $store] = $this->makeUserAndStore();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'message' => 'private upstream details',
             ], 500),
         ]);

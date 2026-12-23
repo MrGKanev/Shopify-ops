@@ -173,6 +173,15 @@ class ShopifyOrderNormalizerTest extends TestCase
         ], $order);
     }
 
+    public function test_maps_display_fulfillment_statuses_including_fulfillment_not_required(): void
+    {
+        $normalizer = new ShopifyOrderNormalizer;
+
+        $this->assertSame('fulfillment_not_required', $normalizer->normalize(['displayFulfillmentStatus' => 'FULFILLMENT_NOT_REQUIRED'])['fulfillment_status']);
+        $this->assertNull($normalizer->normalize(['displayFulfillmentStatus' => 'UNFULFILLED'])['fulfillment_status']);
+        $this->assertSame('partial', $normalizer->normalize(['displayFulfillmentStatus' => 'PARTIALLY_FULFILLED'])['fulfillment_status']);
+    }
+
     public function test_preserves_legacy_defaults_for_incomplete_components(): void
     {
         $order = (new ShopifyOrderNormalizer)->normalize([

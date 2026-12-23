@@ -262,7 +262,7 @@ class OrderChannelComparator
         $shopifyFinancial = (string) ($shopifyOrder['financial_status'] ?? '');
         $shipStationStatus = (string) ($shipStationOrder['status'] ?? '');
 
-        if ($shipStationStatus === 'shipped' && $shopifyFulfillment !== 'fulfilled') {
+        if ($shipStationStatus === 'shipped' && ! in_array($shopifyFulfillment, ['fulfilled', 'fulfillment_not_required'], true)) {
             $warnings[] = [
                 'code' => 'shipstation_shipped_shopify_unfulfilled',
                 'severity' => 'danger',

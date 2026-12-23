@@ -17,7 +17,7 @@ class ShopifyOrderEventsClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['order' => ['events' => [
                     'pageInfo' => ['hasNextPage' => false, 'endCursor' => null],
                     'edges' => [[
@@ -41,7 +41,7 @@ class ShopifyOrderEventsClientTest extends TestCase
         $this->assertSame('confirmed', $events[0]['action']);
         $this->assertSame(123, $events[0]['subject_id']);
         $this->assertSame('Order confirmed', $events[0]['message']);
-        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://acme.myshopify.com/admin/api/2026-07/graphql.json'
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://acme.myshopify.com/admin/api/2026-10/graphql.json'
             && $request['variables'] === ['id' => 'gid://shopify/Order/123', 'after' => null]
             && str_contains((string) $request['query'], 'events(first: 250, sortKey: CREATED_AT, reverse: true, after: $after)')
             && str_contains((string) $request['query'], '... on BasicEvent'));
@@ -64,7 +64,7 @@ class ShopifyOrderEventsClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
                 ->push(['data' => ['order' => ['events' => [
                     'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'event-cursor-1'],
                     'edges' => [['node' => [
@@ -101,7 +101,7 @@ class ShopifyOrderEventsClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['order' => null],
             ]),
         ]);
@@ -116,7 +116,7 @@ class ShopifyOrderEventsClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['order' => []],
             ]),
         ]);
@@ -135,7 +135,7 @@ class ShopifyOrderEventsClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['order' => ['events' => [
                     'pageInfo' => ['hasNextPage' => false, 'endCursor' => null],
                     'edges' => [['unexpected' => []]],
@@ -157,7 +157,7 @@ class ShopifyOrderEventsClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['order' => ['events' => [
                     'pageInfo' => ['hasNextPage' => true, 'endCursor' => null],
                     'edges' => [],
@@ -179,7 +179,7 @@ class ShopifyOrderEventsClientTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::sequence()
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::sequence()
                 ->push(['data' => ['order' => ['events' => [
                     'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'stuck-cursor'],
                     'edges' => [],

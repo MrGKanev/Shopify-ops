@@ -85,7 +85,7 @@ class DetectOrderWebhookIssues
         $createdAt = $this->date($order['created_at'] ?? null);
 
         return $createdAt !== null && $createdAt->between(now()->subDays(7), now())
-            && empty($order['cancelled_at']) && ($order['fulfillment_status'] ?? null) !== 'fulfilled';
+            && empty($order['cancelled_at']) && ! in_array($order['fulfillment_status'] ?? null, ['fulfilled', 'fulfillment_not_required'], true);
     }
 
     private function normalize(mixed $value): string

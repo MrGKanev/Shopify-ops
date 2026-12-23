@@ -23,7 +23,7 @@ class WebhookEventFactory extends Factory
             'webhook_id' => fake()->unique()->uuid(),
             'topic' => 'orders/updated',
             'shop_domain' => 'acme.myshopify.com',
-            'api_version' => '2026-07',
+            'api_version' => '2026-10',
             'subject_id' => (string) fake()->numberBetween(1000, 9999),
             'status' => 'received',
             'payload' => ['id' => fake()->numberBetween(1000, 9999)],

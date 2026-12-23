@@ -27,7 +27,7 @@ class ShopifyGraphqlTransport implements ShopifyTransport
     use ConfiguresIntegrationRequests;
     use RetriesTransientRequests;
 
-    public const API_VERSION = '2026-07';
+    public const API_VERSION = '2026-10';
 
     private string $lastResponseApiVersion = '';
 

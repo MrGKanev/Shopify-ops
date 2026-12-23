@@ -144,7 +144,7 @@ class ShopifyWebhookControllerTest extends TestCase
             'HTTP_X_SHOPIFY_SHOP_DOMAIN' => 'acme.myshopify.com',
             'HTTP_X_SHOPIFY_WEBHOOK_ID' => 'webhook-123',
             'HTTP_X_SHOPIFY_TOPIC' => 'orders/updated',
-            'HTTP_X_SHOPIFY_API_VERSION' => '2026-07',
+            'HTTP_X_SHOPIFY_API_VERSION' => '2026-10',
         ];
     }
 }

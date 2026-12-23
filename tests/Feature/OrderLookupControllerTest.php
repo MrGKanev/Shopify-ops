@@ -86,7 +86,7 @@ class OrderLookupControllerTest extends TestCase
         Http::preventStrayRequests();
         [$user, $store] = $this->makeUserAndStore();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($this->shopifyResponse()),
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($this->shopifyResponse()),
             'https://ssapi.shipstation.com/orders*' => Http::response([
                 'orders' => [[
                     'orderId' => 42,
@@ -124,7 +124,7 @@ class OrderLookupControllerTest extends TestCase
             ->assertSee('<script>alert("tracking")</script>')
             ->assertDontSee('<script>alert("tracking")</script>', false);
         Http::assertSentCount(3);
-        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://acme.myshopify.com/admin/api/2026-07/graphql.json'
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://acme.myshopify.com/admin/api/2026-10/graphql.json'
             && $request->hasHeader('X-Shopify-Access-Token', 'shopify-active-token'));
         Http::assertSent(fn (Request $request): bool => $request->hasHeader(
             'Authorization',
@@ -137,7 +137,7 @@ class OrderLookupControllerTest extends TestCase
         Http::preventStrayRequests();
         [$user, $store] = $this->makeUserAndStore();
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response([
                 'data' => ['orders' => ['edges' => [['node' => [
                     'id' => 'gid://shopify/Order/1',
                     'legacyResourceId' => '1',
@@ -191,7 +191,7 @@ class OrderLookupControllerTest extends TestCase
         ]);
         $user->stores()->attach([$otherStore->getKey(), $activeStore->getKey()]);
         Http::fake([
-            'https://selected.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($this->shopifyResponse()),
+            'https://selected.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($this->shopifyResponse()),
         ]);
 
         $response = $this->actingAs($user)
@@ -200,8 +200,22 @@ class OrderLookupControllerTest extends TestCase
 
         $response->assertOk();
         Http::assertSentCount(1);
-        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://selected.myshopify.com/admin/api/2026-07/graphql.json'
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://selected.myshopify.com/admin/api/2026-10/graphql.json'
             && $request->hasHeader('X-Shopify-Access-Token', 'selected-token'));
+    }
+
+    public function test_lookup_shows_the_bulgarian_label_for_orders_that_do_not_require_fulfillment(): void
+    {
+        Http::preventStrayRequests();
+        app()->setLocale('bg');
+        [$user, $store] = $this->makeUserAndStore(['shipstation_api_key' => null, 'shipstation_api_secret' => null]);
+        $shopify = $this->shopifyResponse();
+        $shopify['data']['orders']['edges'][0]['node']['displayFulfillmentStatus'] = 'FULFILLMENT_NOT_REQUIRED';
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($shopify)]);
+
+        $this->actingAs($user)->withSession(['active_store_id' => $store->getKey()])
+            ->get(route('orders.lookup', ['order_number' => '65075']))
+            ->assertOk()->assertSeeText('Не изисква изпълнение')->assertDontSeeText('fulfillment_not_required');
     }
 
     public function test_lookup_explains_when_shipstation_is_not_configured(): void
@@ -212,7 +226,7 @@ class OrderLookupControllerTest extends TestCase
             'shipstation_api_secret' => null,
         ]);
         Http::fake([
-            'https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($this->shopifyResponse()),
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($this->shopifyResponse()),
         ]);
 
         $response = $this->actingAs($user)

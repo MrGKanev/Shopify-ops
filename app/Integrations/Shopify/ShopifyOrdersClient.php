@@ -163,7 +163,7 @@ class ShopifyOrdersClient implements ShopifyOrders
     /** @return array{orders: list<array<string, mixed>>, pages: int, truncated: bool} */
     public function highValueOrderCandidates(Store $store, string $startDate, string $endDate): array
     {
-        return $this->connections->orderNodes($store, 'HighValueOrderCandidates', OrderSearch::anyStatus()->paidOrPartiallyPaid()->unfulfilledOrPartial()->createdBetween($store, $startDate, $endDate));
+        return $this->connections->orderNodes($store, 'HighValueOrderCandidates', OrderSearch::anyStatus()->paidOrPartiallyPaid()->unfulfilledOrPartial()->createdBetween($store, $startDate, $endDate), map: $this->stillToFulfill(...));
     }
 
     /** @return array{orders: list<array<string, mixed>>, pages: int, truncated: bool} */
@@ -189,10 +189,14 @@ class ShopifyOrdersClient implements ShopifyOrders
     {
         $search = $this->connections->paidOrdersCreated($store, $startDate, $endDate);
 
-        return $this->connections->orderNodes($store, 'AddressCheckCandidates', $unfulfilledOnly ? $search->unfulfilled() : $search, map: fn (array $node): array => [
-            ...$this->orderNormalizer->normalize($node),
-            'shipping_lines' => $this->connections->listOfArrays($node['shippingLines']['nodes'] ?? [], 'Shopify address check returned invalid shipping lines.'),
-        ]);
+        return $this->connections->orderNodes($store, 'AddressCheckCandidates', $unfulfilledOnly ? $search->unfulfilled() : $search, map: function (array $node) use ($unfulfilledOnly): ?array {
+            $order = $unfulfilledOnly ? $this->stillToFulfill($node) : $this->orderNormalizer->normalize($node);
+
+            return $order === null ? null : [
+                ...$order,
+                'shipping_lines' => $this->connections->listOfArrays($node['shippingLines']['nodes'] ?? [], 'Shopify address check returned invalid shipping lines.'),
+            ];
+        });
     }
 
     /** @return array{orders: list<array<string, mixed>>, pages: int, truncated: bool} */
@@ -346,7 +350,20 @@ class ShopifyOrdersClient implements ShopifyOrders
     /** @return array{orders: list<array<string, mixed>>, pages: int, truncated: bool} */
     public function noteFlagCandidates(Store $store, string $startDate, string $endDate): array
     {
-        return $this->connections->orderNodes($store, 'NoteFlagCandidates', OrderSearch::anyStatus()->paid()->unfulfilled()->createdBetween($store, $startDate, $endDate));
+        return $this->connections->orderNodes($store, 'NoteFlagCandidates', OrderSearch::anyStatus()->paid()->unfulfilled()->createdBetween($store, $startDate, $endDate), map: $this->stillToFulfill(...));
+    }
+
+    /**
+     * Normalizes an order from an unfulfilled search, dropping orders Shopify reports as not requiring fulfillment (API 2026-10+).
+     *
+     * @param  array<string, mixed>  $node
+     * @return array<string, mixed>|null
+     */
+    private function stillToFulfill(array $node): ?array
+    {
+        $order = $this->orderNormalizer->normalize($node);
+
+        return $order['fulfillment_status'] === 'fulfillment_not_required' ? null : $order;
     }
 
     /** @return array{orders: list<array<string, mixed>>, scopes: list<string>, pages: int, truncated: bool} */

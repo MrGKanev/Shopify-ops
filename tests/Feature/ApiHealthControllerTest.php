@@ -56,8 +56,8 @@ class ApiHealthControllerTest extends TestCase
             'shop_name' => '<script>Shop</script>',
             'timezone' => 'Europe/Sofia',
             'scopes' => ['read_orders'],
-            'requested_version' => '2026-07',
-            'returned_version' => '2026-07',
+            'requested_version' => '2026-10',
+            'returned_version' => '2026-10',
         ]);
         $shipStation = ShipStationFixtures::bindClient(1, $store);
         $shipStation->shouldReceive('healthCheck')->once();
@@ -77,7 +77,7 @@ class ApiHealthControllerTest extends TestCase
             'shop_name' => 'Example Shop',
             'timezone' => '',
             'scopes' => ['read_orders', 'read_fulfillments'],
-            'requested_version' => '2026-07',
+            'requested_version' => '2026-10',
             'returned_version' => '2026-04',
         ]);
         $shipStation = ShipStationFixtures::bindClient(1);
@@ -86,7 +86,7 @@ class ApiHealthControllerTest extends TestCase
 
         $this->actingAs($admin)->post(route('admin.api-health.check'))->assertOk()
             ->assertSeeText('Shopify served a different API version than requested')
-            ->assertSeeText('Requested API version')->assertSeeText('2026-07')
+            ->assertSeeText('Requested API version')->assertSeeText('2026-10')
             ->assertSeeText('Returned API version')->assertSeeText('2026-04');
     }
 

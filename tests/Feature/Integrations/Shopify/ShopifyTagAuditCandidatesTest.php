@@ -14,7 +14,7 @@ class ShopifyTagAuditCandidatesTest extends TestCase
     public function test_uses_date_variables_minimal_fields_and_returns_pagination_metadata(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($this->response([
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($this->response([
             ['node' => ['name' => '#1001', 'createdAt' => '2026-09-01T10:00:00Z', 'tags' => ['VIP']]],
         ], false, null))]);
 
@@ -32,7 +32,7 @@ class ShopifyTagAuditCandidatesTest extends TestCase
     {
         Http::preventStrayRequests();
         $count = 0;
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => function () use (&$count): mixed {
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => function () use (&$count): mixed {
             $count++;
 
             return Http::response($this->response([], true, 'cursor-'.$count));
@@ -48,7 +48,7 @@ class ShopifyTagAuditCandidatesTest extends TestCase
     public function test_rejects_a_malformed_order_node(): void
     {
         Http::preventStrayRequests();
-        Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response($this->response([['node' => 'bad']], false, null))]);
+        Http::fake(['https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response($this->response([['node' => 'bad']], false, null))]);
         $this->expectException(ShopifyGraphqlException::class);
 
         $this->client()->tagAuditCandidates($this->store(), '2026-09-01', '2026-09-06');

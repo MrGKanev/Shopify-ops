@@ -15,8 +15,8 @@ class ShopifyTransportStoreIsolationTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://alpha.myshopify.com/admin/api/2026-07/webhooks.json' => Http::response(['store' => 'alpha']),
-            'https://beta.myshopify.com/admin/api/2026-07/webhooks.json' => Http::response(['store' => 'beta']),
+            'https://alpha.myshopify.com/admin/api/2026-10/webhooks.json' => Http::response(['store' => 'alpha']),
+            'https://beta.myshopify.com/admin/api/2026-10/webhooks.json' => Http::response(['store' => 'beta']),
         ]);
         $transport = app(ShopifyTransport::class);
         $alpha = new Store(['shopify_store' => 'alpha', 'shopify_access_token' => 'alpha-token']);

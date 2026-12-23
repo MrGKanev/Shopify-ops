@@ -22,7 +22,7 @@ class ShopifyOrderContributionTest extends TestCase
         $this->travelTo('2026-10-07 12:00:00');
         $store = Store::factory()->make();
         Http::preventStrayRequests();
-        Http::fake(['https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-07/graphql.json' => function (Request $request) {
+        Http::fake(['https://'.$store->shopify_store.'.myshopify.com/admin/api/2026-10/graphql.json' => function (Request $request) {
             $query = $request['query'];
             if (str_contains($query, 'OrderContributionShop')) {
                 return Http::response($this->shop());
