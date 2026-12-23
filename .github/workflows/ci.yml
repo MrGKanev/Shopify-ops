@@ -12,6 +12,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Pulled and started in the background so it overlaps PHP setup and Composer install instead of adding to them.
+      - name: Start Redis for the digest requeue test
+        run: (docker run -d --name redis -p 127.0.0.1:6379:6379 redis:7-alpine > /tmp/redis.log 2>&1 &)
+
       - name: Prepare empty test environment file
         run: touch .env
 
@@ -36,6 +40,19 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --optimize-autoloader
 
+      - name: Wait for Redis
+        run: |
+          for attempt in $(seq 1 30); do
+            if docker exec redis redis-cli ping 2>/dev/null | grep -q PONG; then
+              echo "DIGEST_TEST_REDIS_PORT=6379" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/redis.log
+          echo "::error::Redis did not start; the Redis digest test cannot run."
+          exit 1
+
       - name: Run tests in parallel
         run: composer test
 
@@ -50,7 +67,7 @@ jobs:
         run: composer analyse
 
       - name: Check PHP formatting
-        run: vendor/bin/pint --test
+        run: vendor/bin/pint --test --parallel
 
   frontend:
     runs-on: ubuntu-latest

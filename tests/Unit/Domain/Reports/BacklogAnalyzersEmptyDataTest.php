@@ -6,6 +6,7 @@ use App\Domain\Reports\ShipmentBacklogAnalyzer;
 use App\Domain\Reports\ShippingMarginAnalyzer;
 use App\Domain\Reports\ShopifyBacklogAnalyzer;
 use Carbon\CarbonImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use UnexpectedValueException;
 
@@ -33,17 +34,24 @@ class BacklogAnalyzersEmptyDataTest extends TestCase
         $this->assertSame(8, $result['awaiting']);
     }
 
-    public function test_a_shipstation_backlog_rejects_duplicate_ids_and_unexpected_statuses(): void
+    /** @return array<string, array{list<array<string, mixed>>}> */
+    public static function unconfirmedShipStationBacklogs(): array
     {
-        $analyzer = new ShipmentBacklogAnalyzer;
-        foreach ([[['orderId' => 1, 'orderStatus' => 'awaiting_shipment'], ['orderId' => '1', 'orderStatus' => 'on_hold']], [['orderId' => 1, 'orderStatus' => 'shipped']], [['orderId' => 0, 'orderStatus' => 'on_hold']], [['orderStatus' => 'on_hold']]] as $orders) {
-            try {
-                $analyzer->analyze($orders, CarbonImmutable::parse(self::NOW));
-                $this->fail('Unconfirmed backlog orders must not be counted.');
-            } catch (UnexpectedValueException) {
-            }
-        }
-        $this->addToAssertionCount(1);
+        return [
+            'duplicate order id' => [[['orderId' => 1, 'orderStatus' => 'awaiting_shipment'], ['orderId' => '1', 'orderStatus' => 'on_hold']]],
+            'shipped order' => [[['orderId' => 1, 'orderStatus' => 'shipped']]],
+            'zero order id' => [[['orderId' => 0, 'orderStatus' => 'on_hold']]],
+            'missing order id' => [[['orderStatus' => 'on_hold']]],
+        ];
+    }
+
+    /** @param list<array<string, mixed>> $orders */
+    #[DataProvider('unconfirmedShipStationBacklogs')]
+    public function test_a_shipstation_backlog_rejects_duplicate_ids_and_unexpected_statuses(array $orders): void
+    {
+        $this->expectException(UnexpectedValueException::class);
+
+        (new ShipmentBacklogAnalyzer)->analyze($orders, CarbonImmutable::parse(self::NOW));
     }
 
     public function test_an_empty_shopify_backlog_is_an_explicit_zero(): void

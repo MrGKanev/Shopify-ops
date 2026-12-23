@@ -8,10 +8,12 @@ use App\Domain\Reports\ReturnExceptionAnalyzer;
 use App\Integrations\Shopify\Contracts\ShopifyPayments;
 use App\Integrations\Shopify\ShopifyReturns;
 use App\Models\OperationalIssue;
+use App\Models\ReportRun;
 use App\Models\Store;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\ShopifyFixtures;
 use Tests\TestCase;
@@ -228,8 +230,12 @@ class ReturnExceptionsTest extends TestCase
 
     public function test_viewer_cannot_run_return_scans(): void
     {
+        Queue::fake();
         [$viewer] = $this->userWithStore();
         $this->actingAs($viewer)->post(route('reports.return-rma.store'), ['start_date' => '2026-09-01', 'end_date' => '2026-10-06'])->assertForbidden();
+
+        $this->assertSame(0, ReportRun::query()->count(), 'A forbidden request must not queue a report run.');
+        Queue::assertNothingPushed();
     }
 
     /** @param array<string, mixed> $return */

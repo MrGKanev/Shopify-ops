@@ -95,8 +95,17 @@ class PruneOperationalDataTest extends TestCase
 
     public function test_it_rejects_a_retention_period_below_one_day(): void
     {
-        $this->artisan('ops:prune-data', ['--run-log-days' => 0])->assertExitCode(2);
+        $store = Store::factory()->create();
+        $oldRun = $this->runLog($store, now()->subDays(181));
+        $oldEvent = WebhookEvent::factory()->for($store)->create(['occurred_at' => now()->subDays(31), 'payload' => ['email' => 'buyer@example.com']]);
+
+        $this->artisan('ops:prune-data', ['--run-log-days' => 0])
+            ->expectsOutputToContain('Every retention period must be at least 1 day.')
+            ->assertExitCode(2);
         $this->artisan('ops:prune-data', ['--shipstation-event-days' => 0])->assertExitCode(2);
+
+        $this->assertNotNull($oldRun->fresh(), 'A rejected run must not prune anything.');
+        $this->assertSame(['email' => 'buyer@example.com'], $oldEvent->fresh()->payload);
     }
 
     public function test_it_is_scheduled_daily_off_peak_on_one_server(): void

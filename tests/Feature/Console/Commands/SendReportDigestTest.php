@@ -19,6 +19,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\TestCase;
@@ -321,17 +322,23 @@ class SendReportDigestTest extends TestCase
     {
         if ($driver === 'redis') {
             $port = getenv('DIGEST_TEST_REDIS_PORT');
-            if ($port === false) {
+            if ($port === false || $port === '') {
                 $this->markTestSkipped('Set DIGEST_TEST_REDIS_PORT to an isolated local Redis instance.');
             }
+            $prefix = 'report-digest-test:'.bin2hex(random_bytes(8)).':';
             config([
                 'database.redis.client' => 'predis', 'database.redis.default.url' => null,
-                'database.redis.default.host' => '127.0.0.1', 'database.redis.default.port' => (int) $port,
+                'database.redis.default.host' => getenv('DIGEST_TEST_REDIS_HOST') ?: '127.0.0.1', 'database.redis.default.port' => (int) $port,
                 'database.redis.default.username' => null, 'database.redis.default.password' => null,
                 'database.redis.default.database' => 0,
-                'database.redis.options.prefix' => 'report-digest-test:'.bin2hex(random_bytes(8)).':',
+                'database.redis.options.prefix' => $prefix,
             ]);
             config(['database.redis.horizon' => config('database.redis.default')]);
+            $this->beforeApplicationDestroyed(fn () => Redis::connection()->eval(
+                "for _, key in ipairs(redis.call('keys', ARGV[1])) do redis.call('del', key) end",
+                0,
+                $prefix.'*',
+            ));
         }
         config(['queue.default' => $driver, 'queue.connections.database.after_commit' => true]);
         Notification::fake();

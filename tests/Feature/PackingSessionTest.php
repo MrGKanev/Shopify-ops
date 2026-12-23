@@ -84,6 +84,9 @@ class PackingSessionTest extends TestCase
         [$viewer] = $this->userWithStore();
         $this->actingAs($viewer)->get(route('packing.index'))->assertForbidden();
         $this->post(route('packing.store'), ['order_number' => '1001'])->assertForbidden();
+
+        $this->assertSame(0, $other->fresh()->lines[0]['scanned'], 'A foreign session must not record the scan.');
+        $this->assertSame(1, PackingSession::query()->count(), 'A viewer must not start a packing session.');
     }
 
     public function test_scans_and_verification_from_before_a_restart_cannot_affect_the_new_session(): void

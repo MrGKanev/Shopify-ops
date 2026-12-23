@@ -2,14 +2,18 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Foundation\Events\DiagnosingHealth;
+use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
 class HealthEndpointTest extends TestCase
 {
     public function test_health_endpoint_reports_that_the_application_is_available(): void
     {
-        $response = $this->get('/up');
+        Event::fake([DiagnosingHealth::class]);
 
-        $response->assertOk();
+        $this->get('/up')->assertOk()->assertSeeText('Application up');
+
+        Event::assertDispatched(DiagnosingHealth::class);
     }
 }

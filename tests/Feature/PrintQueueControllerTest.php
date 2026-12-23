@@ -37,5 +37,7 @@ class PrintQueueControllerTest extends TestCase
         $item = $otherStore->printQueueItems()->create(['order_number' => 'ORD-999']);
 
         $this->actingAs($operator)->delete(route('print-queue.destroy', $item))->assertNotFound();
+
+        $this->assertModelExists($item);
     }
 }

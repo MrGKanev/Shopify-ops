@@ -72,6 +72,14 @@
             "@php artisan config:clear --ansi @no_additional_args",
             "@php -d memory_limit=512M artisan test"
         ],
+        "test:coverage": [
+            "@php artisan config:clear --ansi @no_additional_args",
+            "PAO_DISABLE=1 php -d memory_limit=1G artisan test --parallel --coverage-text=coverage/summary.txt --coverage-clover=coverage/clover.xml"
+        ],
+        "test:redis": [
+            "@php artisan config:clear --ansi @no_additional_args",
+            "sh -c 'if [ -n \"$DIGEST_TEST_REDIS_PORT\" ]; then exec php artisan test --filter=test_recovery_after_midnight; fi; container=$(docker run -d --rm -p 127.0.0.1::6379 redis:7-alpine) || exit 1; trap \"docker stop $container >/dev/null\" EXIT; until docker exec $container redis-cli ping >/dev/null 2>&1; do sleep 0.2; done; DIGEST_TEST_REDIS_PORT=$(docker port $container 6379/tcp | head -n 1 | sed \"s/.*://\") php artisan test --filter=test_recovery_after_midnight' @no_additional_args"
+        ],
         "analyse": [
             "@php vendor/bin/phpstan analyse --no-progress --memory-limit=1G"
         ],
