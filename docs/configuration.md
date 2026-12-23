@@ -78,7 +78,7 @@ Set `MAIL_*` during installation (Notifications step) or in `.env`, then configu
 
 - **Off** (default) - never emails.
 - **Immediate** - emails right after that check's own run, once its row/missing count clears the threshold.
-- **Digest** - held for a once-daily rollup email (`reports:email-digest`, scheduled at 08:00 — see `routes/console.php`).
+- **Digest** - held for a once-daily rollup email (`reports:email-digest`, runs hourly and sends at 08:00 in each store's shop timezone — see `routes/console.php`).
 
 Each check can override the recipient; leave it blank to fall back to the store's **default alert email** (also set on the Email Rules page) — one address can cover every tool that doesn't need its own override.
 
