@@ -47,7 +47,7 @@
         </x-card>
 
         @if ($orders->isNotEmpty())
-            <form id="bulk-unignore" method="POST" action="{{ route('ignored-orders.bulk-destroy') }}">
+            <form id="bulk-unignore" method="POST" action="{{ route('ignored-orders.bulk-destroy') }}" data-confirm="{{ __('Stop ignoring the selected orders?') }}">
                 @csrf
                 @method('DELETE')
                 <x-button type="submit" variant="danger">{{ __('Unignore selected') }}</x-button>
@@ -72,7 +72,7 @@
                         @endif
                     </td>
                     <td class="px-4 py-3">
-                        <form method="POST" action="{{ route('ignored-orders.destroy', $order) }}">
+                        <form method="POST" action="{{ route('ignored-orders.destroy', $order) }}" data-confirm="{{ __('Stop ignoring this order?') }}">
                             @csrf
                             @method('DELETE')
                             <x-button type="submit" size="sm" variant="danger">{{ __('Unignore') }}</x-button>

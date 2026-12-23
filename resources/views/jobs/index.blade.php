@@ -70,7 +70,7 @@
                 <x-data-table class="mt-4" :headers="['ID', 'Queue', 'Job', 'Attempts', 'Available']">
                     @forelse ($jobs as $job)
                         @php($payload = json_decode($job->payload, true) ?: [])
-                        <tr><td class="px-4 py-3 tabular-nums">{{ $job->id }}</td><td class="px-4 py-3">{{ $job->queue }}</td><td class="max-w-md truncate px-4 py-3">{{ $payload['displayName'] ?? $payload['job'] ?? 'Unknown job' }}</td><td class="px-4 py-3 tabular-nums">{{ $job->attempts }}</td><td class="px-4 py-3 tabular-nums">{{ date('Y-m-d H:i:s', $job->available_at) }}</td></tr>
+                        <tr><td class="px-4 py-3 tabular-nums">{{ $job->id }}</td><td class="px-4 py-3">{{ $job->queue }}</td><td class="max-w-md truncate px-4 py-3">{{ $payload['displayName'] ?? $payload['job'] ?? __('Unknown job') }}</td><td class="px-4 py-3 tabular-nums">{{ $job->attempts }}</td><td class="px-4 py-3 tabular-nums">{{ date('Y-m-d H:i:s', $job->available_at) }}</td></tr>
                     @empty
                         <tr><td class="px-4 py-8 text-center text-slate-500 dark:text-slate-400" colspan="5">{{ __('No pending jobs.') }}</td></tr>
                     @endforelse
@@ -84,7 +84,7 @@
             <x-data-table class="mt-4" :headers="['Job', 'Queue', 'Failed', 'Actions']">
                 @forelse ($failed as $job)
                     @php($payload = json_decode($job->payload, true) ?: [])
-                    <tr><td class="max-w-md truncate px-4 py-3">{{ $payload['displayName'] ?? $payload['job'] ?? 'Unknown job' }}<div class="mt-1 font-mono text-xs text-slate-500 dark:text-slate-400">{{ $job->uuid }}</div></td><td class="px-4 py-3">{{ $job->queue }}</td><td class="px-4 py-3 tabular-nums">{{ $job->failed_at }}</td><td class="px-4 py-3"><div class="flex gap-2"><form method="POST" action="{{ route('jobs.retry', $job->uuid) }}">@csrf <x-button size="sm" type="submit">{{ __('Retry') }}</x-button></form><form method="POST" action="{{ route('jobs.destroy', $job->uuid) }}">@csrf @method('DELETE') <x-button size="sm" variant="danger" type="submit">{{ __('Forget') }}</x-button></form></div></td></tr>
+                    <tr><td class="max-w-md truncate px-4 py-3">{{ $payload['displayName'] ?? $payload['job'] ?? __('Unknown job') }}<div class="mt-1 font-mono text-xs text-slate-500 dark:text-slate-400">{{ $job->uuid }}</div></td><td class="px-4 py-3">{{ $job->queue }}</td><td class="px-4 py-3 tabular-nums">{{ $job->failed_at }}</td><td class="px-4 py-3"><div class="flex gap-2"><form method="POST" action="{{ route('jobs.retry', $job->uuid) }}">@csrf <x-button size="sm" type="submit">{{ __('Retry') }}</x-button></form><form method="POST" action="{{ route('jobs.destroy', $job->uuid) }}" data-confirm="{{ __('Forget this failed job? It cannot be retried afterwards.') }}">@csrf @method('DELETE') <x-button size="sm" variant="danger" type="submit">{{ __('Forget') }}</x-button></form></div></td></tr>
                 @empty
                     <tr><td class="px-4 py-8 text-center text-slate-500 dark:text-slate-400" colspan="4">{{ __('No failed jobs.') }}</td></tr>
                 @endforelse

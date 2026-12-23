@@ -8,7 +8,7 @@
         <div class="print-hidden flex flex-wrap items-center gap-4">
             <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('print-queue.pick-list') }}">{{ __('Back to pick list') }}</a>
             <a class="font-medium text-indigo-600 hover:underline dark:text-indigo-400" href="{{ route('print-queue.pick-list.snapshots.export', $snapshot->id) }}">{{ __('Download CSV') }}</a>
-            <form method="POST" action="{{ route('print-queue.pick-list.snapshots.destroy', $snapshot->id) }}">@csrf @method('DELETE')<x-button type="submit" variant="danger">{{ __('Delete snapshot') }}</x-button></form>
+            <form method="POST" action="{{ route('print-queue.pick-list.snapshots.destroy', $snapshot->id) }}" data-confirm="{{ __('Delete this snapshot?') }}">@csrf @method('DELETE')<x-button type="submit" variant="danger">{{ __('Delete snapshot') }}</x-button></form>
         </div>
 
         @if ($snapshot->payload['missing'] !== [])<x-alert tone="warn" class="print-hidden">{{ __('Not found in ShipStation, excluded from totals:') }} {{ implode(', ', $snapshot->payload['missing']) }}</x-alert>@endif

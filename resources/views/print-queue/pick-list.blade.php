@@ -85,7 +85,7 @@
                 <div class="flex gap-3"><x-button type="submit">{{ __('Save template') }}</x-button></div>
             </form>
             @if ($template->exists)
-                <form class="mt-3" method="POST" action="{{ route('print-queue.pick-list.templates.destroy', $template->id) }}">@csrf @method('DELETE')<x-button type="submit" variant="danger">{{ __('Delete template') }}</x-button></form>
+                <form class="mt-3" method="POST" action="{{ route('print-queue.pick-list.templates.destroy', $template->id) }}" data-confirm="{{ __('Delete this pick list template?') }}">@csrf @method('DELETE')<x-button type="submit" variant="danger">{{ __('Delete template') }}</x-button></form>
             @endif
         </x-card>
     </div>
