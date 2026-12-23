@@ -2,9 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToShipStationAccount;
 use App\Models\Concerns\BelongsToStore;
+use Carbon\CarbonImmutable;
 use Database\Factories\ShippingBillingEntryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -12,11 +16,39 @@ use Illuminate\Database\Eloquent\Model;
 class ShippingBillingEntry extends Model
 {
     /** @use HasFactory<ShippingBillingEntryFactory> */
-    use BelongsToStore, HasFactory;
+    use BelongsToShipStationAccount, BelongsToStore, HasFactory;
 
-    public static function accountFingerprint(Store $store): string
+    /**
+     * Base label charges that are not excluded from billing totals.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function labelCharges(Builder $query): void
     {
-        return hash('sha256', trim((string) $store->shipstation_api_key).'|'.(string) $store->store_number);
+        $query->where('excluded', false)->where('type', 'label_charge');
+    }
+
+    /**
+     * Entries posted on or after the start date and on or before the end date (both Y-m-d, inclusive).
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function postedBetween(Builder $query, string $startDate, string $endDate): void
+    {
+        $query->where('posted_at', '>=', $startDate)->postedThrough($endDate);
+    }
+
+    /**
+     * Entries posted on or before the inclusive Y-m-d end date.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function postedThrough(Builder $query, string $endDate): void
+    {
+        $query->where('posted_at', '<', CarbonImmutable::parse($endDate)->addDay()->toDateString());
     }
 
     protected function casts(): array

@@ -6,12 +6,12 @@ use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
-use Tests\Support\BuildsShopifyAdminClient;
+use Tests\Support\BuildsShopifyClients;
 use Tests\TestCase;
 
 class ShopifyOrderEventsClientTest extends TestCase
 {
-    use BuildsShopifyAdminClient;
+    use BuildsShopifyClients;
 
     public function test_returns_normalized_order_events_with_a_graphql_order_id(): void
     {
@@ -36,7 +36,7 @@ class ShopifyOrderEventsClientTest extends TestCase
             ]),
         ]);
 
-        $events = $this->client()->getOrderEvents($this->store(), '123');
+        $events = $this->ordersClient()->getOrderEvents($this->store(), '123');
 
         $this->assertSame('confirmed', $events[0]['action']);
         $this->assertSame(123, $events[0]['subject_id']);
@@ -55,7 +55,7 @@ class ShopifyOrderEventsClientTest extends TestCase
             'edges' => [],
         ]]]])]);
 
-        $this->client()->getOrderEvents($this->store(), 'gid://shopify/Order/123');
+        $this->ordersClient()->getOrderEvents($this->store(), 'gid://shopify/Order/123');
 
         Http::assertSent(fn (Request $request): bool => $request['variables']['id'] === 'gid://shopify/Order/123');
     }
@@ -85,7 +85,7 @@ class ShopifyOrderEventsClientTest extends TestCase
                 ]]]]),
         ]);
 
-        $events = $this->client()->getOrderEvents($this->store(), 'gid://shopify/Order/123');
+        $events = $this->ordersClient()->getOrderEvents($this->store(), 'gid://shopify/Order/123');
 
         $this->assertSame(['Payment processed', 'Order confirmed'], array_column($events, 'message'));
         $this->assertSame([
@@ -106,7 +106,7 @@ class ShopifyOrderEventsClientTest extends TestCase
             ]),
         ]);
 
-        $events = $this->client()->getOrderEvents($this->store(), '999999');
+        $events = $this->ordersClient()->getOrderEvents($this->store(), '999999');
 
         $this->assertSame([], $events);
         Http::assertSentCount(1);
@@ -122,7 +122,7 @@ class ShopifyOrderEventsClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->getOrderEvents($this->store(), '123');
+            $this->ordersClient()->getOrderEvents($this->store(), '123');
             $this->fail('Expected ShopifyGraphqlException was not thrown.');
         } catch (ShopifyGraphqlException $exception) {
             $this->assertSame('Shopify order events returned an unexpected response shape.', $exception->getMessage());
@@ -144,7 +144,7 @@ class ShopifyOrderEventsClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->getOrderEvents($this->store(), '123');
+            $this->ordersClient()->getOrderEvents($this->store(), '123');
             $this->fail('Expected ShopifyGraphqlException was not thrown.');
         } catch (ShopifyGraphqlException $exception) {
             $this->assertSame('Shopify order events returned an unexpected response shape.', $exception->getMessage());
@@ -166,7 +166,7 @@ class ShopifyOrderEventsClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->getOrderEvents($this->store(), '123');
+            $this->ordersClient()->getOrderEvents($this->store(), '123');
             $this->fail('Expected ShopifyGraphqlException was not thrown.');
         } catch (ShopifyGraphqlException $exception) {
             $this->assertSame('Shopify order events returned an unexpected response shape.', $exception->getMessage());
@@ -191,7 +191,7 @@ class ShopifyOrderEventsClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->getOrderEvents($this->store(), '123');
+            $this->ordersClient()->getOrderEvents($this->store(), '123');
             $this->fail('Expected ShopifyGraphqlException was not thrown.');
         } catch (ShopifyGraphqlException $exception) {
             $this->assertSame('Shopify order events returned an unexpected response shape.', $exception->getMessage());
@@ -206,6 +206,6 @@ class ShopifyOrderEventsClientTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
 
-        $this->client()->getOrderEvents($this->store(), '123 OR id:*');
+        $this->ordersClient()->getOrderEvents($this->store(), '123 OR id:*');
     }
 }

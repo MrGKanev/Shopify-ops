@@ -11,6 +11,7 @@ use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\IssueStatus;
 use App\Jobs\ProcessShipStationEvent;
 use App\Jobs\ReconcileShipStationMonitoring;
+use App\Models\OperationalIssue;
 use App\Models\ShipStationEvent;
 use App\Models\Store;
 use App\Models\User;
@@ -179,18 +180,20 @@ class ShipStationMonitoringTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_callback_is_rate_limited(): void
+    public function test_callback_is_rate_limited_per_store(): void
     {
         $store = $this->store();
+        $otherStore = $this->store();
         Queue::fake();
         $payload = ['resource_type' => 'SHIP_NOTIFY', 'resource_url' => $this->resource()];
-        for ($i = 0; $i < 120; $i++) {
+        for ($i = 0; $i < 1000; $i++) {
             $this->postJson($this->webhookUrl($store), $payload)->assertNoContent();
         }
 
         $this->postJson($this->webhookUrl($store), $payload)->assertTooManyRequests();
+        $this->postJson($this->webhookUrl($otherStore), $payload)->assertNoContent();
 
-        Queue::assertPushed(ProcessShipStationEvent::class, 1);
+        Queue::assertPushed(ProcessShipStationEvent::class, 2);
     }
 
     public function test_subscription_setup_is_store_scoped_and_recovers_an_existing_subscription(): void
@@ -422,6 +425,46 @@ class ShipStationMonitoringTest extends TestCase
         $this->fakeShipment();
         app()->call([new ProcessShipStationEvent($event->id), 'handle']);
         $this->assertSame(IssueStatus::Resolved, $issue->fresh()->status);
+    }
+
+    public function test_reconcile_requeues_only_processed_checks_behind_active_issues(): void
+    {
+        $store = $this->store();
+        $generation = hash('sha256', 'token');
+        $check = fn (int $shipmentId, array $attributes = []): ShipStationEvent => ShipStationEvent::factory()->for($store)->create([
+            'event_key' => hash('sha256', $generation.'|shipment_check|'.$shipmentId),
+            'topic' => 'shipment_check',
+            'payload' => ['order_id' => 77, 'shipment_id' => $shipmentId],
+            'status' => 'processed',
+            'available_at' => now()->subHour(),
+            'processed_at' => now()->subHour(),
+            ...$attributes,
+        ]);
+        $activeCheck = $check(88);
+        $resolvedCheck = $check(89);
+        $unrelatedCheck = $check(90);
+        $oldGenerationCheck = $check(91, ['event_key' => hash('sha256', hash('sha256', 'old-token').'|shipment_check|91'), 'generation' => hash('sha256', 'old-token')]);
+        OperationalIssue::factory()->for($store)->create(['source_tool' => 'shipstation_sync', 'status' => IssueStatus::Open, 'payload' => ['shipment_id' => 88]]);
+        OperationalIssue::factory()->for($store)->create(['source_tool' => 'shipstation_sync', 'status' => IssueStatus::Open, 'payload' => ['shipment_id' => 91]]);
+        OperationalIssue::factory()->for($store)->create(['source_tool' => 'shipstation_sync', 'status' => IssueStatus::Resolved, 'payload' => ['shipment_id' => 89]]);
+        OperationalIssue::factory()->for($store)->create(['source_tool' => 'address_check', 'status' => IssueStatus::Open, 'payload' => ['shipment_id' => 90]]);
+        URL::forceScheme('https');
+        Queue::fake();
+        Http::fake([
+            'https://ssapi.shipstation.com/webhooks' => Http::response(['webhooks' => []]),
+            'https://ssapi.shipstation.com/webhooks/subscribe' => Http::response(['WebHookID' => 70]),
+            'https://ssapi.shipstation.com/shipments*' => Http::response(['pages' => 1, 'shipments' => []]),
+        ]);
+
+        app()->call([new ReconcileShipStationMonitoring($store->id), 'handle']);
+
+        $this->assertSame('received', $activeCheck->fresh()->status);
+        $this->assertTrue(now()->equalTo($activeCheck->fresh()->available_at));
+        $this->assertSame('processed', $resolvedCheck->fresh()->status);
+        $this->assertSame('processed', $unrelatedCheck->fresh()->status);
+        $this->assertSame('processed', $oldGenerationCheck->fresh()->status);
+        Queue::assertPushed(ProcessShipStationEvent::class, 1);
+        Queue::assertPushed(ProcessShipStationEvent::class, fn (ProcessShipStationEvent $job): bool => $job->eventId === $activeCheck->id);
     }
 
     public function test_voided_shipments_do_not_create_a_missing_fulfillment_issue(): void

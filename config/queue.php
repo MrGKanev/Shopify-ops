@@ -73,6 +73,19 @@ return [
             'after_commit' => false,
         ],
 
+        /*
+         * Dedicated connection for the admin restore chain. Its retry_after must stay above the "restore"
+         * Horizon supervisor timeout (3600 s) so a long database restore is never handed to a second worker.
+         */
+        'restore' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => 'restore',
+            'retry_after' => (int) env('RESTORE_QUEUE_RETRY_AFTER', 3660),
+            'block_for' => null,
+            'after_commit' => false,
+        ],
+
         'deferred' => [
             'driver' => 'deferred',
         ],

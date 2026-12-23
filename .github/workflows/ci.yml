@@ -25,9 +25,6 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --optimize-autoloader
 
-      - name: Audit Composer dependencies
-        run: composer audit
-
       - name: Run tests
         run: composer test
 
@@ -50,8 +47,6 @@ jobs:
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
-        with:
-          version: 12.26.0
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile

@@ -7,7 +7,7 @@ use App\Integrations\Exceptions\RateLimited;
 use App\Integrations\Exceptions\Unauthorized;
 use App\Integrations\Exceptions\UnexpectedResponse;
 use App\Integrations\ShipStation\ShipStationClientFactory;
-use App\Integrations\Shopify\ShopifyClientFactory;
+use App\Integrations\Shopify\Contracts\ShopifyTransport;
 use App\Models\Store;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Context;
@@ -86,7 +86,7 @@ class IntegrationHttpConventionTest extends TestCase
         $store->id = 123;
 
         return $integration === 'shopify'
-            ? app(ShopifyClientFactory::class)->forStore($store)->get('webhooks.json')
+            ? app(ShopifyTransport::class)->get($store, 'webhooks.json')
             : app(ShipStationClientFactory::class)->forStore($store)->findByOrderNumber('1001');
     }
 }

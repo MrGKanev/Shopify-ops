@@ -2,14 +2,14 @@
 
 namespace Tests\Feature\Integrations\Shopify;
 
-use App\Integrations\Shopify\ShopifyClientFactory;
+use App\Integrations\Shopify\Contracts\ShopifyTransport;
 use App\Models\Store;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use Tests\TestCase;
 
-class ShopifyClientFactoryTest extends TestCase
+class ShopifyTransportStoreIsolationTest extends TestCase
 {
     public function test_interleaved_clients_keep_each_stores_host_and_credentials(): void
     {
@@ -18,13 +18,13 @@ class ShopifyClientFactoryTest extends TestCase
             'https://alpha.myshopify.com/admin/api/2026-07/webhooks.json' => Http::response(['store' => 'alpha']),
             'https://beta.myshopify.com/admin/api/2026-07/webhooks.json' => Http::response(['store' => 'beta']),
         ]);
-        $factory = app(ShopifyClientFactory::class);
-        $alpha = $factory->forStore(new Store(['shopify_store' => 'alpha', 'shopify_access_token' => 'alpha-token']));
-        $beta = $factory->forStore(new Store(['shopify_store' => 'beta', 'shopify_access_token' => 'beta-token']));
+        $transport = app(ShopifyTransport::class);
+        $alpha = new Store(['shopify_store' => 'alpha', 'shopify_access_token' => 'alpha-token']);
+        $beta = new Store(['shopify_store' => 'beta', 'shopify_access_token' => 'beta-token']);
 
-        $this->assertSame(['store' => 'alpha'], $alpha->get('webhooks.json'));
-        $this->assertSame(['store' => 'beta'], $beta->get('webhooks.json'));
-        $this->assertSame(['store' => 'alpha'], $alpha->get('webhooks.json'));
+        $this->assertSame(['store' => 'alpha'], $transport->get($alpha, 'webhooks.json'));
+        $this->assertSame(['store' => 'beta'], $transport->get($beta, 'webhooks.json'));
+        $this->assertSame(['store' => 'alpha'], $transport->get($alpha, 'webhooks.json'));
 
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'alpha.myshopify.com') && $request->hasHeader('X-Shopify-Access-Token', 'alpha-token'));
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'beta.myshopify.com') && $request->hasHeader('X-Shopify-Access-Token', 'beta-token'));
@@ -35,10 +35,10 @@ class ShopifyClientFactoryTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake(['https://alpha.myshopify.com/*' => Http::response([])]);
-        $client = app(ShopifyClientFactory::class)->forStore(new Store(['shopify_store' => 'alpha']));
+        $store = new Store(['shopify_store' => 'alpha']);
 
         try {
-            $client->get('webhooks.json');
+            app(ShopifyTransport::class)->get($store, 'webhooks.json');
             $this->fail('Missing credentials must be rejected.');
         } catch (InvalidArgumentException $exception) {
             $this->assertSame('The Shopify access token is missing.', $exception->getMessage());

@@ -8,12 +8,12 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
-use Tests\Support\BuildsShopifyAdminClient;
+use Tests\Support\BuildsShopifyClients;
 use Tests\TestCase;
 
 class ShopifyOrderLookupClientTest extends TestCase
 {
-    use BuildsShopifyAdminClient, LazilyRefreshDatabase;
+    use BuildsShopifyClients, LazilyRefreshDatabase;
 
     public function test_finds_an_order_number_and_returns_the_legacy_order_shape(): void
     {
@@ -40,7 +40,7 @@ class ShopifyOrderLookupClientTest extends TestCase
             ]),
         ]);
 
-        $orders = $this->client()->findByOrderNumber($this->store(), '#65075');
+        $orders = $this->ordersClient()->findByOrderNumber($this->store(), '#65075');
 
         $this->assertSame([[
             'id' => 123456789,
@@ -77,7 +77,7 @@ class ShopifyOrderLookupClientTest extends TestCase
         Http::preventStrayRequests();
         Http::fake(['*' => Http::response(['data' => ['orders' => ['edges' => []]]])]);
 
-        $orders = $this->client()->findByOrderNumber($this->store(), '99999999');
+        $orders = $this->ordersClient()->findByOrderNumber($this->store(), '99999999');
 
         $this->assertSame([], $orders);
     }
@@ -86,8 +86,8 @@ class ShopifyOrderLookupClientTest extends TestCase
     {
         Http::preventStrayRequests();
 
-        $empty = $this->client()->findByOrderNumbers($this->store(), []);
-        $blank = $this->client()->findByOrderNumbers($this->store(), ['', '  ', '#']);
+        $empty = $this->ordersClient()->findByOrderNumbers($this->store(), []);
+        $blank = $this->ordersClient()->findByOrderNumbers($this->store(), ['', '  ', '#']);
 
         $this->assertSame([], $empty);
         $this->assertSame([], $blank);
@@ -140,17 +140,12 @@ class ShopifyOrderLookupClientTest extends TestCase
 
         $store = $this->store();
         $store->save();
-        $result = $this->client()->findByOrderNumbers(
+        $result = $this->ordersClient()->findByOrderNumbers(
             $store,
             ['#1001', '1001', ' #1002 ', ''],
         );
 
-        $observation = OrderObservation::query()->sole();
-        $this->assertSame($store->id, $observation->store_id);
-        $this->assertSame('shopify_batch_lookup', $observation->source);
-        $this->assertSame('1001', $observation->order_number);
-        $this->assertArrayNotHasKey('email', $observation->summary);
-        $this->assertArrayNotHasKey('shipping_address', $observation->summary);
+        $this->assertSame(0, OrderObservation::query()->count(), 'Recording observations belongs to the calling use case, not the Shopify client.');
         Http::assertSentCount(1);
 
         $this->assertSame([1001, 1002], array_keys($result));
@@ -187,7 +182,7 @@ class ShopifyOrderLookupClientTest extends TestCase
             ]),
         ]);
 
-        $result = $this->client()->findByOrderNumbers($this->store(), ['1001']);
+        $result = $this->ordersClient()->findByOrderNumbers($this->store(), ['1001']);
 
         $this->assertSame([2, 1], array_column($result['1001'], 'id'));
         Http::assertSentCount(1);
@@ -208,7 +203,7 @@ class ShopifyOrderLookupClientTest extends TestCase
                 ]]]),
         ]);
 
-        $result = $this->client()->findByOrderNumbers($this->store(), ['1001', '1002']);
+        $result = $this->ordersClient()->findByOrderNumbers($this->store(), ['1001', '1002']);
 
         $this->assertSame('#1001', $result['1001'][0]['name']);
         $this->assertSame('#1002', $result['1002'][0]['name']);
@@ -237,7 +232,7 @@ class ShopifyOrderLookupClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->findByOrderNumbers($this->store(), ['1001']);
+            $this->ordersClient()->findByOrderNumbers($this->store(), ['1001']);
             $this->fail('Expected ShopifyGraphqlException was not thrown.');
         } catch (ShopifyGraphqlException $exception) {
             $this->assertSame('Shopify batch order lookup exceeded its page limit.', $exception->getMessage());
@@ -259,7 +254,7 @@ class ShopifyOrderLookupClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->findByOrderNumbers($this->store(), ['1001']);
+            $this->ordersClient()->findByOrderNumbers($this->store(), ['1001']);
             $this->fail('Expected ShopifyGraphqlException was not thrown.');
         } catch (ShopifyGraphqlException $exception) {
             $this->assertSame('Shopify batch order lookup returned an unexpected response shape.', $exception->getMessage());
@@ -273,7 +268,7 @@ class ShopifyOrderLookupClientTest extends TestCase
         Http::preventStrayRequests();
 
         try {
-            $this->client()->findByOrderNumbers($this->store(), ['1001', '1002 OR status:any']);
+            $this->ordersClient()->findByOrderNumbers($this->store(), ['1001', '1002 OR status:any']);
             $this->fail('Expected InvalidArgumentException was not thrown.');
         } catch (InvalidArgumentException $exception) {
             $this->assertSame('A Shopify order number is invalid.', $exception->getMessage());
@@ -288,7 +283,7 @@ class ShopifyOrderLookupClientTest extends TestCase
 
         try {
             /** @phpstan-ignore argument.type */
-            $this->client()->findByOrderNumbers($this->store(), ['1001', ['1002']]);
+            $this->ordersClient()->findByOrderNumbers($this->store(), ['1001', ['1002']]);
             $this->fail('Expected InvalidArgumentException was not thrown.');
         } catch (InvalidArgumentException $exception) {
             $this->assertSame('Every Shopify order number must be a string.', $exception->getMessage());
@@ -306,7 +301,7 @@ class ShopifyOrderLookupClientTest extends TestCase
         );
 
         try {
-            $this->client()->findByOrderNumbers($this->store(), $orderNumbers);
+            $this->ordersClient()->findByOrderNumbers($this->store(), $orderNumbers);
             $this->fail('Expected InvalidArgumentException was not thrown.');
         } catch (InvalidArgumentException $exception) {
             $this->assertSame('Shopify batch lookup accepts at most 50 unique order numbers.', $exception->getMessage());
@@ -344,7 +339,7 @@ class ShopifyOrderLookupClientTest extends TestCase
                 ]]]]),
         ]);
 
-        $orders = $this->client()->findByOrderNumber($this->store(), '65075');
+        $orders = $this->ordersClient()->findByOrderNumber($this->store(), '65075');
 
         $this->assertSame(['FIRST-SKU', 'SECOND-SKU'], array_column($orders[0]['line_items'], 'sku'));
         $this->assertSame([1, 2], array_column($orders[0]['line_items'], 'quantity'));
@@ -376,7 +371,7 @@ class ShopifyOrderLookupClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->findByOrderNumber($this->store(), '65075');
+            $this->ordersClient()->findByOrderNumber($this->store(), '65075');
             $this->fail('Expected ShopifyGraphqlException was not thrown.');
         } catch (ShopifyGraphqlException $exception) {
             $this->assertSame('Shopify line items returned an unexpected response shape.', $exception->getMessage());

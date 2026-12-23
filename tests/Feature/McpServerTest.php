@@ -11,6 +11,7 @@ use App\Models\OperationalIssue;
 use App\Models\OrderObservation;
 use App\Models\PackingSession;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -297,14 +298,27 @@ class McpServerTest extends TestCase
     public function test_personal_tokens_are_hashed_revokeable_and_not_accessible_to_other_users(): void
     {
         [$operator, $store] = $this->userWithStore(true);
-        $response = $this->actingAs($operator)->from(route('mcp-settings.index'))->post(route('mcp-settings.tokens.store'), ['name' => 'Codex', 'can_write' => 0, 'expires_days' => 30]);
-        $response->assertSessionHas('mcp_plain_token');
-        $plain = session('mcp_plain_token');
+        $response = $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => now()->timestamp])->post(route('mcp-settings.tokens.store'), ['name' => 'Codex', 'can_write' => 0, 'expires_days' => 30]);
+        $response->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertSessionMissing('mcp_plain_token');
+        $plain = $response->viewData('plainToken');
         $token = $store->mcpAccessTokens()->firstOrFail();
+        $response->assertSee($plain);
+        $this->assertNotContains($plain, Arr::flatten(session()->all()));
         $this->assertSame(hash('sha256', $plain), $token->token_hash);
         $this->assertArrayNotHasKey('token_hash', $token->toArray());
         $this->get(route('mcp-settings.index'))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
         $this->delete(route('mcp-settings.tokens.destroy', $token))->assertRedirect();
         $this->assertDatabaseMissing('mcp_access_tokens', ['id' => $token->id]);
+    }
+
+    public function test_token_creation_requires_a_recent_password_confirmation(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+
+        $this->actingAs($operator)->from(route('mcp-settings.index'))->post(route('mcp-settings.tokens.store'), ['name' => 'Codex', 'can_write' => 1, 'expires_days' => 30])
+            ->assertRedirect(route('password.confirm'));
+
+        $this->assertSame(route('mcp-settings.index'), session('url.intended'));
+        $this->assertSame(0, $store->mcpAccessTokens()->count());
     }
 }

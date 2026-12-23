@@ -10,7 +10,7 @@ use Tests\TestCase;
 class OrderSearchTest extends TestCase
 {
     /**
-     * Pins every search string ShopifyAdminClient sends so a refactor cannot silently change a report's query.
+     * Pins every search string the Shopify clients send so a refactor cannot silently change a report's query.
      */
     #[DataProvider('clientSearches')]
     public function test_builds_the_exact_search_string_each_report_sends(string $expected, callable $build): void

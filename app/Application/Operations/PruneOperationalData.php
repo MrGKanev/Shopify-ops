@@ -7,6 +7,7 @@ use App\Models\LoginAttempt;
 use App\Models\NotificationDelivery;
 use App\Models\ReportRun;
 use App\Models\RunLog;
+use App\Models\ShipStationEvent;
 use App\Models\WebhookEvent;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -16,14 +17,17 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Webhook events keep their row (topic, status, timestamps) so delivery history stays auditable;
  * only the payload, which holds names, emails, addresses and phone numbers, is cleared.
+ *
+ * Finished ShipStation events are deleted once processed; shipment checks behind an active issue are re-queued
+ * by every monitoring reconcile, which refreshes their processed_at, so they stay inside the window.
  */
 class PruneOperationalData
 {
     public function __construct(private readonly RecordOrderObservation $observations) {}
 
     /**
-     * @param  array{webhook_payload_days: int, login_attempt_days: int, notification_delivery_days: int, run_log_days: int, report_run_days: int}  $retentionDays
-     * @return array{webhook_payloads: int, login_attempts: int, notification_deliveries: int, run_logs: int, report_runs: int}
+     * @param  array{webhook_payload_days: int, login_attempt_days: int, notification_delivery_days: int, run_log_days: int, report_run_days: int, shipstation_event_days: int}  $retentionDays
+     * @return array{webhook_payloads: int, login_attempts: int, notification_deliveries: int, run_logs: int, report_runs: int, shipstation_events: int}
      */
     public function handle(array $retentionDays, bool $dryRun = false): array
     {
@@ -40,6 +44,9 @@ class PruneOperationalData
                 ->where('created_at', '<', now()->subDays($retentionDays['run_log_days'])),
             'report_runs' => ReportRun::query()
                 ->where('created_at', '<', now()->subDays($retentionDays['report_run_days'])),
+            'shipstation_events' => ShipStationEvent::query()
+                ->whereIn('status', ['processed', 'skipped'])
+                ->where('processed_at', '<', now()->subDays($retentionDays['shipstation_event_days'])),
         ];
 
         if ($dryRun) {
@@ -59,6 +66,7 @@ class PruneOperationalData
             'notification_deliveries' => $queries['notification_deliveries']->delete(),
             'run_logs' => $queries['run_logs']->delete(),
             'report_runs' => $queries['report_runs']->delete(),
+            'shipstation_events' => $queries['shipstation_events']->delete(),
         ];
     }
 }

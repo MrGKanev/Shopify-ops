@@ -7,7 +7,7 @@ use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
-use Tests\Support\BuildsShopifyAdminClient;
+use Tests\Support\BuildsShopifyClients;
 use Tests\TestCase;
 
 class ShopifyOrderNoteClientTest extends TestCase
@@ -18,7 +18,7 @@ class ShopifyOrderNoteClientTest extends TestCase
         Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response([], 503)]);
 
         try {
-            $this->client()->updateOrderNote($this->store(), '1', 'Fragile');
+            $this->ordersClient()->updateOrderNote($this->store(), '1', 'Fragile');
             $this->fail('A failed note update must not be reported as saved.');
         } catch (IntegrationException) {
             Http::assertSentCount(1);
@@ -35,7 +35,7 @@ class ShopifyOrderNoteClientTest extends TestCase
 
         for ($attempt = 0; $attempt < 3; $attempt++) {
             try {
-                $this->client()->updateOrderNote($this->store(), '1', 'Fragile');
+                $this->ordersClient()->updateOrderNote($this->store(), '1', 'Fragile');
                 $this->fail('An unconfirmed note must not be reported as saved.');
             } catch (ShopifyGraphqlException $exception) {
                 $this->assertSame('Shopify did not confirm the requested order note. Review the order before retrying.', $exception->getMessage());
@@ -44,14 +44,14 @@ class ShopifyOrderNoteClientTest extends TestCase
         Http::assertSentCount(3);
     }
 
-    use BuildsShopifyAdminClient;
+    use BuildsShopifyClients;
 
     public function test_update_order_note_sends_the_order_gid_and_note(): void
     {
         Http::preventStrayRequests();
         Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['orderUpdate' => ['order' => ['id' => 'gid://shopify/Order/1', 'note' => 'Fragile'], 'userErrors' => []]]])]);
 
-        $this->client()->updateOrderNote($this->store(), '1', 'Fragile');
+        $this->ordersClient()->updateOrderNote($this->store(), '1', 'Fragile');
 
         Http::assertSent(fn (Request $request): bool => $request['variables'] === ['id' => 'gid://shopify/Order/1', 'note' => 'Fragile']);
     }
@@ -64,7 +64,7 @@ class ShopifyOrderNoteClientTest extends TestCase
         $this->expectException(ShopifyGraphqlException::class);
         $this->expectExceptionMessage('Shopify orderUpdate error: Note is too long.');
 
-        $this->client()->updateOrderNote($this->store(), '1', str_repeat('x', 10000));
+        $this->ordersClient()->updateOrderNote($this->store(), '1', str_repeat('x', 10000));
     }
 
     public function test_update_order_note_rejects_an_invalid_order_id_before_requesting(): void
@@ -73,7 +73,7 @@ class ShopifyOrderNoteClientTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
 
-        $this->client()->updateOrderNote($this->store(), '123 OR id:*', 'note');
+        $this->ordersClient()->updateOrderNote($this->store(), '123 OR id:*', 'note');
     }
 
     public function test_update_order_note_accepts_an_empty_string_to_clear_the_note(): void
@@ -81,7 +81,7 @@ class ShopifyOrderNoteClientTest extends TestCase
         Http::preventStrayRequests();
         Http::fake(['https://acme.myshopify.com/admin/api/2026-07/graphql.json' => Http::response(['data' => ['orderUpdate' => ['order' => ['id' => 'gid://shopify/Order/1', 'note' => ''], 'userErrors' => []]]])]);
 
-        $this->client()->updateOrderNote($this->store(), '1', '');
+        $this->ordersClient()->updateOrderNote($this->store(), '1', '');
 
         Http::assertSent(fn (Request $request): bool => $request['variables']['note'] === '');
     }

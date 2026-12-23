@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Integrations\ShipStation\ShipStationClientContract;
 use App\Integrations\ShipStation\ShipStationClientFactory;
-use App\Integrations\Shopify\Contracts\ShopifyAdminGateway;
+use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\Models\PushLog;
 use App\Models\Store;
 use App\Models\User;
@@ -27,9 +27,9 @@ class OrderTimelineControllerTest extends TestCase
     {
         Http::preventStrayRequests();
         [$user] = $this->makeUserAndStore();
-        $shopify = $this->createMock(ShopifyAdminGateway::class);
+        $shopify = $this->createMock(ShopifyOrders::class);
         $shopify->expects($this->never())->method('findByOrderNumber');
-        $this->app->instance(ShopifyAdminGateway::class, $shopify);
+        $this->app->instance(ShopifyOrders::class, $shopify);
 
         $this->actingAs($user)
             ->get(route('orders.timeline'))
@@ -43,9 +43,9 @@ class OrderTimelineControllerTest extends TestCase
     {
         Http::preventStrayRequests();
         [$user] = $this->makeUserAndStore();
-        $shopify = $this->createMock(ShopifyAdminGateway::class);
+        $shopify = $this->createMock(ShopifyOrders::class);
         $shopify->expects($this->never())->method('findByOrderNumber');
-        $this->app->instance(ShopifyAdminGateway::class, $shopify);
+        $this->app->instance(ShopifyOrders::class, $shopify);
 
         $this->from(route('orders.timeline'))
             ->actingAs($user)
@@ -66,9 +66,9 @@ class OrderTimelineControllerTest extends TestCase
     {
         Http::preventStrayRequests();
         [$user] = $this->makeUserAndStore();
-        $shopify = $this->createMock(ShopifyAdminGateway::class);
+        $shopify = $this->createMock(ShopifyOrders::class);
         $shopify->expects($this->never())->method('findByOrderNumber');
-        $this->app->instance(ShopifyAdminGateway::class, $shopify);
+        $this->app->instance(ShopifyOrders::class, $shopify);
 
         $this->actingAs($user)
             ->get(route('orders.timeline', ['order_number' => '  #  ']))
@@ -81,13 +81,13 @@ class OrderTimelineControllerTest extends TestCase
     public function test_missing_and_ambiguous_shopify_orders_do_not_load_events(): void
     {
         [$user, $store] = $this->makeUserAndStore();
-        $shopify = $this->createMock(ShopifyAdminGateway::class);
+        $shopify = $this->createMock(ShopifyOrders::class);
         $shopify->expects($this->exactly(2))
             ->method('findByOrderNumber')
             ->with($this->callback(fn (Store $received): bool => $received->is($store)), '65075')
             ->willReturnOnConsecutiveCalls([], [$this->order(), $this->order()]);
         $shopify->expects($this->never())->method('getOrderEvents');
-        $this->app->instance(ShopifyAdminGateway::class, $shopify);
+        $this->app->instance(ShopifyOrders::class, $shopify);
 
         $this->actingAs($user)
             ->get(route('orders.timeline', ['order_number' => '#65075']))
@@ -116,7 +116,7 @@ class OrderTimelineControllerTest extends TestCase
             'tracking_url' => 'javascript:alert(1)',
             'line_items' => [['quantity' => 2]],
         ]];
-        $shopify = $this->createMock(ShopifyAdminGateway::class);
+        $shopify = $this->createMock(ShopifyOrders::class);
         $shopify->expects($this->once())
             ->method('findByOrderNumber')
             ->with($this->callback(fn (Store $received): bool => $received->is($store)), '65075')
@@ -129,7 +129,7 @@ class OrderTimelineControllerTest extends TestCase
                 'created_at' => '2026-06-04T10:00:00Z',
                 'message' => '<img src=x onerror=alert(1)>',
             ]]);
-        $this->app->instance(ShopifyAdminGateway::class, $shopify);
+        $this->app->instance(ShopifyOrders::class, $shopify);
 
         $shipStation = $this->createMock(ShipStationClientContract::class);
         $shipStation->expects($this->once())->method('findByOrderNumber')->with('65075', 42)->willReturn([[
@@ -200,10 +200,10 @@ class OrderTimelineControllerTest extends TestCase
     public function test_timeline_without_shipstation_still_loads_shopify_activity(): void
     {
         [$user, $store] = $this->makeUserAndStore();
-        $shopify = $this->createMock(ShopifyAdminGateway::class);
+        $shopify = $this->createMock(ShopifyOrders::class);
         $shopify->method('findByOrderNumber')->willReturn([$this->order()]);
         $shopify->expects($this->once())->method('getOrderEvents')->willReturn([]);
-        $this->app->instance(ShopifyAdminGateway::class, $shopify);
+        $this->app->instance(ShopifyOrders::class, $shopify);
 
         $this->actingAs($user)
             ->withSession(['active_store_id' => $store->getKey()])
@@ -224,7 +224,7 @@ class OrderTimelineControllerTest extends TestCase
         ]);
         $user->stores()->attach([$otherStore->getKey(), $selectedStore->getKey()]);
 
-        $shopify = $this->createMock(ShopifyAdminGateway::class);
+        $shopify = $this->createMock(ShopifyOrders::class);
         $shopify->expects($this->once())
             ->method('findByOrderNumber')
             ->with($this->callback(fn (Store $received): bool => $received->is($selectedStore)), '65075')
@@ -233,7 +233,7 @@ class OrderTimelineControllerTest extends TestCase
             ->method('getOrderEvents')
             ->with($this->callback(fn (Store $received): bool => $received->is($selectedStore)), 'gid://shopify/Order/123')
             ->willReturn([]);
-        $this->app->instance(ShopifyAdminGateway::class, $shopify);
+        $this->app->instance(ShopifyOrders::class, $shopify);
 
         $this->actingAs($user)
             ->withSession(['active_store_id' => $selectedStore->getKey()])
@@ -244,9 +244,9 @@ class OrderTimelineControllerTest extends TestCase
     public function test_upstream_failure_returns_a_safe_error_without_leaking_details(): void
     {
         [$user] = $this->makeUserAndStore();
-        $shopify = $this->createStub(ShopifyAdminGateway::class);
+        $shopify = $this->createStub(ShopifyOrders::class);
         $shopify->method('findByOrderNumber')->willThrowException(new RuntimeException('secret-token'));
-        $this->app->instance(ShopifyAdminGateway::class, $shopify);
+        $this->app->instance(ShopifyOrders::class, $shopify);
 
         $this->actingAs($user)
             ->get(route('orders.timeline', ['order_number' => '65075']))

@@ -38,7 +38,8 @@ class RunAuditControllerTest extends TestCase
         Notification::fake();
         config()->set('services.slack.notifications.webhook_url', 'https://hooks.slack.com/services/T/B/test');
         config()->set('services.discord.notifications.webhook_url', 'https://discord.com/api/webhooks/1/test');
-        [$operator, $store] = $this->userWithStore(true, ['store_number' => '42']);
+        $this->travelTo('2026-12-22 23:30:00');
+        [$operator, $store] = $this->userWithStore(true, ['store_number' => '42', 'shopify_timezone' => 'Europe/Sofia']);
         $client = ShipStationFixtures::bindClient(2);
         $client->shouldReceive('fetchAllOrders')->twice()->with('2026-06-01', '2026-07-07')->andReturn([ShipStationFixtures::lookupOrder(1, '1001')]);
         $gateway = Mockery::mock(ShopifyOrders::class);
@@ -51,7 +52,7 @@ class RunAuditControllerTest extends TestCase
 
         $this->actingAs($operator)->post('/reports/run-audit', $this->input())->assertOk()->assertSeeText('2 Shopify orders · 1 missing')->assertSeeText('data was truncated')->assertDontSee('<script>', false)->assertSee(route('ignored-orders.bulk-store'), false)->assertSee('name="order_numbers[]"', false);
         $this->assertDatabaseHas('run_logs', ['store_id' => $store->getKey(), 'tool' => 'run_audit', 'status' => 'issues_found', 'rows_found' => 1]);
-        $this->assertTrue($store->auditSnapshots()->where('tool', 'run_audit')->whereDate('report_date', now()->toDateString())->where('rows_found', 1)->exists());
+        $this->assertTrue($store->auditSnapshots()->where('tool', 'run_audit')->whereDate('report_date', '2026-12-23')->where('rows_found', 1)->exists());
         $this->actingAs($operator)->post('/reports/run-audit', $this->input())->assertOk()->assertSeeText('2 Shopify orders · 1 missing');
         $this->assertSame(1, $store->auditSnapshots()->count());
         Notification::assertSentOnDemand(AuditFinishedNotification::class, fn (AuditFinishedNotification $notification, array $channels): bool => $channels === [SlackWebhookChannel::class, DiscordWebhookChannel::class]);

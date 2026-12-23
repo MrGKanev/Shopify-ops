@@ -212,6 +212,26 @@ return [
             'timeout' => 300,
             'nice' => 0,
         ],
+
+        /*
+         * Runs the admin restore chain only. force => true keeps it working while the chain has the
+         * application in maintenance mode; one process and no retries keep phases strictly sequential.
+         * Job timeout (3540 s) < this timeout < queue.connections.restore.retry_after (3660 s).
+         */
+        'supervisor-restore' => [
+            'connection' => 'restore',
+            'queue' => ['restore'],
+            'balance' => false,
+            'minProcesses' => 1,
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 512,
+            'tries' => 1,
+            'timeout' => 3600,
+            'force' => true,
+            'nice' => 0,
+        ],
     ],
 
     'environments' => [

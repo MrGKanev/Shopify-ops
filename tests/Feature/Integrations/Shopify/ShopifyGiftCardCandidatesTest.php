@@ -3,7 +3,7 @@
 namespace Tests\Feature\Integrations\Shopify;
 
 use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyPaymentsClient;
 use App\Models\Store;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -37,9 +37,9 @@ class ShopifyGiftCardCandidatesTest extends TestCase
         $this->client()->giftCardCandidates($this->store());
     }
 
-    private function client(): ShopifyAdminClient
+    private function client(): ShopifyPaymentsClient
     {
-        return app(ShopifyAdminClient::class);
+        return app(ShopifyPaymentsClient::class);
     }
 
     private function store(): Store

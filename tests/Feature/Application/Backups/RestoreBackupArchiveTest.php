@@ -214,9 +214,14 @@ class RestoreBackupArchiveTest extends TestCase
         Storage::disk('local')->assertMissing('reports/example.csv');
     }
 
-    public function test_it_restores_a_mysql_dump_through_the_mysql_client(): void
+    public function test_it_streams_a_mysql_dump_file_into_the_mysql_client(): void
     {
-        Process::fake();
+        $pipedInput = null;
+        Process::fake(function (PendingProcess $process) use (&$pipedInput) {
+            $pipedInput = is_resource($process->input) ? stream_get_contents($process->input) : $process->input;
+
+            return Process::result();
+        });
         config([
             'database.default' => 'mysql',
             'database.connections.mysql.host' => 'db.internal',
@@ -231,9 +236,63 @@ class RestoreBackupArchiveTest extends TestCase
         $result = app(RestoreBackupArchive::class)->handle($path);
 
         $this->assertSame('db-dumps/mysql-shopify_ops.sql', $result['database_dump']);
+        $this->assertSame('INSERT INTO users VALUES (1);', $pipedInput);
         Process::assertRan(fn (PendingProcess $process): bool => $process->command === ['mysql', '--host=db.internal', '--port=3306', '--user=ops', 'shopify_ops']
             && $process->environment === ['MYSQL_PWD' => 'super-secret']
-            && $process->input === 'INSERT INTO users VALUES (1);');
+            && is_resource($process->input) === false);
+    }
+
+    public function test_database_restore_extracts_the_dump_into_the_workspace_and_removes_it_afterwards(): void
+    {
+        User::factory()->create();
+        Storage::fake('backups');
+        $workspace = Storage::disk('backups')->path('workspace');
+        mkdir($workspace, 0700, true);
+        $path = $this->createZip('workspace.zip', ['db-dumps/sqlite.sql' => 'DELETE FROM users;']);
+        $restorer = app(RestoreBackupArchive::class);
+        $archive = $workspace.'/archive.zip';
+        $restorer->downloadVerifiedArchive($path, (string) hash_file('sha256', Storage::disk('backups')->path($path)), $archive);
+
+        $this->assertSame('db-dumps/sqlite.sql', $restorer->restoreDatabase($archive, $workspace));
+
+        $this->assertDatabaseCount('users', 0);
+        $this->assertSame(['archive.zip'], array_values(array_diff(scandir($workspace) ?: [], ['.', '..'])));
+    }
+
+    public function test_application_files_resume_from_the_given_offset(): void
+    {
+        Storage::fake('backups');
+        Storage::fake('local');
+        $path = $this->createZip('offset.zip', [
+            'db-dumps/sqlite.sql' => 'SELECT 1;',
+            'storage/app/private/one.csv' => 'one',
+            'storage/app/private/two.csv' => 'two',
+            'storage/app/private/three.csv' => 'three',
+        ]);
+        $archive = Storage::disk('backups')->path($path);
+        $restorer = app(RestoreBackupArchive::class);
+
+        $this->assertSame(3, $restorer->applicationFileCount($archive));
+        $this->assertSame(3, $restorer->restoreApplicationFiles($archive, 2));
+
+        Storage::disk('local')->assertMissing('one.csv');
+        Storage::disk('local')->assertMissing('two.csv');
+        $this->assertSame('three', Storage::disk('local')->get('three.csv'));
+    }
+
+    public function test_a_reused_local_archive_copy_is_replaced_when_it_no_longer_matches_the_checksum(): void
+    {
+        Storage::fake('backups');
+        $path = $this->createZip('reuse.zip', ['db-dumps/sqlite.sql' => 'SELECT 1;']);
+        $checksum = (string) hash_file('sha256', Storage::disk('backups')->path($path));
+        $destination = Storage::disk('backups')->path('local-copy.zip');
+        file_put_contents($destination, 'truncated');
+
+        app(RestoreBackupArchive::class)->downloadVerifiedArchive($path, $checksum, $destination);
+
+        $this->assertSame($checksum, hash_file('sha256', $destination));
+        $this->assertSame($checksum, app(RestoreBackupArchive::class)->checksum($path));
+        $this->assertNull(app(RestoreBackupArchive::class)->checksum((string) config('backup.backup.name').'/missing.zip'));
     }
 
     public function test_it_fails_when_the_mysql_client_exits_with_an_error(): void

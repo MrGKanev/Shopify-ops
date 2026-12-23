@@ -10,6 +10,7 @@ use App\Models\Store;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
@@ -62,12 +63,19 @@ class ReconcileShipStationMonitoring implements ShouldBeUnique, ShouldQueue
                 $events->handle($store, 'shipment_check', (string) $shipment['shipmentId'], ['order_id' => (int) $shipment['orderId'], 'shipment_id' => (int) $shipment['shipmentId']], now()->addMinutes(15));
             }
             $store->forceFill(['shipstation_monitoring_checked_at' => $scanStarted])->save();
-            $activeShipmentIds = $store->operationalIssues()->where('source_tool', 'shipstation_sync')->whereIn('status', IssueStatus::active())->get()->map(fn ($issue): int => (int) ($issue->payload['shipment_id'] ?? 0))->all();
-            foreach ($store->shipStationEvents()->where('topic', 'shipment_check')->where('status', 'processed')->where('generation', hash('sha256', (string) $store->shipstation_monitoring_token))->get() as $previous) {
-                if (in_array((int) ($previous->payload['shipment_id'] ?? 0), $activeShipmentIds, true)) {
-                    $previous->update(['status' => 'received', 'available_at' => now()]);
-                }
-            }
+            $generation = hash('sha256', (string) $store->shipstation_monitoring_token);
+            $store->operationalIssues()->where('source_tool', 'shipstation_sync')->whereIn('status', IssueStatus::active())->pluck('payload')
+                ->map(fn (?array $payload): string => ReceiveShipStationEvent::eventKey($generation, 'shipment_check', (string) (int) ($payload['shipment_id'] ?? 0)))
+                ->unique()
+                ->chunk(500)
+                ->each(function (Collection $eventKeys) use ($store, $generation): void {
+                    $store->shipStationEvents()
+                        ->where('topic', 'shipment_check')
+                        ->where('status', 'processed')
+                        ->where('generation', $generation)
+                        ->whereIn('event_key', $eventKeys->values()->all())
+                        ->update(['status' => 'received', 'available_at' => now()]);
+                });
             foreach ($store->shipStationEvents()->whereIn('status', ['received', 'failed'])->where('available_at', '<=', now())->limit(100)->get() as $event) {
                 ProcessShipStationEvent::dispatch($event->id);
             }

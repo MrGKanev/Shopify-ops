@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToShipStationAccount;
 use App\Models\Concerns\BelongsToStore;
 use Database\Factories\ShipmentMovementObservationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -12,12 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 class ShipmentMovementObservation extends Model
 {
     /** @use HasFactory<ShipmentMovementObservationFactory> */
-    use BelongsToStore, HasFactory;
-
-    public static function accountFingerprint(Store $store): string
-    {
-        return hash('sha256', $store->shipstation_api_key.'|'.$store->store_number);
-    }
+    use BelongsToShipStationAccount, BelongsToStore, HasFactory;
 
     /** @param array<string, mixed> $shipment */
     public static function shipmentIdentity(Store $store, array $shipment): string

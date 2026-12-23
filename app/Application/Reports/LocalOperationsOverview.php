@@ -5,7 +5,6 @@ namespace App\Application\Reports;
 use App\Application\Operations\TrackWarehouseReceiptReview;
 use App\IssueStatus;
 use App\Models\McpKlaviyoObservation;
-use App\Models\ShipmentMovementObservation;
 use App\Models\ShippingBillingEntry;
 use App\Models\Store;
 use App\Models\User;
@@ -23,8 +22,7 @@ class LocalOperationsOverview
     /** @return array<string,mixed> */
     public function handle(Store $store, User $operator, Carbon $from, Carbon $until): array
     {
-        $shipments = $store->shipmentMovementObservations()
-            ->where('account_fingerprint', ShipmentMovementObservation::accountFingerprint($store))
+        $shipments = $store->shipmentMovementObservations()->forStoreAccount($store)
             ->where('checked_at', '>=', $from)->where('checked_at', '<', $until);
         $exceptions = (clone $shipments)->whereIn('classification', self::SHIPMENT_EXCEPTIONS);
         $carriers = (clone $exceptions)->select('carrier')->selectRaw('count(*) as total')

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Integrations\Shopify;
 
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyOrdersClient;
 use App\Models\Store;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -24,9 +24,9 @@ class ShopifyEmailCheckCandidatesTest extends TestCase
             && str_contains((string) $request['query'], 'email'));
     }
 
-    private function client(): ShopifyAdminClient
+    private function client(): ShopifyOrdersClient
     {
-        return app(ShopifyAdminClient::class);
+        return app(ShopifyOrdersClient::class);
     }
 
     private function store(): Store

@@ -49,7 +49,7 @@ class RunShipmentMovementMonitorReport
             }
             $labels[$id] = $shipment;
         }
-        $observed = $store->shipmentMovementObservations()->where('account_fingerprint', ShipmentMovementObservation::accountFingerprint($store))->whereIn('shipment_id', array_keys($labels))->get()->keyBy('identity');
+        $observed = $store->shipmentMovementObservations()->forStoreAccount($store)->whereIn('shipment_id', array_keys($labels))->get()->keyBy('identity');
         $candidates = [];
         foreach ($labels as $shipment) {
             if (! empty($shipment['voidDate']) || ($shipment['voided'] ?? false) === true || ! in_array($shipment['carrierCode'] ?? null, $policy['carriers'], true)) {

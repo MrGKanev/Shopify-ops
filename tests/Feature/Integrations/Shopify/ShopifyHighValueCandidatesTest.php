@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Integrations\Shopify;
 
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyOrdersClient;
 use App\Models\Store;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -23,9 +23,9 @@ class ShopifyHighValueCandidatesTest extends TestCase
             && str_contains((string) $request['query'], 'shippingAddress') && str_contains((string) $request['query'], 'cancelledAt') && ! str_contains((string) $request['query'], 'shippingLines'));
     }
 
-    private function client(): ShopifyAdminClient
+    private function client(): ShopifyOrdersClient
     {
-        return app(ShopifyAdminClient::class);
+        return app(ShopifyOrdersClient::class);
     }
 
     private function store(): Store

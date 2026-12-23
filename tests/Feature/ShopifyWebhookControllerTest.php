@@ -5,8 +5,11 @@ namespace Tests\Feature;
 use App\Jobs\ProcessShopifyWebhookEvent;
 use App\Models\Store;
 use App\Models\WebhookEvent;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 class ShopifyWebhookControllerTest extends TestCase
@@ -97,6 +100,42 @@ class ShopifyWebhookControllerTest extends TestCase
     }
 
     /** @return array<string, string> */
+    public function test_webhook_bursts_above_the_old_per_ip_limit_reach_the_store(): void
+    {
+        $store = Store::factory()->create(['slug' => 'acme', 'shopify_store' => 'acme', 'shopify_webhook_secret' => 'webhook-secret']);
+        $body = '{"id":1234}';
+
+        foreach (range(1, 130) as $attempt) {
+            $this->call('POST', route('webhooks.shopify', $store->slug), [], [], [], $this->headers($body, 'wrong-secret'), $body)
+                ->assertUnauthorized();
+        }
+    }
+
+    public function test_webhook_rate_limit_is_counted_per_store_and_provider(): void
+    {
+        $acmeShopify = $this->webhookLimits('webhooks.shopify', '/webhooks/shopify/acme');
+        $acmeShopifyAgain = $this->webhookLimits('webhooks.shopify', '/webhooks/shopify/acme');
+        $otherShopify = $this->webhookLimits('webhooks.shopify', '/webhooks/shopify/other');
+        $acmeShipStation = $this->webhookLimits('webhooks.shipstation', '/webhooks/shipstation/acme/token');
+
+        $this->assertSame(1000, $acmeShopify[0]->maxAttempts);
+        $this->assertSame($acmeShopify[0]->key, $acmeShopifyAgain[0]->key);
+        $this->assertNotSame($acmeShopify[0]->key, $otherShopify[0]->key);
+        $this->assertNotSame($acmeShopify[0]->key, $acmeShipStation[0]->key);
+        $this->assertSame($acmeShopify[1]->key, $otherShopify[1]->key);
+    }
+
+    /** @return list<Limit> */
+    private function webhookLimits(string $routeName, string $uri): array
+    {
+        $request = Request::create($uri, 'POST', server: ['REMOTE_ADDR' => '203.0.113.10']);
+        $route = clone app('router')->getRoutes()->getByName($routeName);
+        $route->bind($request);
+        $request->setRouteResolver(fn () => $route);
+
+        return RateLimiter::limiter('webhooks')($request);
+    }
+
     private function headers(string $body, string $secret): array
     {
         return [

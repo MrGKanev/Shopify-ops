@@ -6,6 +6,7 @@ use App\Integrations\Concerns\ConfiguresIntegrationRequests;
 use App\Integrations\Concerns\RetriesTransientRequests;
 use App\Integrations\Exceptions\RateLimited;
 use App\Integrations\IntegrationThrottle;
+use App\Integrations\Shopify\Contracts\ShopifyTransport;
 use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
 use App\Integrations\Shopify\Exceptions\ShopifyResponseException;
 use App\Models\Store;
@@ -21,7 +22,7 @@ use Throwable;
  *
  * Every GraphQL call goes through graphql(), which is the single place to add cost-based throttling.
  */
-class ShopifyGraphqlTransport
+class ShopifyGraphqlTransport implements ShopifyTransport
 {
     use ConfiguresIntegrationRequests;
     use RetriesTransientRequests;

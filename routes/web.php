@@ -83,12 +83,12 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/mcp/agent-profile.json', [McpSettingsController::class, 'profile'])->name('mcp.agent-profile');
 Route::redirect('/', '/dashboard');
-Route::get('/ready', ReadinessController::class)->name('ready');
-Route::get('/status', StatusController::class)->name('status');
+Route::get('/ready', ReadinessController::class)->middleware('throttle:health-probe')->name('ready');
+Route::get('/status', StatusController::class)->middleware('throttle:health-probe')->name('status');
 Route::get('/metrics', MetricsController::class)->name('metrics');
-Route::post('/webhooks/shipstation/{store:slug}/{token}', ShipStationWebhookController::class)->middleware('throttle:120,1')->name('webhooks.shipstation');
+Route::post('/webhooks/shipstation/{store:slug}/{token}', ShipStationWebhookController::class)->middleware('throttle:webhooks')->name('webhooks.shipstation');
 
-Route::post('/webhooks/shopify/{store:slug}', ShopifyWebhookController::class)->middleware('throttle:120,1')->name('webhooks.shopify');
+Route::post('/webhooks/shopify/{store:slug}', ShopifyWebhookController::class)->middleware('throttle:webhooks')->name('webhooks.shopify');
 Route::middleware([EnsureInstallationAuthorized::class, 'throttle:installation'])->group(function (): void {
     Route::get('/install', [InstallApplicationController::class, 'create'])->name('install.create');
     Route::post('/install', [InstallApplicationController::class, 'store'])->name('install.store');
@@ -164,7 +164,7 @@ Route::middleware('auth')->group(function (): void {
                     'packed-awaiting-handoff', 'expensive-shipments', 'refunds-without-receipt', 'klaviyo-flows-needing-review', 'catalog-sale-issues'])
                 ->middleware('throttle:30,1')->name('mcp-quick-reports.index');
             Route::get('/mcp/settings', [McpSettingsController::class, 'index'])->name('mcp-settings.index');
-            Route::post('/mcp/tokens', [McpSettingsController::class, 'store'])->name('mcp-settings.tokens.store');
+            Route::post('/mcp/tokens', [McpSettingsController::class, 'store'])->middleware('password.confirm')->name('mcp-settings.tokens.store');
             Route::delete('/mcp/tokens/{token}', [McpSettingsController::class, 'destroy'])->whereNumber('token')->name('mcp-settings.tokens.destroy');
             Route::post('/mcp/connections', [McpClientController::class, 'store'])->name('mcp-client.store');
             Route::get('/mcp/connections/{connection}', [McpClientController::class, 'show'])->whereNumber('connection')->name('mcp-client.show');
@@ -337,9 +337,10 @@ Route::middleware('auth')->group(function (): void {
                 Route::delete('/banned-ips', [BannedIpController::class, 'destroy'])->name('banned-ips.destroy');
                 Route::get('/backups', [BackupController::class, 'index'])->name('backups.index');
                 Route::post('/backups', [BackupController::class, 'store'])->middleware('throttle:api-health')->name('backups.store');
-                Route::post('/backups/restore', [BackupController::class, 'restore'])->middleware('throttle:api-health')->name('backups.restore');
+                Route::post('/backups/restore', [BackupController::class, 'restore'])->middleware(['password.confirm', 'throttle:api-health'])->name('backups.restore');
+                Route::post('/backups/restore/resume', [BackupController::class, 'resume'])->middleware(['password.confirm', 'throttle:api-health'])->name('backups.restore.resume');
                 Route::post('/backups/verify', BackupVerificationController::class)->middleware('throttle:api-health')->name('backups.verify');
-                Route::get('/backups/download/{path}', [BackupController::class, 'download'])->where('path', '.*')->name('backups.download');
+                Route::get('/backups/download/{path}', [BackupController::class, 'download'])->where('path', '.*')->middleware('password.confirm')->name('backups.download');
                 Route::get('/health', OperationalHealthController::class)->name('health');
                 Route::get('/health/incidents', HealthIncidentController::class)->name('health-incidents');
                 Route::post('/api-health', [ApiHealthController::class, 'check'])->middleware('throttle:api-health')->name('api-health.check');
@@ -347,7 +348,7 @@ Route::middleware('auth')->group(function (): void {
                 Route::post('/api-health/test-slack', [ApiHealthController::class, 'sendTestSlack'])->middleware('throttle:api-health')->name('api-health.test-slack');
                 Route::post('/api-health/test-discord', [ApiHealthController::class, 'sendTestDiscord'])->middleware('throttle:api-health')->name('api-health.test-discord');
                 Route::resource('stores', StoreController::class)->except(['show', 'destroy']);
-                Route::resource('users', UserController::class)->except(['show', 'destroy']);
+                Route::resource('users', UserController::class)->except(['show', 'destroy'])->middlewareFor(['store', 'update'], 'password.confirm');
                 Route::post('/cache/flush', CacheFlushController::class)->name('cache.flush');
             });
     });

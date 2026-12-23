@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -357,6 +358,14 @@ class Store extends Model
         $timezone = trim((string) $this->shopify_timezone);
 
         return $timezone !== '' && in_array($timezone, timezone_identifiers_list(), true) ? $timezone : 'UTC';
+    }
+
+    /**
+     * Midnight of the current calendar day in the shop's timezone.
+     */
+    public function shopToday(): Carbon
+    {
+        return today($this->shopTimezone());
     }
 
     public function missingShipStationCredentials(): bool

@@ -4,7 +4,7 @@ namespace App\Domain\Reports;
 
 class PackageWeightAnalyzer
 {
-    public function __construct(private readonly CustomsReadinessAnalyzer $weights, private readonly ProductSyncAnalyzer $products) {}
+    public function __construct(private readonly WeightUnitConverter $weights, private readonly ProductSyncAnalyzer $products) {}
 
     /** @param list<array<string, mixed>> $lines
      * @param array<string, mixed> $order

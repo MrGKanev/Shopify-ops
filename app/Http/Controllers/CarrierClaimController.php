@@ -32,7 +32,7 @@ class CarrierClaimController extends Controller
         $overdue = $request->boolean('overdue');
         $claims = $store->carrierClaims()->with('payments')
             ->when(in_array($status, CarrierClaim::STATUSES, true), fn ($query) => $query->where('status', $status))
-            ->when($overdue, fn ($query) => $query->whereIn('status', CarrierClaim::ACTIVE_STATUSES)->whereNotNull('follow_up_on')->whereDate('follow_up_on', '<', today()))
+            ->when($overdue, fn ($query) => $query->whereIn('status', CarrierClaim::ACTIVE_STATUSES)->whereNotNull('follow_up_on')->whereDate('follow_up_on', '<', $store->shopToday()->toDateString()))
             ->orderByRaw('follow_up_on is null')->orderBy('follow_up_on')->latest('id')->limit(500)->get();
         $outstanding = [];
         $rows = $claims->map(function (CarrierClaim $claim) use (&$outstanding): array {

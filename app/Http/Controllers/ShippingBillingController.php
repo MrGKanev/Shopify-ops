@@ -31,7 +31,7 @@ class ShippingBillingController extends Controller
         $start = $input['start_date'] ?? CarbonImmutable::now($store->shopTimezone())->subDays(30)->toDateString();
         $end = $input['end_date'] ?? CarbonImmutable::now($store->shopTimezone())->toDateString();
         $dimension = $input['group_by'] ?? 'carrier';
-        $entries = $store->shippingBillingEntries()->where('account_fingerprint', ShippingBillingEntry::accountFingerprint($store))->when(isset($input['entry_id']), fn ($query) => $query->whereKey($input['entry_id']))->whereDate('posted_at', '>=', $start)->whereDate('posted_at', '<=', $end)->latest('posted_at')->latest('id')->limit(501)->get();
+        $entries = $store->shippingBillingEntries()->forStoreAccount($store)->when(isset($input['entry_id']), fn ($query) => $query->whereKey($input['entry_id']))->postedBetween($start, $end)->latest('posted_at')->latest('id')->limit(501)->get();
         $data = $costs->forShipments($store, array_values($entries->take(500)->map(fn (ShippingBillingEntry $entry): string => $entry->shipment_id)->all()), $end);
         $groups = $data['groups'];
         $grouped = $analyzer->grouped($groups, $dimension);
@@ -44,7 +44,7 @@ class ShippingBillingController extends Controller
     {
         $store = $this->resolveStore($request);
         $input = $request->validate(['start_date' => ['required', 'date_format:Y-m-d'], 'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date']]);
-        $entries = $store->shippingBillingEntries()->where('account_fingerprint', ShippingBillingEntry::accountFingerprint($store))->whereDate('posted_at', '>=', $input['start_date'])->whereDate('posted_at', '<=', $input['end_date'])->orderBy('posted_at')->orderBy('id')->limit(5001)->get();
+        $entries = $store->shippingBillingEntries()->forStoreAccount($store)->postedBetween($input['start_date'], $input['end_date'])->orderBy('posted_at')->orderBy('id')->limit(5001)->get();
         if ($entries->count() > 5000) {
             throw ValidationException::withMessages(['export' => __('Narrow the selection to at most 5000 transactions before exporting.')]);
         }
@@ -103,7 +103,7 @@ class ShippingBillingController extends Controller
     public function update(UpdateShippingBillingEntryRequest $request, int $entry, ExactDecimalAmount $amounts): RedirectResponse
     {
         $store = $this->resolveStore($request);
-        $entry = $store->shippingBillingEntries()->where('account_fingerprint', ShippingBillingEntry::accountFingerprint($store))->findOrFail($entry);
+        $entry = $store->shippingBillingEntries()->forStoreAccount($store)->findOrFail($entry);
         $values = $request->validated();
         $expected = $values['expected_refund'] ?? null;
         if ($expected !== null && ($entry->type !== 'label_charge' || $store->shippingBillingEntries()->where('account_fingerprint', $entry->account_fingerprint)->where('source_account', $entry->source_account)->where('shipment_id', $entry->shipment_id)->where('currency', $entry->currency)->where('excluded', false)->where('type', 'label_charge')->count() !== 1)) {

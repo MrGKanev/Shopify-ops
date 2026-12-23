@@ -3,7 +3,7 @@
 namespace Tests\Feature\Integrations\Shopify;
 
 use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyCatalogClient;
 use App\Models\Store;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -42,9 +42,9 @@ class ShopifyInventoryAgingCandidatesTest extends TestCase
         $this->client()->inventoryAgingCandidates($this->store(), '2026-08-01', '2026-09-01');
     }
 
-    private function client(): ShopifyAdminClient
+    private function client(): ShopifyCatalogClient
     {
-        return app(ShopifyAdminClient::class);
+        return app(ShopifyCatalogClient::class);
     }
 
     private function store(): Store

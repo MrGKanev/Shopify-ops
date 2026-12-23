@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Integrations\Shopify\Contracts\ShopifyPayments;
 use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyPaymentsClient;
 use App\IssueStatus;
 use App\Models\Store;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -83,7 +83,7 @@ class AuthorizationExposureTest extends TestCase
             ->push(['errors' => [['message' => 'Access denied', 'extensions' => ['code' => 'ACCESS_DENIED']]]])
             ->push(['data' => ['orders' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'edges' => [['node' => $this->order('#1', null)]]]]]);
 
-        $result = app(ShopifyAdminClient::class)->authorizationExposureCandidates(new Store(['shopify_store' => 'acme', 'shopify_access_token' => 'token']));
+        $result = app(ShopifyPaymentsClient::class)->authorizationExposureCandidates(new Store(['shopify_store' => 'acme', 'shopify_access_token' => 'token']));
 
         $this->assertFalse($result['terms_available']);
         $this->assertCount(1, $result['orders']);
@@ -95,7 +95,7 @@ class AuthorizationExposureTest extends TestCase
         Http::fakeSequence()->push(['errors' => [['message' => 'Bad field', 'extensions' => ['code' => 'undefinedField']]]]);
 
         $this->expectException(ShopifyGraphqlException::class);
-        app(ShopifyAdminClient::class)->authorizationExposureCandidates(new Store(['shopify_store' => 'acme', 'shopify_access_token' => 'token']));
+        app(ShopifyPaymentsClient::class)->authorizationExposureCandidates(new Store(['shopify_store' => 'acme', 'shopify_access_token' => 'token']));
     }
 
     /**

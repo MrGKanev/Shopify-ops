@@ -54,7 +54,7 @@ class RefreshLocalOperationsRollups extends Command implements Isolatable
                     ->where('bills.updated_at', '>=', now()->subDays(2));
                 $changedDeliveries = ShipmentMovementObservation::query()
                     ->where('store_id', $store->id)
-                    ->where('account_fingerprint', ShipmentMovementObservation::accountFingerprint($store))
+                    ->forStoreAccount($store)
                     ->where('checked_at', '>=', now()->subDays(2))->toBase();
                 $dates += $this->olderDays($changedDeclarations, 'declarations.first_observed_at', $start);
                 $dates += $this->olderDays($changedDeliveries, 'delivered_at', $start);

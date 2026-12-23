@@ -3,27 +3,32 @@
 namespace Tests\Feature\Integrations\Shopify;
 
 use App\Integrations\Exceptions\IntegrationException;
-use App\Integrations\Shopify\Contracts\ShopifyAdminGateway;
 use App\Integrations\Shopify\Contracts\ShopifyCatalog;
 use App\Integrations\Shopify\Contracts\ShopifyCustomers;
+use App\Integrations\Shopify\Contracts\ShopifyHealth;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\Integrations\Shopify\Contracts\ShopifyPayments;
+use App\Integrations\Shopify\Contracts\ShopifyTransport;
 use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
 use App\Integrations\Shopify\Exceptions\ShopifyResponseException;
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyCatalogClient;
+use App\Integrations\Shopify\ShopifyCustomersClient;
+use App\Integrations\Shopify\ShopifyGraphqlTransport;
+use App\Integrations\Shopify\ShopifyHealthClient;
+use App\Integrations\Shopify\ShopifyOrdersClient;
+use App\Integrations\Shopify\ShopifyPaymentsClient;
 use App\Models\Store;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use InvalidArgumentException;
-use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Tests\Support\BuildsShopifyAdminClient;
+use Tests\Support\BuildsShopifyClients;
 use Tests\TestCase;
 
-class ShopifyAdminClientTest extends TestCase
+class ShopifyClientsTest extends TestCase
 {
-    use BuildsShopifyAdminClient;
+    use BuildsShopifyClients;
 
     public function test_health_check_returns_shop_and_unique_access_scopes(): void
     {
@@ -45,7 +50,7 @@ class ShopifyAdminClientTest extends TestCase
             'scopes' => ['read_orders', 'read_fulfillments'],
             'requested_version' => '2026-07',
             'returned_version' => '2026-07',
-        ], $this->client()->healthCheck($this->store()));
+        ], $this->healthClient()->healthCheck($this->store()));
         Http::assertSent(fn (Request $request): bool => str_contains((string) $request['query'], 'currentAppInstallation')
             && str_contains((string) $request['query'], 'accessScopes { handle }'));
     }
@@ -59,7 +64,7 @@ class ShopifyAdminClientTest extends TestCase
             ]),
         ]);
 
-        $result = $this->client()->graphql($this->store(), 'query ShopName { shop { name } }');
+        $result = $this->transport()->graphql($this->store(), 'query ShopName { shop { name } }');
 
         $this->assertSame(['data' => ['shop' => ['name' => 'Acme']]], $result);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
@@ -87,7 +92,7 @@ class ShopifyAdminClientTest extends TestCase
                 ]),
         ]);
 
-        $result = $this->client()->paginateGraphql(
+        $result = $this->transport()->paginateGraphql(
             $this->store(),
             'query Orders($after: String) { orders(first: 1, after: $after) { edges { node { id } } } }',
             'orders',
@@ -121,7 +126,7 @@ class ShopifyAdminClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->findByOrderNumber($this->store(), '65075');
+            $this->ordersClient()->findByOrderNumber($this->store(), '65075');
             $this->fail('Expected ShopifyGraphqlException was not thrown.');
         } catch (ShopifyGraphqlException $exception) {
             $this->assertSame('Shopify order lookup returned an unexpected response shape.', $exception->getMessage());
@@ -143,7 +148,7 @@ class ShopifyAdminClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->findByOrderNumber($this->store(), '65075');
+            $this->ordersClient()->findByOrderNumber($this->store(), '65075');
             $this->fail('Expected ShopifyGraphqlException was not thrown.');
         } catch (ShopifyGraphqlException $exception) {
             $this->assertSame('Shopify order lookup returned an unexpected response shape.', $exception->getMessage());
@@ -164,7 +169,7 @@ class ShopifyAdminClientTest extends TestCase
             ]),
         ]);
 
-        $result = $this->client()->paginateGraphql(
+        $result = $this->transport()->paginateGraphql(
             $this->store(),
             'query Orders($after: String) { orders(first: 1, after: $after) { edges { node { id } } } }',
             'orders',
@@ -187,7 +192,7 @@ class ShopifyAdminClientTest extends TestCase
 
         $this->expectException(ShopifyGraphqlException::class);
 
-        $this->client()->paginateGraphql(
+        $this->transport()->paginateGraphql(
             $this->store(),
             'query Orders($after: String) { orders(first: 1, after: $after) { edges { node { id } } } }',
             'orders',
@@ -204,7 +209,7 @@ class ShopifyAdminClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->graphql($this->store(), 'query ShopName { shop { name } }');
+            $this->transport()->graphql($this->store(), 'query ShopName { shop { name } }');
             $this->fail('Expected ShopifyGraphqlException was not thrown.');
         } catch (ShopifyGraphqlException $exception) {
             $this->assertSame([['message' => 'Access denied']], $exception->errors());
@@ -221,7 +226,7 @@ class ShopifyAdminClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->graphql($this->store(), 'query ShopName { shop { name } }');
+            $this->transport()->graphql($this->store(), 'query ShopName { shop { name } }');
             $this->fail('Expected ShopifyGraphqlException was not thrown.');
         } catch (ShopifyGraphqlException $exception) {
             $this->assertSame('Shopify GraphQL returned an unexpected response shape.', $exception->getMessage());
@@ -241,7 +246,7 @@ class ShopifyAdminClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->graphql($this->store(), 'query ShopName { shop { name } }');
+            $this->transport()->graphql($this->store(), 'query ShopName { shop { name } }');
             $this->fail('Expected ShopifyGraphqlException was not thrown.');
         } catch (ShopifyGraphqlException $exception) {
             $this->assertSame('Shopify GraphQL returned an unexpected response shape.', $exception->getMessage());
@@ -261,7 +266,7 @@ class ShopifyAdminClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->get($this->store(), 'webhooks.json');
+            $this->transport()->get($this->store(), 'webhooks.json');
             $this->fail('Expected ShopifyResponseException was not thrown.');
         } catch (ShopifyResponseException $exception) {
             $this->assertSame('Shopify returned an invalid JSON response.', $exception->getMessage());
@@ -278,7 +283,7 @@ class ShopifyAdminClientTest extends TestCase
         ]);
 
         try {
-            $this->client()->get($this->store(), 'webhooks.json', ['limit' => 250]);
+            $this->transport()->get($this->store(), 'webhooks.json', ['limit' => 250]);
             $this->fail('Expected IntegrationException was not thrown.');
         } catch (IntegrationException $exception) {
             $this->assertSame(401, $exception->status);
@@ -298,7 +303,7 @@ class ShopifyAdminClientTest extends TestCase
                 ->push(['webhooks' => [['id' => 42]]]),
         ]);
 
-        $result = $this->client()->get($this->store(), 'webhooks.json');
+        $result = $this->transport()->get($this->store(), 'webhooks.json');
 
         $this->assertSame(['webhooks' => [['id' => 42]]], $result);
         Http::assertSentCount(3);
@@ -318,7 +323,7 @@ class ShopifyAdminClientTest extends TestCase
                 ->push(['webhooks' => []]),
         ]);
 
-        $result = $this->client()->get($this->store(), 'webhooks.json');
+        $result = $this->transport()->get($this->store(), 'webhooks.json');
 
         $this->assertSame(['webhooks' => []], $result);
         Http::assertSentCount(2);
@@ -337,7 +342,7 @@ class ShopifyAdminClientTest extends TestCase
                 ->push(['data' => ['shop' => ['name' => 'Unexpected retry']]]),
         ]);
 
-        $result = $this->client()->graphql($this->store(), 'query ShopName { shop { name } }');
+        $result = $this->transport()->graphql($this->store(), 'query ShopName { shop { name } }');
 
         $this->assertSame('Unexpected retry', $result['data']['shop']['name']);
         Http::assertSentCount(2);
@@ -351,7 +356,7 @@ class ShopifyAdminClientTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
 
-        $this->client()->get($this->store(), $resource);
+        $this->transport()->get($this->store(), $resource);
     }
 
     public function test_rejects_an_order_number_that_can_change_the_search_query(): void
@@ -360,7 +365,7 @@ class ShopifyAdminClientTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
 
-        $this->client()->findByOrderNumber($this->store(), '65075 OR status:any');
+        $this->ordersClient()->findByOrderNumber($this->store(), '65075 OR status:any');
     }
 
     public function test_rejects_a_missing_access_token(): void
@@ -373,19 +378,32 @@ class ShopifyAdminClientTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
 
-        $this->client()->graphql($store, 'query ShopName { shop { name } }');
+        $this->transport()->graphql($store, 'query ShopName { shop { name } }');
     }
 
-    public function test_capability_interfaces_resolve_through_the_gateway_binding(): void
+    /**
+     * @param  class-string  $contract
+     * @param  class-string  $client
+     */
+    #[DataProvider('contractBindings')]
+    public function test_each_capability_contract_resolves_to_its_own_client(string $contract, string $client): void
     {
-        $this->assertInstanceOf(ShopifyAdminClient::class, app(ShopifyOrders::class));
+        $this->assertInstanceOf($client, app($contract));
+    }
 
-        $gateway = Mockery::mock(ShopifyAdminGateway::class);
-        $this->app->instance(ShopifyAdminGateway::class, $gateway);
-
-        foreach ([ShopifyOrders::class, ShopifyCatalog::class, ShopifyCustomers::class, ShopifyPayments::class] as $capability) {
-            $this->assertSame($gateway, app($capability));
-        }
+    /**
+     * @return array<string, array{class-string, class-string}>
+     */
+    public static function contractBindings(): array
+    {
+        return [
+            'orders' => [ShopifyOrders::class, ShopifyOrdersClient::class],
+            'catalog' => [ShopifyCatalog::class, ShopifyCatalogClient::class],
+            'customers' => [ShopifyCustomers::class, ShopifyCustomersClient::class],
+            'payments' => [ShopifyPayments::class, ShopifyPaymentsClient::class],
+            'health' => [ShopifyHealth::class, ShopifyHealthClient::class],
+            'transport' => [ShopifyTransport::class, ShopifyGraphqlTransport::class],
+        ];
     }
 
     /**

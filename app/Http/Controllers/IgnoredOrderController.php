@@ -32,8 +32,9 @@ class IgnoredOrderController extends Controller
     {
         $number = $this->normalize((string) $request->validated('order_number'));
         $reason = trim((string) ($request->validated('reason') ?? ''));
-        $this->resolveStore($request)->ignoredOrders()->updateOrCreate(['order_number' => $number], ['reason' => $reason, 'ignored_at' => today()]);
-        activity('operator-actions')->causedBy($request->user())->performedOn($this->resolveStore($request))
+        $store = $this->resolveStore($request);
+        $store->ignoredOrders()->updateOrCreate(['order_number' => $number], ['reason' => $reason, 'ignored_at' => $store->shopToday()]);
+        activity('operator-actions')->causedBy($request->user())->performedOn($store)
             ->withProperties(['order_number' => $number, 'reason' => $reason])->log('ignore_order');
 
         return back()->with('status', __('Order #:number is ignored.', ['number' => $number]));
@@ -57,7 +58,7 @@ class IgnoredOrderController extends Controller
         $store = $this->resolveStore($request);
         $entries = $this->buildBulkEntries($validated['order_numbers'], $reason);
         foreach ($entries as $entry) {
-            $store->ignoredOrders()->updateOrCreate(['order_number' => $entry['number']], ['reason' => $entry['reason'], 'ignored_at' => today()]);
+            $store->ignoredOrders()->updateOrCreate(['order_number' => $entry['number']], ['reason' => $entry['reason'], 'ignored_at' => $store->shopToday()]);
         }
         activity('operator-actions')->causedBy($request->user())->performedOn($store)
             ->withProperties(['count' => count($entries), 'reason' => $reason])->log('bulk_ignore_orders');
@@ -95,6 +96,7 @@ class IgnoredOrderController extends Controller
     public function import(IgnoredOrderImportRequest $request): RedirectResponse
     {
         $file = $request->file('file')->openFile();
+        $today = $this->resolveStore($request)->shopToday();
         $rows = [];
         $first = true;
         while (! $file->eof()) {
@@ -108,7 +110,7 @@ class IgnoredOrderController extends Controller
             }
             $first = false;
             if ($number !== '') {
-                $rows[$number] = ['reason' => trim((string) ($request->validated('reason') ?? '')) ?: 'CSV import '.today()->toDateString(), 'ignored_at' => today()];
+                $rows[$number] = ['reason' => trim((string) ($request->validated('reason') ?? '')) ?: 'CSV import '.$today->toDateString(), 'ignored_at' => $today];
             }
         }
         foreach ($rows as $number => $values) {

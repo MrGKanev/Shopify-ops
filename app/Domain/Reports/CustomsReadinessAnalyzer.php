@@ -11,7 +11,10 @@ class CustomsReadinessAnalyzer
 
     private const string DISCOUNTED = 'The price paid after discounts is lower than the original price; confirm which value should be declared.';
 
-    public function __construct(private readonly CountryRepository $countries = new CountryRepository) {}
+    public function __construct(
+        private readonly CountryRepository $countries = new CountryRepository,
+        private readonly WeightUnitConverter $weights = new WeightUnitConverter,
+    ) {}
 
     /** @param array<string, mixed> $variant
      * @param list<array<string, mixed>> $products
@@ -32,7 +35,7 @@ class CustomsReadinessAnalyzer
             'description' => $this->text($variant['customs_title'] ?? $variant['title'] ?? null),
             'value' => $this->positive($variant['price'] ?? null),
             'currency' => $currency,
-            'grams' => $this->grams(data_get($inventory, 'measurement.weight.value'), data_get($inventory, 'measurement.weight.unit')),
+            'grams' => $this->weights->grams(data_get($inventory, 'measurement.weight.value'), data_get($inventory, 'measurement.weight.unit')),
         ];
         $ss = [
             'hs' => $this->hs($default['customsTariffNo'] ?? null),
@@ -40,7 +43,7 @@ class CustomsReadinessAnalyzer
             'description' => $this->text($default['customsDescription'] ?? null),
             'value' => $this->positive($default['customsValue'] ?? null),
             'currency' => '',
-            'grams' => $this->grams($default['weightOz'] ?? null, 'ounces'),
+            'grams' => $this->weights->grams($default['weightOz'] ?? null, 'ounces'),
         ];
         $paid = $variant['paid_price'] ?? null;
         $shopify['paid_value'] = is_numeric($paid) && is_finite((float) $paid) && (float) $paid >= 0 ? (float) $paid : null;
@@ -180,7 +183,7 @@ class CustomsReadinessAnalyzer
                 $findings[] = 'Customs quantity differs from pending Shopify items; review split or partial shipments.';
             }
         }
-        if ($ss !== null && $this->grams(data_get($ss, 'weight.value'), data_get($ss, 'weight.units')) === null) {
+        if ($ss !== null && $this->weights->grams(data_get($ss, 'weight.value'), data_get($ss, 'weight.units')) === null) {
             $findings[] = 'ShipStation package weight is missing or its unit is unconfirmed.';
         }
         if (! $itemsComplete) {
@@ -286,17 +289,10 @@ class CustomsReadinessAnalyzer
         return preg_match('/^[A-Z]{2}$/', $value) === 1 && isset($this->countries->getList()[$value]);
     }
 
+    /** @deprecated Use WeightUnitConverter::grams(); kept for existing callers. */
     public function grams(mixed $value, mixed $unit): ?float
     {
-        $number = $this->positive($value);
-        $factor = match (strtolower($this->text($unit))) {
-            'grams' => 1, 'kilograms' => 1000, 'ounces' => 28.349523125, 'pounds' => 453.59237,
-            default => null,
-        };
-
-        $grams = $number !== null && $factor !== null ? $number * $factor : null;
-
-        return $grams !== null && is_finite($grams) ? $grams : null;
+        return $this->weights->grams($value, $unit);
     }
 
     private function hs(mixed $value): string

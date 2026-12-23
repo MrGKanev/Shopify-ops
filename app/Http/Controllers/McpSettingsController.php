@@ -21,15 +21,13 @@ class McpSettingsController extends Controller
 
     public function index(Request $request): View
     {
-        $store = $this->resolveStore($request);
-
-        return view('mcp.settings', [
-            'tokens' => $store->mcpAccessTokens()->where('user_id', $this->authenticatedUser($request)->id)->latest('id')->get(),
-            'connections' => $store->mcpConnections()->where('user_id', $this->authenticatedUser($request)->id)->orderBy('provider')->get(),
-        ]);
+        return $this->settingsView($request);
     }
 
-    public function store(Request $request): RedirectResponse
+    /**
+     * Create a token and render its plaintext once in this response, so it is never persisted in the session store.
+     */
+    public function store(Request $request): View
     {
         $input = $request->validate(['name' => ['required', 'string', 'max:100'], 'can_write' => ['required', 'boolean'], 'expires_days' => ['required', 'integer', 'between:1,90']]);
         $store = $this->resolveStore($request);
@@ -40,7 +38,7 @@ class McpSettingsController extends Controller
         ]);
         activity('operator-actions')->causedBy($request->user())->performedOn($token)->log('create_mcp_token');
 
-        return back()->with('mcp_plain_token', $plain)->with('status', __('MCP token created. Copy it now; it will not be shown again.'));
+        return $this->settingsView($request, $plain);
     }
 
     public function destroy(Request $request, int $token): RedirectResponse
@@ -50,5 +48,17 @@ class McpSettingsController extends Controller
         $model->delete();
 
         return back()->with('status', __('MCP token revoked.'));
+    }
+
+    private function settingsView(Request $request, ?string $plainToken = null): View
+    {
+        $store = $this->resolveStore($request);
+        $userId = $this->authenticatedUser($request)->id;
+
+        return view('mcp.settings', [
+            'tokens' => $store->mcpAccessTokens()->where('user_id', $userId)->latest('id')->get(),
+            'connections' => $store->mcpConnections()->where('user_id', $userId)->orderBy('provider')->get(),
+            'plainToken' => $plainToken,
+        ]);
     }
 }

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Integrations\Shopify\ShopifyAdminClient;
+use App\Integrations\Shopify\ShopifyOrdersClient;
 use App\Models\Store;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -30,7 +30,7 @@ class ShopifyFulfilledItemCandidatesTest extends TestCase
         ];
         Http::fake(['*' => Http::response(['data' => ['orders' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'edges' => [['node' => $node]]]]])]);
 
-        $result = (app(ShopifyAdminClient::class))->fulfilledItemCandidates(new Store(['shopify_store' => 'acme', 'shopify_access_token' => 'token']), '2026-07-01');
+        $result = (app(ShopifyOrdersClient::class))->fulfilledItemCandidates(new Store(['shopify_store' => 'acme', 'shopify_access_token' => 'token']), '2026-07-01');
 
         $this->assertSame(2, $result['orders'][0]['fulfillments'][0]['line_items'][0]['quantity']);
         $this->assertSame('OLD-BLUE', $result['orders'][0]['fulfillments'][0]['line_items'][0]['sku']);

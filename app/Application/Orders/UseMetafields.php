@@ -7,7 +7,7 @@ use App\Models\Store;
 
 class UseMetafields
 {
-    public function __construct(private readonly ShopifyOrders $shopify) {}
+    public function __construct(private readonly ShopifyOrders $shopify, private readonly RecordOrderObservation $observations) {}
 
     /** @return array<string, mixed> */
     public function search(Store $store, string $namespace, string $key, string $value, ?string $start, ?string $end): array
@@ -22,6 +22,7 @@ class UseMetafields
     public function lookup(Store $store, array $numbers, string $filter): array
     {
         $ordersByNumber = $this->shopify->findByOrderNumbers($store, $numbers);
+        $this->observations->batchLookup($store, $ordersByNumber);
         $orders = array_merge(...array_values($ordersByNumber ?: [[]]));
         $metafields = $this->shopify->orderMetafields($store, array_column($orders, 'id'));
         $rows = [];

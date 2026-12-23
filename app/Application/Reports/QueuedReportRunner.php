@@ -6,6 +6,7 @@ use App\Jobs\RunQueuedReport;
 use App\Models\ReportRun;
 use App\Models\Store;
 use App\ReportRunStatus;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\RedirectResponse;
@@ -88,7 +89,8 @@ class QueuedReportRunner
     {
         try {
             return Cache::lock('report-dispatch:'.$store->getKey(), 10)->block(3, function () use ($store, $startDate, $endDate, $userId): ?ReportRun {
-                $pending = $store->reportRuns()->where('tool', 'run_audit')->whereDate('start_date', $startDate)->whereDate('end_date', $endDate)->whereIn('status', ReportRunStatus::pending())->exists();
+                $pending = $store->reportRuns()->where('tool', 'run_audit')->where('start_date', '>=', $startDate)->where('start_date', '<', CarbonImmutable::parse($startDate)->addDay()->toDateString())
+                    ->where('end_date', '>=', $endDate)->where('end_date', '<', CarbonImmutable::parse($endDate)->addDay()->toDateString())->whereIn('status', ReportRunStatus::pending())->exists();
                 if ($pending) {
                     return null;
                 }

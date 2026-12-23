@@ -2,14 +2,14 @@
 
 namespace App\Domain\Reports;
 
+use App\Domain\Orders\OrderEventClassifier;
 use App\Domain\Reports\Concerns\NormalizesText;
-use App\Integrations\Shopify\ShopifyOrderEventNormalizer;
 
 class OrderEditAnalyzer
 {
     use NormalizesText;
 
-    public function __construct(private readonly ShopifyOrderEventNormalizer $eventNormalizer) {}
+    public function __construct(private readonly OrderEventClassifier $eventClassifier) {}
 
     /**
      * @param  list<array<string, mixed>>  $events
@@ -19,7 +19,7 @@ class OrderEditAnalyzer
     {
         $groups = [];
         foreach ($events as $event) {
-            if (! $this->eventNormalizer->isOrderEditEvent($event)) {
+            if (! $this->eventClassifier->isOrderEditEvent($event)) {
                 continue;
             }
             $id = $this->text($event['subject_id'] ?? '');

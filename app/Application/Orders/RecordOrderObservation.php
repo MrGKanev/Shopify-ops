@@ -3,8 +3,11 @@
 namespace App\Application\Orders;
 
 use App\Models\OrderObservation;
+use App\Models\Store;
 use App\Models\WebhookEvent;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class RecordOrderObservation
 {
@@ -15,6 +18,29 @@ class RecordOrderObservation
         }
 
         return $this->handle($event->store_id, $event->payload ?? [], $event->topic, $event->occurred_at, (string) $event->id);
+    }
+
+    /**
+     * Records every order a Shopify batch lookup returned. Best effort: a failure is logged and never breaks the lookup.
+     *
+     * @param  array<int|string, list<array<string, mixed>>>  $ordersByNumber
+     */
+    public function batchLookup(Store $store, array $ordersByNumber): void
+    {
+        if (! $store->exists) {
+            return;
+        }
+
+        $observedAt = now();
+        try {
+            foreach ($ordersByNumber as $orders) {
+                foreach ($orders as $order) {
+                    $this->handle($store->id, $order, 'shopify_batch_lookup', $observedAt);
+                }
+            }
+        } catch (Throwable $exception) {
+            Log::warning('Shopify batch observations could not be saved.', ['store_id' => $store->id, 'exception_type' => $exception::class]);
+        }
     }
 
     /** @param array<string, mixed> $order */

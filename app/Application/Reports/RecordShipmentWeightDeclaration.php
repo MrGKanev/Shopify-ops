@@ -2,7 +2,7 @@
 
 namespace App\Application\Reports;
 
-use App\Domain\Reports\CustomsReadinessAnalyzer;
+use App\Domain\Reports\WeightUnitConverter;
 use App\Models\PackageMeasurement;
 use App\Models\ShippingBillingEntry;
 use App\Models\Store;
@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 class RecordShipmentWeightDeclaration
 {
-    public function __construct(private readonly CustomsReadinessAnalyzer $weights) {}
+    public function __construct(private readonly WeightUnitConverter $weights) {}
 
     /** @param array<string,mixed> $shipment */
     public function handle(Store $store, string $orderNumber, string $orderId, array $shipment): void
