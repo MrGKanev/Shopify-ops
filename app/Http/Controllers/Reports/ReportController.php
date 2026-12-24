@@ -57,14 +57,14 @@ abstract class ReportController extends Controller
     }
 
     /**
-     * View data for a report's date-range fields, defaulting to the last DEFAULT_RANGE_DAYS days.
+     * View data for a report's date-range fields, defaulting to the last $defaultDays days.
      *
      * @return array{startDate: string, endDate: string}
      */
-    protected function dateRangeViewData(?string $startDate = null, ?string $endDate = null): array
+    protected function dateRangeViewData(?string $startDate = null, ?string $endDate = null, int $defaultDays = self::DEFAULT_RANGE_DAYS): array
     {
         return [
-            'startDate' => $startDate ?? now()->subDays(self::DEFAULT_RANGE_DAYS)->toDateString(),
+            'startDate' => $startDate ?? now()->subDays($defaultDays)->toDateString(),
             'endDate' => $endDate ?? now()->toDateString(),
         ];
     }

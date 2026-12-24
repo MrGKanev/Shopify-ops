@@ -99,12 +99,9 @@ abstract class StandardReportController extends ReportController
      */
     protected function dateRangeValues(?FormRequest $request, int $defaultDays = self::DEFAULT_RANGE_DAYS): array
     {
-        if ($request === null) {
-            return ['startDate' => now()->subDays($defaultDays)->toDateString(), 'endDate' => now()->toDateString()];
-        }
-        [$startDate, $endDate] = $this->dateRange($request);
+        [$startDate, $endDate] = $request === null ? [null, null] : $this->dateRange($request);
 
-        return ['startDate' => $startDate, 'endDate' => $endDate];
+        return $this->dateRangeViewData($startDate, $endDate, $defaultDays);
     }
 
     protected function tool(): ReportTool
