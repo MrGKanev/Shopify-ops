@@ -30,4 +30,30 @@ class BulgarianTranslationsTest extends TestCase
 
         $this->assertSame([], array_keys($missing), 'Add these keys to lang/bg.json.');
     }
+
+    /**
+     * Remediation and rate comparison failures are stored in English and translated when the run is shown,
+     * so every literal message they throw needs a Bulgarian entry.
+     */
+    public function test_every_operator_facing_exception_message_has_a_bulgarian_entry(): void
+    {
+        $bulgarian = json_decode((string) file_get_contents(dirname(__DIR__, 2).'/lang/bg.json'), true, flags: JSON_THROW_ON_ERROR);
+        $missing = [];
+
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2).'/app', \FilesystemIterator::SKIP_DOTS));
+        foreach ($files as $file) {
+            if ($file->getExtension() !== 'php') {
+                continue;
+            }
+            preg_match_all('/new (?:RemediationUnavailable|RateComparisonUnavailable)\(\s*\'((?:[^\'\\\\]|\\\\.)*)\'\s*\)/', (string) file_get_contents($file->getPathname()), $matches);
+            foreach ($matches[1] as $message) {
+                $message = str_replace("\\'", "'", $message);
+                if (! isset($bulgarian[$message])) {
+                    $missing[$message] = true;
+                }
+            }
+        }
+
+        $this->assertSame([], array_keys($missing), 'Add these exception messages to lang/bg.json.');
+    }
 }

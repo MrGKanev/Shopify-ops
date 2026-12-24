@@ -69,9 +69,9 @@ class OrderRemediationController extends Controller
         $queued = DB::transaction(function () use ($store, $request, $group): array {
             $runs = $store->remediationRuns()->where('group_uuid', $group)->lockForUpdate()->get();
             abort_if($runs->isEmpty() || $runs->contains(fn (RemediationRun $run): bool => $run->user_id !== $this->authenticatedUser($request)->id), 404);
-            abort_if($runs->contains(fn (RemediationRun $run): bool => $run->status === 'preparing'), 409, 'Wait for all order previews to finish.');
+            abort_if($runs->contains(fn (RemediationRun $run): bool => $run->status === 'preparing'), 409, __('Wait for all order previews to finish.'));
             $drafts = $runs->where('status', 'draft');
-            abort_if($drafts->contains(fn (RemediationRun $run): bool => $run->expires_at->isPast()), 409, 'The preview expired. Review the current orders again.');
+            abort_if($drafts->contains(fn (RemediationRun $run): bool => $run->expires_at->isPast()), 409, __('The preview expired. Review the current orders again.'));
             foreach ($drafts as $run) {
                 $run->update(['status' => 'queued']);
                 activity('operator-actions')->causedBy($request->user())->performedOn($run)->withProperties(['store_id' => $store->id, 'action' => $run->action])->log('remediation_queued');
