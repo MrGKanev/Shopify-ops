@@ -2,13 +2,12 @@
 
 namespace App\Http\Requests;
 
-use App\Http\Requests\Concerns\AuthorizesRunAudits;
 use App\Http\Requests\Concerns\HasOrderNumberRules;
 use Illuminate\Foundation\Http\FormRequest;
 
 class PushOrderToShipStationRequest extends FormRequest
 {
-    use AuthorizesRunAudits, HasOrderNumberRules;
+    use HasOrderNumberRules;
 
     /** @return array<string, list<string>> */
     public function rules(): array

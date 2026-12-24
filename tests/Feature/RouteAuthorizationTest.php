@@ -32,6 +32,31 @@ class RouteAuthorizationTest extends TestCase
         $this->assertSame([], $missing);
     }
 
+    /**
+     * Form requests do not repeat the gate, so a store route without one is open to every member of the store.
+     * Such routes must be listed here on purpose.
+     */
+    public function test_store_routes_without_a_gate_are_the_listed_viewer_routes(): void
+    {
+        $viewerRoutes = [
+            'customers.lookup', 'customers.lookup.store', 'dashboard', 'metafields.index', 'metafields.lookup', 'metafields.search',
+            'orders.compare', 'orders.lookup', 'orders.packing-slip', 'orders.packing-slip.store', 'orders.spot-check', 'orders.spot-check.store',
+            'orders.tag-search', 'orders.tag-search.store', 'orders.timeline', 'orders.tracking', 'orders.tracking.store',
+            'push-logs.index', 'run-logs.index', 'two-factor.settings',
+        ];
+        $ungated = [];
+        foreach (app('router')->getRoutes()->getRoutes() as $route) {
+            $middleware = $route->gatherMiddleware();
+            if (in_array('active.store', $middleware, true) && ! $this->hasMiddleware($route, 'can:run-audits') && ! $this->hasMiddleware($route, 'can:manage-administration')) {
+                $ungated[] = (string) $route->getName();
+            }
+        }
+
+        sort($ungated);
+        sort($viewerRoutes);
+        $this->assertSame($viewerRoutes, $ungated);
+    }
+
     public function test_viewer_cannot_submit_a_report(): void
     {
         $viewer = User::factory()->create();

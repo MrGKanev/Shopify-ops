@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests;
 
-use App\Http\Requests\Concerns\AuthorizesRunAudits;
 use App\Models\CarrierClaim;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -10,8 +9,6 @@ use Illuminate\Validation\Validator;
 
 class CarrierClaimRequest extends FormRequest
 {
-    use AuthorizesRunAudits;
-
     private const AMOUNT = 'regex:/\A\d{1,12}(\.\d{1,6})?\z/';
 
     protected function prepareForValidation(): void

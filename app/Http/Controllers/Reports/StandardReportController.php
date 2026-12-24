@@ -31,7 +31,7 @@ abstract class StandardReportController extends ReportController
 
     public function create(): View
     {
-        return view($this->view, $this->viewData($this->formValues(null)));
+        return view($this->view, [...$this->viewData($this->formValues(null)), ...$this->storeViewData(null)]);
     }
 
     public function store(QueuedReportRunner $reports): View|RedirectResponse
@@ -41,7 +41,7 @@ abstract class StandardReportController extends ReportController
         $values = $this->formValues($request);
         $configurationError = $this->missingCredentials($store);
 
-        return $this->runQueued($reports, $request, $store, $configurationError, $this->tool()->key, $this->report, $this->arguments($request, $values, $store), $values['startDate'] ?? null, $values['endDate'] ?? null, fn (?ReportResult $result, bool $reportFailed): View => view($this->view, $this->viewData($values, $result, $reportFailed, $configurationError)));
+        return $this->runQueued($reports, $request, $store, $configurationError, $this->tool()->key, $this->report, $this->arguments($request, $values, $store), $values['startDate'] ?? null, $values['endDate'] ?? null, fn (?ReportResult $result, bool $reportFailed): View => view($this->view, [...$this->viewData($values, $result, $reportFailed, $configurationError), ...$this->storeViewData($store)]));
     }
 
     /**
@@ -73,6 +73,16 @@ abstract class StandardReportController extends ReportController
     protected function viewData(array $values, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
     {
         return [...$values, 'result' => $result, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError];
+    }
+
+    /**
+     * View variables that depend on the active store, such as per-integration warnings; $store is null on the empty form.
+     *
+     * @return array<string, mixed>
+     */
+    protected function storeViewData(?Store $store): array
+    {
+        return [];
     }
 
     /** Whether the store lacks credentials for an integration the tool requires. */

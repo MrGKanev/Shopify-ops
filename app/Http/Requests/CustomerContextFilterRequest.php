@@ -3,14 +3,11 @@
 namespace App\Http\Requests;
 
 use App\Domain\Orders\CustomerFulfillmentContext;
-use App\Http\Requests\Concerns\AuthorizesRunAudits;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class CustomerContextFilterRequest extends FormRequest
 {
-    use AuthorizesRunAudits;
-
     protected function prepareForValidation(): void
     {
         $input = $this->input('milestones');

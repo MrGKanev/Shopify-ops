@@ -4,14 +4,11 @@ namespace App\Http\Requests;
 
 use App\Enums\IssuePriority;
 use App\Enums\IssueStatus;
-use App\Http\Requests\Concerns\AuthorizesRunAudits;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateOperationalIssueRequest extends FormRequest
 {
-    use AuthorizesRunAudits;
-
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {

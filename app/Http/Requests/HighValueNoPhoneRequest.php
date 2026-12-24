@@ -2,14 +2,13 @@
 
 namespace App\Http\Requests;
 
-use App\Http\Requests\Concerns\AuthorizesRunAudits;
 use App\Http\Requests\Concerns\HasDateRangeRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class HighValueNoPhoneRequest extends FormRequest
 {
-    use AuthorizesRunAudits, HasDateRangeRules;
+    use HasDateRangeRules;
 
     /**
      * Get the validation rules that apply to the request.

@@ -2,36 +2,40 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunRefundTrackerReport;
 use App\Http\Requests\DateRangeReportRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use App\Models\Store;
+use Illuminate\Foundation\Http\FormRequest;
 
-class RefundTrackerController extends ReportController
+class RefundTrackerController extends StandardReportController
 {
-    public function create(): View
+    protected string $report = RunRefundTrackerReport::class;
+
+    protected string $request = DateRangeReportRequest::class;
+
+    protected string $view = 'reports.refund-tracker';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.refund-tracker', $this->viewData());
+        return $this->dateRangeValues($request);
     }
 
-    public function store(DateRangeReportRequest $request, RunRefundTrackerReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    /** ShipStation is optional (it only adds a cross-check), but half-entered ShipStation credentials block the run. */
+    protected function missingCredentials(Store $store): bool
     {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        $shopifyConfigurationError = $store->missingShopifyCredentials();
-        $shipStationConfigurationWarning = (trim((string) $store->shipstation_api_key) === '') !== (trim((string) $store->shipstation_api_secret) === '');
-
-        return $this->runQueued($reports, $request, $store, $shopifyConfigurationError || $shipStationConfigurationWarning, 'refund_tracker', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $failed) => view('reports.refund-tracker', $this->viewData($startDate, $endDate, $result, $failed, $shopifyConfigurationError, $shipStationConfigurationWarning)));
+        return $store->missingShopifyCredentials() || $this->hasPartialShipStationCredentials($store);
     }
 
-    /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
-     * @return array<string, mixed>
-     */
-    private function viewData(?string $startDate = null, ?string $endDate = null, ?ReportResult $result = null, bool $reportFailed = false, bool $shopifyConfigurationError = false, bool $shipStationConfigurationWarning = false): array
+    protected function storeViewData(?Store $store): array
     {
-        return compact('result', 'reportFailed', 'shopifyConfigurationError', 'shipStationConfigurationWarning') + $this->dateRangeViewData($startDate, $endDate);
+        return [
+            'shopifyConfigurationError' => $store?->missingShopifyCredentials() ?? false,
+            'shipStationConfigurationWarning' => $store !== null && $this->hasPartialShipStationCredentials($store),
+        ];
+    }
+
+    private function hasPartialShipStationCredentials(Store $store): bool
+    {
+        return (trim((string) $store->shipstation_api_key) === '') !== (trim((string) $store->shipstation_api_secret) === '');
     }
 }

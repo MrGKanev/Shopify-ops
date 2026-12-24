@@ -2,31 +2,20 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunInventoryOversellReport;
-use App\Http\Requests\ReportRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use App\Models\Store;
 
-class InventoryOversellController extends ReportController
+class InventoryOversellController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.inventory-oversell', ['result' => null, 'reportFailed' => false, 'shopifyConfigurationError' => false, 'shipStationConfigurationError' => false]);
-    }
+    protected string $report = RunInventoryOversellReport::class;
 
-    public function store(ReportRequest $request, RunInventoryOversellReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        $shopifyConfigurationError = $store->missingShopifyCredentials();
-        $shipStationConfigurationError = $store->missingShipStationCredentials();
+    protected string $view = 'reports.inventory-oversell';
 
-        return $this->runQueued($reports, $request, $store, $shopifyConfigurationError || $shipStationConfigurationError, 'inventory_oversell', $report::class, [], null, null, fn (?ReportResult $result, bool $failed) => view('reports.inventory-oversell', [
-            'result' => $result,
-            'reportFailed' => $failed,
-            'shopifyConfigurationError' => $shopifyConfigurationError,
-            'shipStationConfigurationError' => $shipStationConfigurationError,
-        ]));
+    protected function storeViewData(?Store $store): array
+    {
+        return [
+            'shopifyConfigurationError' => $store?->missingShopifyCredentials() ?? false,
+            'shipStationConfigurationError' => $store?->missingShipStationCredentials() ?? false,
+        ];
     }
 }

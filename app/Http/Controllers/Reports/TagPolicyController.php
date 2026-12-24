@@ -2,36 +2,51 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunTagPolicyReport;
 use App\Domain\Reports\TagPolicyAnalyzer;
 use App\Http\Requests\DateRangeReportRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use App\Models\Store;
+use Illuminate\Foundation\Http\FormRequest;
 
-class TagPolicyController extends ReportController
+class TagPolicyController extends StandardReportController
 {
-    public function create(TagPolicyAnalyzer $analyzer): View
-    {
-        $config = $this->config();
+    protected string $report = RunTagPolicyReport::class;
 
-        return view('reports.tag-policy', [...$this->dateRangeViewData(), 'configured' => $analyzer->hasRules($config), 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
+    protected string $request = DateRangeReportRequest::class;
+
+    protected string $view = 'reports.tag-policy';
+
+    protected function formValues(?FormRequest $request): array
+    {
+        return $this->dateRangeValues($request);
     }
 
-    public function store(DateRangeReportRequest $request, RunTagPolicyReport $report, TagPolicyAnalyzer $analyzer, QueuedReportRunner $reports): View|RedirectResponse
+    protected function arguments(FormRequest $request, array $values, Store $store): array
     {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        $config = $this->config();
-        $configured = $analyzer->hasRules($config);
-        $configurationError = $configured && $store->missingShopifyCredentials();
+        return [$values['startDate'], $values['endDate'], $this->policy()];
+    }
 
-        return $this->runQueued($reports, $request, $store, ! $configured || $configurationError, 'tag_policy', $report::class, [$startDate, $endDate, $config], $startDate, $endDate, fn (?ReportResult $result, bool $failed) => view('reports.tag-policy', ['startDate' => $startDate, 'endDate' => $endDate, 'configured' => $configured, 'result' => $result, 'reportFailed' => $failed, 'configurationError' => $configurationError]));
+    /** Without configured rules there is nothing to audit, so the run is skipped as well. */
+    protected function missingCredentials(Store $store): bool
+    {
+        return ! $this->isConfigured() || $store->missingShopifyCredentials();
+    }
+
+    /** The credentials warning is shown only when a policy is configured; otherwise the view explains the missing policy. */
+    protected function storeViewData(?Store $store): array
+    {
+        $configured = $this->isConfigured();
+
+        return ['configured' => $configured, 'configurationError' => $configured && ($store?->missingShopifyCredentials() ?? false)];
+    }
+
+    private function isConfigured(): bool
+    {
+        return app(TagPolicyAnalyzer::class)->hasRules($this->policy());
     }
 
     /** @return array<string, mixed> */
-    private function config(): array
+    private function policy(): array
     {
         $config = config('tag-policy', []);
 

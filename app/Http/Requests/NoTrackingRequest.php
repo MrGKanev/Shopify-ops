@@ -2,13 +2,12 @@
 
 namespace App\Http\Requests;
 
-use App\Http\Requests\Concerns\AuthorizesRunAudits;
 use App\Http\Requests\Concerns\HasDateRangeRules;
 use Illuminate\Foundation\Http\FormRequest;
 
 class NoTrackingRequest extends FormRequest
 {
-    use AuthorizesRunAudits, HasDateRangeRules;
+    use HasDateRangeRules;
 
     /** @return array<string, array<int, string>> */
     public function rules(): array

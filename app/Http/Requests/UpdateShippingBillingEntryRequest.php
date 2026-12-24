@@ -2,15 +2,12 @@
 
 namespace App\Http\Requests;
 
-use App\Http\Requests\Concerns\AuthorizesRunAudits;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\RequiredIf;
 
 class UpdateShippingBillingEntryRequest extends FormRequest
 {
-    use AuthorizesRunAudits;
-
     /** @return array<string, list<string|RequiredIf>> */
     public function rules(): array
     {

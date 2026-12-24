@@ -2,15 +2,12 @@
 
 namespace App\Http\Requests;
 
-use App\Http\Requests\Concerns\AuthorizesRunAudits;
 use App\Models\OperationalFieldFilter;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class OperationalFieldFilterRequest extends FormRequest
 {
-    use AuthorizesRunAudits;
-
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {

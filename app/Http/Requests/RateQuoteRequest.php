@@ -2,14 +2,13 @@
 
 namespace App\Http\Requests;
 
-use App\Http\Requests\Concerns\AuthorizesRunAudits;
 use App\Http\Requests\Concerns\HasOrderNumberRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class RateQuoteRequest extends FormRequest
 {
-    use AuthorizesRunAudits, HasOrderNumberRules;
+    use HasOrderNumberRules;
 
     /** @return array<string, list<mixed>> */
     public function rules(): array

@@ -2,13 +2,11 @@
 
 namespace App\Http\Requests;
 
-use App\Http\Requests\Concerns\AuthorizesRunAudits;
 use App\Http\Requests\Concerns\HasOrderNumberRules;
 use Illuminate\Foundation\Http\FormRequest;
 
 class SalesReconciliationRequest extends FormRequest
 {
-    use AuthorizesRunAudits;
     use HasOrderNumberRules;
 
     /** @return array<string, list<string>> */

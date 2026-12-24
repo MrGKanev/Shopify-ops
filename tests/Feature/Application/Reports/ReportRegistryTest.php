@@ -23,7 +23,7 @@ class ReportRegistryTest extends TestCase
             }
         }
 
-        $this->assertGreaterThan(10, count($usedKeys), 'The scan should find the tool keys written in the source.');
+        $this->assertGreaterThan(5, count($usedKeys), 'The scan should find the tool keys written in the source.');
         foreach ($usedKeys as $key => $files) {
             $this->assertTrue($registry->has($key), "Tool \"{$key}\" (used in ".implode(', ', array_unique($files)).') is missing from config/reports.php.');
             $this->assertTrue($registry->find($key)?->recordsRuns(), "Tool \"{$key}\" records runs, so it needs a controller in config/reports.php.");

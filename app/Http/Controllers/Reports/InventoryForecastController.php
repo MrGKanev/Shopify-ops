@@ -2,27 +2,18 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunInventoryForecastReport;
-use App\Http\Requests\ReportRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Illuminate\Foundation\Http\FormRequest;
 
-class InventoryForecastController extends ReportController
+class InventoryForecastController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.inventory-forecast', ['result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
+    protected string $report = RunInventoryForecastReport::class;
 
-    public function store(ReportRequest $request, RunInventoryForecastReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        $endDate = now()->toDateString();
-        $startDate = now()->subDays(30)->toDateString();
-        $configurationError = $store->missingShopifyCredentials();
+    protected string $view = 'reports.inventory-forecast';
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'inventory_forecast', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $failed) => view('reports.inventory-forecast', ['result' => $result, 'reportFailed' => $failed, 'configurationError' => $configurationError]));
+    /** The forecast always covers the last 30 days of sales; the form has no fields. */
+    protected function formValues(?FormRequest $request): array
+    {
+        return $this->dateRangeValues(null);
     }
 }
