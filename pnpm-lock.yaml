@@ -195,8 +195,8 @@ importers:
         specifier: ^10.1.0
         version: 10.1.0
       laravel-vite-plugin:
-        specifier: ^3.2.1
-        version: 3.2.1(vite@8.4.5(jiti@2.7.0))
+        specifier: ^3.2.2
+        version: 3.2.2(vite@8.4.5(jiti@2.7.0))
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
@@ -574,8 +574,8 @@ packages:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
 
-  laravel-vite-plugin@3.2.1:
-    resolution: {integrity: sha512-VqWn6U4YC1zRYVDlR/hu7JHesXqwj+DsEBSlVAe7al1MlAE5aYslyuyYV7v47DCGLGKJZxfbaZnApsIHdYIBJA==}
+  laravel-vite-plugin@3.2.2:
+    resolution: {integrity: sha512-ZZ/VRoS7alivHKw4D8Njy+CZv0HnarXr4uX+Y1sLA+GB3d4799wjTNczrzHQCVVZMwVs20BtG5Cz81/55ShNVw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
@@ -1165,7 +1165,7 @@ snapshots:
 
   jiti@2.7.0: {}
 
-  laravel-vite-plugin@3.2.1(vite@8.4.5(jiti@2.7.0)):
+  laravel-vite-plugin@3.2.2(vite@8.4.5(jiti@2.7.0)):
     dependencies:
       picocolors: 1.1.1
       tinyglobby: 0.2.17
