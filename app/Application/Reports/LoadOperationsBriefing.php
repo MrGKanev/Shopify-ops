@@ -2,7 +2,7 @@
 
 namespace App\Application\Reports;
 
-use App\IssueStatus;
+use App\Enums\IssueStatus;
 use App\Models\OperationalIssue;
 use App\Models\Store;
 use App\Models\User;

@@ -85,10 +85,10 @@
                             <input type="hidden" name="expected_revision" value="{{ $issue->revision() }}">
                             <div class="flex flex-wrap gap-2">
                             <select class="rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900" name="status">
-                                @foreach (\App\IssueStatus::cases() as $issueStatus)<option value="{{ $issueStatus->value }}" @selected($issue->status === $issueStatus)>{{ __($issueStatus->label()) }}</option>@endforeach
+                                @foreach (\App\Enums\IssueStatus::cases() as $issueStatus)<option value="{{ $issueStatus->value }}" @selected($issue->status === $issueStatus)>{{ __($issueStatus->label()) }}</option>@endforeach
                             </select>
                             <select class="rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900" name="priority">
-                                @foreach (\App\IssuePriority::cases() as $issuePriority)<option value="{{ $issuePriority->value }}" @selected($issue->priority === $issuePriority)>{{ __($issuePriority->label()) }}</option>@endforeach
+                                @foreach (\App\Enums\IssuePriority::cases() as $issuePriority)<option value="{{ $issuePriority->value }}" @selected($issue->priority === $issuePriority)>{{ __($issuePriority->label()) }}</option>@endforeach
                             </select>
                             <select class="rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900" name="owner_user_id"><option value="">{{ __('Unassigned') }}</option>@foreach ($owners as $owner)<option value="{{ $owner->id }}" @selected($issue->owner_user_id === $owner->id)>{{ $owner->name }}</option>@endforeach</select>
                             <x-button size="sm" type="submit">{{ __('Save') }}</x-button>

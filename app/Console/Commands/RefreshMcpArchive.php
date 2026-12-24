@@ -13,7 +13,7 @@ use InvalidArgumentException;
 
 class RefreshMcpArchive extends Command implements Isolatable
 {
-    protected $signature = 'mcp:refresh-archive {--backfill= : Restart one configured profile by its zero-based index} {--status : Show refresh status without calling providers} {--prune : Remove expired archive records} {--preview-retention : Count expired records without deleting them} {--reindex : Index existing catalog variants}';
+    protected $signature = 'mcp:refresh-archive {--backfill= : Restart one configured profile by its zero-based index} {--status : Show refresh status without calling providers} {--prune : Remove expired archive records} {--force : Prune without a confirmation prompt in production} {--preview-retention : Count expired records without deleting them} {--reindex : Index existing catalog variants}';
 
     protected $description = 'Refresh approved read-only MCP archive profiles and manage local retention';
 
@@ -84,6 +84,12 @@ class RefreshMcpArchive extends Command implements Isolatable
     {
         try {
             if (! $preview) {
+                if ($this->laravel->isProduction() && ! $this->option('force')
+                    && ! $this->confirm('This permanently deletes expired MCP archive records. Continue?')) {
+                    $this->warn('Nothing was removed.');
+
+                    return self::FAILURE;
+                }
                 $retention->prune();
 
                 return self::SUCCESS;

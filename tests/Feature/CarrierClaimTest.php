@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Application\Operations\SaveCarrierClaim;
 use App\Domain\Orders\CarrierClaimLedger;
-use App\IssueStatus;
+use App\Enums\IssueStatus;
 use App\Models\CarrierClaim;
 use App\Models\CarrierClaimDocument;
 use App\Models\CarrierClaimPayment;

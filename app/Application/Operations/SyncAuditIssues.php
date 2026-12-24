@@ -2,7 +2,7 @@
 
 namespace App\Application\Operations;
 
-use App\IssueStatus;
+use App\Enums\IssueStatus;
 use App\Models\Store;
 
 class SyncAuditIssues

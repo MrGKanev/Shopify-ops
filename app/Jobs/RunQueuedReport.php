@@ -4,10 +4,10 @@ namespace App\Jobs;
 
 use App\Application\Reports\RecordRun;
 use App\Application\Reports\ScheduledReportPlan;
+use App\Enums\ReportRunStatus;
 use App\Integrations\Exceptions\IntegrationException;
 use App\Models\ReportRun;
 use App\Models\ReportSchedule;
-use App\ReportRunStatus;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\RequestException;

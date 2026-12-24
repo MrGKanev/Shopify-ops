@@ -2,10 +2,10 @@
 
 namespace App\Application\Reports;
 
+use App\Enums\ReportRunStatus;
 use App\Jobs\RunQueuedReport;
 use App\Models\ReportRun;
 use App\Models\ReportSchedule;
-use App\ReportRunStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;

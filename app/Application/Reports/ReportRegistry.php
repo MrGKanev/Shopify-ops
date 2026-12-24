@@ -2,7 +2,7 @@
 
 namespace App\Application\Reports;
 
-use App\Integration;
+use App\Enums\Integration;
 
 /**
  * The single list of report and audit tools, defined in config/reports.php.

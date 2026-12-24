@@ -73,7 +73,7 @@ class BackupController extends Controller
 
         activity('administration')->causedBy($request->user())->withProperties(['scope' => $validated['scope']])->log('manual_backup_created');
 
-        return back()->with('status', $validated['scope'] === 'database' ? 'Database backup-ът е създаден.' : 'Пълният backup е създаден.');
+        return back()->with('status', $validated['scope'] === 'database' ? __('Database backup-ът е създаден.') : __('Пълният backup е създаден.'));
     }
 
     public function restore(Request $request, RestoreOperationStore $operations, DispatchRestoreChain $dispatchRestore): RedirectResponse
@@ -179,7 +179,7 @@ class BackupController extends Controller
             ]);
             $operations->releaseLease($operationId);
 
-            throw ValidationException::withMessages(['restore' => 'Restore-ът не можа да бъде добавен в опашката. Провери връзката с Redis и опитай отново.']);
+            throw ValidationException::withMessages(['restore' => __('Restore-ът не можа да бъде добавен в опашката. Провери връзката с Redis и опитай отново.')]);
         }
     }
 }

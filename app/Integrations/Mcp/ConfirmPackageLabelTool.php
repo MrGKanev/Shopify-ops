@@ -27,7 +27,7 @@ class ConfirmPackageLabelTool extends StoreTool
     {
         abort_unless($this->shouldRegister(), 403);
         $input = $request->validate([
-            'order_number' => ['required', 'string', 'max:100', 'regex:/\A#?[a-zA-Z0-9_-]+\z/'],
+            'order_number' => ['required', ...self::ORDER_NUMBER_RULE],
             'shipment_id' => ['required', 'string', 'regex:/\A[0-9]{1,32}\z/'],
             'measurement_id' => ['required', 'integer', 'min:1'],
             'confirm' => ['required', 'boolean'],
@@ -95,9 +95,9 @@ class ConfirmPackageLabelTool extends StoreTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'order_number' => $schema->string()->required(), 'shipment_id' => $schema->string()->required(),
+            'order_number' => $schema->string()->max(100)->pattern(self::ORDER_NUMBER_PATTERN)->required(), 'shipment_id' => $schema->string()->pattern(self::NUMERIC_ID_PATTERN)->required(),
             'measurement_id' => $schema->integer()->min(1)->required(), 'confirm' => $schema->boolean()->required(),
-            'expected_revision' => $schema->string()->nullable(),
+            'expected_revision' => $schema->string()->min(64)->max(64)->nullable()->description('The expected_revision from the preview. Required when confirm=true.'),
         ];
     }
 }

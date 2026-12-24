@@ -3,12 +3,12 @@
 namespace Tests\Feature;
 
 use App\Application\Reports\CaptureShopifyBacklog;
+use App\Enums\ReportRunStatus;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\Models\AuditSnapshot;
 use App\Models\ReportSchedule;
 use App\Models\Store;
 use App\Models\User;
-use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use LogicException;
 use Tests\TestCase;

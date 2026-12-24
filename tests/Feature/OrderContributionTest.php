@@ -6,14 +6,15 @@ use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunOrderContributionReport;
 use App\Domain\Reports\OrderContributionAnalyzer;
+use App\Enums\ReportRunStatus;
 use App\Integrations\Shopify\Contracts\ShopifyTransport;
 use App\Jobs\RunQueuedReport;
 use App\Models\Store;
-use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Tests\Support\ShipStationFixtures;
 use Tests\TestCase;
 
@@ -125,6 +126,50 @@ class OrderContributionTest extends TestCase
         $this->assertSame(62.0, $result->rows[0]['contribution']);
         $this->assertCount(1, $result->rows[0]['labels']);
         $this->assertSame(1, $result->meta['reported']);
+    }
+
+    #[TestWith(['lookup_failed', 'ShipStation label lookup could not be completed.'])]
+    #[TestWith(['no_exact_match', 'No exact ShipStation order match in this store.'])]
+    #[TestWith(['conflicting_label', 'A ShipStation label has a conflicting order number.'])]
+    #[TestWith(['label_without_order', 'Some ShipStation labels have no order identity.'])]
+    #[TestWith(['no_store_number', 'ShipStation credentials and a store number are required to link labels safely.'])]
+    public function test_unlinkable_shipstation_labels_keep_the_shopify_basis_but_report_no_contribution(string $case, string $message): void
+    {
+        $this->travelTo('2026-10-07 12:00:00');
+        [, $store] = $this->userWithStore(true, ['store_number' => $case === 'no_store_number' ? '' : '12']);
+        $this->fakeShopify($store);
+        $ss = ShipStationFixtures::bindClient();
+        match ($case) {
+            'lookup_failed' => $ss->shouldReceive('findByOrderNumber')->andThrow(new RuntimeException('ShipStation 503')),
+            'no_exact_match' => $ss->shouldReceive('findByOrderNumber')->andReturn([ShipStationFixtures::lookupOrder(88, 'WEB-10010', 12)]),
+            'no_store_number' => $ss->shouldNotReceive('findByOrderNumber'),
+            default => $ss->shouldReceive('findByOrderNumber')->andReturn([ShipStationFixtures::lookupOrder(77, 'WEB-1001', 12)]),
+        };
+        $ss->shouldReceive('getOrderCostShipments')->andReturn(match ($case) {
+            'conflicting_label' => [$this->label('1', 5), $this->label('2', 7, ['orderNumber' => 'WEB-2002'])],
+            'label_without_order' => [$this->label('1', 5), array_diff_key($this->label('2', 7), ['orderId' => true])],
+            default => [],
+        });
+
+        $row = app(RunOrderContributionReport::class)->handle($store, '2026-10-01', '2026-10-02')->rows[0];
+
+        $this->assertNull($row['contribution']);
+        $this->assertNull($row['shipping']);
+        $this->assertSame(67.0, $row['shopify_contribution']);
+        $this->assertContains($message, $row['missing']);
+    }
+
+    #[TestWith(['PENDING', null])]
+    #[TestWith(['FAILURE', 3.0])]
+    public function test_a_pending_payment_leaves_fees_unknown_while_a_failed_one_is_ignored(string $status, ?float $fees): void
+    {
+        $order = $this->order();
+        $order['transactions'][] = [...$order['transactions'][0], 'id' => 't2', 'status' => $status, 'fees' => [['id' => 'fee2', 'amount' => ['amount' => '9', 'currencyCode' => 'USD'], 'taxAmount' => ['amount' => '0', 'currencyCode' => 'USD']]]];
+
+        $row = app(OrderContributionAnalyzer::class)->analyze($order, $this->analytics(), [$this->label('1', 5)], 'USD');
+
+        $this->assertSame($fees, $row['fees']);
+        $this->assertSame($fees === null ? null : 62.0, $row['contribution']);
     }
 
     public function test_screen_shows_unknown_currency_and_preserves_shopify_basis_without_combining(): void

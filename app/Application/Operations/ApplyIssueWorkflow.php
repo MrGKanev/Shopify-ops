@@ -2,7 +2,7 @@
 
 namespace App\Application\Operations;
 
-use App\IssuePriority;
+use App\Enums\IssuePriority;
 use App\Models\OperationalIssue;
 use App\Models\User;
 use App\Notifications\IssueAttention;

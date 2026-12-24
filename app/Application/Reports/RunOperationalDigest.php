@@ -3,11 +3,11 @@
 namespace App\Application\Reports;
 
 use App\Domain\Reports\OperationalDigestAnalyzer;
+use App\Enums\IssueStatus;
 use App\Integrations\ShipStation\ShipStationClientFactory;
 use App\Integrations\Shopify\Contracts\ShopifyTransport;
 use App\Integrations\Shopify\ShopifyOrderNormalizer;
 use App\Integrations\Shopify\ShopifyQueries;
-use App\IssueStatus;
 use App\Models\Store;
 use Carbon\CarbonImmutable;
 use Throwable;

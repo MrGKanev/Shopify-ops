@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Orders\OrderTypeClassifier;
-use App\IssueStatus;
+use App\Enums\IssueStatus;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 

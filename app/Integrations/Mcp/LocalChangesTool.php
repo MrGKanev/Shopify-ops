@@ -40,8 +40,8 @@ class LocalChangesTool extends StoreTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'since' => $schema->string()->description('Inclusive start date in YYYY-MM-DD format.'),
-            'until' => $schema->string()->description('Inclusive end date in YYYY-MM-DD format.'),
+            'since' => $schema->string()->format('date')->description('Inclusive start date in YYYY-MM-DD format.'),
+            'until' => $schema->string()->format('date')->description('Inclusive end date in YYYY-MM-DD format.'),
             'catalog_page' => $schema->integer()->min(1)->max(10000),
             'catalog_transition_page' => $schema->integer()->min(1)->max(10000),
             'shipment_transition_page' => $schema->integer()->min(1)->max(10000),

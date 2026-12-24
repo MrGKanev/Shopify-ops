@@ -3,8 +3,8 @@
 namespace Tests\Feature\Reports;
 
 use App\Application\Reports\ReportResult;
+use App\Enums\ReportRunStatus;
 use App\Models\ReportRun;
-use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;

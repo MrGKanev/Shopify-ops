@@ -10,6 +10,7 @@ use App\Jobs\CaptureRateQuoteSnapshot;
 use App\Models\RateQuoteSnapshot;
 use App\Models\Store;
 use App\Models\User;
+use Closure;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Factory;
@@ -381,6 +382,47 @@ class RateShoppingTest extends TestCase
         $this->assertDatabaseMissing('activity_log', ['description' => 'rate_selection_confirmed', 'subject_id' => $snapshot->id]);
     }
 
+    #[TestWith(['weight', 'ShipStation parcel settings differ after selection.'])]
+    #[TestWith(['length', 'ShipStation parcel dimensions differ after selection.'])]
+    #[TestWith(['warehouse', 'ShipStation parcel settings differ after selection.'])]
+    #[TestWith(['destination', 'ShipStation destination conditions differ after selection.'])]
+    public function test_selection_is_not_recorded_when_shipstation_keeps_different_parcel_or_destination_data(string $field, string $message): void
+    {
+        [$operator, $store, $order] = $this->context();
+        $this->fakeShipStation($order, storedAfterWrite: fn (array $stored): array => match ($field) {
+            'weight' => [...$stored, 'weight' => ['value' => 1, 'units' => $stored['weight']['units']]],
+            'length' => [...$stored, 'dimensions' => [...$stored['dimensions'], 'length' => 99]],
+            'warehouse' => [...$stored, 'advancedOptions' => [...$stored['advancedOptions'], 'warehouseId' => 10]],
+            'destination' => [...$stored, 'shipTo' => [...$stored['shipTo'], 'postalCode' => '94106']],
+        });
+        $this->actingAs($operator)->post(route('reports.rate-shopping.store'), $this->input());
+        $snapshot = $store->rateQuoteSnapshots()->sole();
+
+        $this->post(route('rate-quote-selections.store', $snapshot->id), ['service_code' => 'express', 'confirmed' => '1'])->assertRedirect();
+
+        $this->assertSame('failed', $snapshot->fresh()->status);
+        $this->assertSame($message, $snapshot->fresh()->message);
+        $this->assertSame('simulation', $snapshot->fresh()->mode);
+        $this->assertNull($snapshot->fresh()->selected_at);
+        $this->assertDatabaseMissing('activity_log', ['description' => 'rate_selection_confirmed', 'subject_id' => $snapshot->id]);
+    }
+
+    public function test_capture_is_failed_without_reading_rates_when_the_operator_lost_store_access(): void
+    {
+        [$operator, $store, $order] = $this->context();
+        $this->fakeShipStation($order);
+        Queue::fake([CaptureRateQuoteSnapshot::class]);
+        $this->actingAs($operator)->post(route('reports.rate-shopping.store'), $this->input());
+        $snapshot = $store->rateQuoteSnapshots()->sole();
+        $operator->stores()->detach($store);
+
+        app()->call([new CaptureRateQuoteSnapshot($snapshot->id), 'handle']);
+
+        $this->assertSame('failed', $snapshot->fresh()->status);
+        $this->assertSame('The operator no longer has access to this store.', $snapshot->fresh()->message);
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/shipments/getrates'));
+    }
+
     public function test_completed_selection_job_cannot_replay_the_shipstation_write(): void
     {
         [$operator, $store, $order] = $this->context();
@@ -422,16 +464,19 @@ class RateShoppingTest extends TestCase
     }
 
     /** @param array<string, mixed> $order */
-    private function fakeShipStation(array &$order, bool $discardSelectedService = false): void
+    private function fakeShipStation(array &$order, bool $discardSelectedService = false, ?Closure $storedAfterWrite = null): void
     {
         Http::preventStrayRequests();
         Http::fake([
-            'https://ssapi.shipstation.com/orders*' => function (Request $request) use (&$order, $discardSelectedService): PromiseInterface {
+            'https://ssapi.shipstation.com/orders*' => function (Request $request) use (&$order, $discardSelectedService, $storedAfterWrite): PromiseInterface {
                 if ($request->method() === 'POST') {
                     $previousService = $order['serviceCode'];
                     $order = $request->data();
                     if ($discardSelectedService) {
                         $order['serviceCode'] = $previousService;
+                    }
+                    if ($storedAfterWrite !== null) {
+                        $order = $storedAfterWrite($order);
                     }
 
                     return Http::response($order);

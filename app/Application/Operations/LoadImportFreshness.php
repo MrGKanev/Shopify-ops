@@ -3,8 +3,8 @@
 namespace App\Application\Operations;
 
 use App\Domain\Reports\ImportFreshnessAnalyzer;
+use App\Enums\IssueStatus;
 use App\Integrations\ShipStation\ShipStationClientFactory;
-use App\IssueStatus;
 use App\Models\OperationalIssue;
 use App\Models\Store;
 use Carbon\CarbonImmutable;

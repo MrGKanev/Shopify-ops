@@ -3,6 +3,7 @@
 namespace Tests\Feature\Reports;
 
 use App\Application\Reports\RecordRun;
+use App\Enums\ReportRunStatus;
 use App\Integrations\Exceptions\IntegrationException;
 use App\Integrations\Exceptions\RateLimited;
 use App\Integrations\Exceptions\Unauthorized;
@@ -10,7 +11,6 @@ use App\Integrations\Exceptions\UnexpectedResponse;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\Jobs\RunQueuedReport;
 use App\Models\ReportRun;
-use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Mockery;

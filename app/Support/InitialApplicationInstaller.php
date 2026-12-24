@@ -2,10 +2,10 @@
 
 namespace App\Support;
 
+use App\Enums\UserRole;
 use App\Models\AppSetting;
 use App\Models\Store;
 use App\Models\User;
-use App\UserRole;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Artisan;

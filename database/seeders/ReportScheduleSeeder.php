@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Enums\UserRole;
 use App\Models\Store;
-use App\UserRole;
 use Illuminate\Database\Seeder;
 
 class ReportScheduleSeeder extends Seeder

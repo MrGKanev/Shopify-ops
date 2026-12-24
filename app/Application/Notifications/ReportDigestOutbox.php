@@ -4,6 +4,7 @@ namespace App\Application\Notifications;
 
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\RunOperationalDigest;
+use App\Enums\ReportRunStatus;
 use App\Jobs\BuildOperationalDigestEmail;
 use App\Jobs\DeliverReportDigest;
 use App\Jobs\RunQueuedReport;
@@ -11,7 +12,6 @@ use App\Models\ReportDigestDelivery;
 use App\Models\ReportDigestExecution;
 use App\Models\ReportRun;
 use App\Models\Store;
-use App\ReportRunStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Bus;

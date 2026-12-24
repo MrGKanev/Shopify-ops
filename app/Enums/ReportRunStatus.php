@@ -1,6 +1,6 @@
 <?php
 
-namespace App;
+namespace App\Enums;
 
 /**
  * Lifecycle of a queued report execution (report_runs.status).

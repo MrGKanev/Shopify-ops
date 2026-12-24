@@ -32,7 +32,7 @@ class EnsureActiveStore
             $request->session()->get('active_store_id'),
         ) ?? $availableStores->first();
 
-        abort_if($activeStore === null, 403, 'No store access has been configured for this account.');
+        abort_if($activeStore === null, 403, __('No store access has been configured for this account.'));
 
         $request->session()->put('active_store_id', $activeStore->getKey());
         $request->attributes->set('activeStore', $activeStore);

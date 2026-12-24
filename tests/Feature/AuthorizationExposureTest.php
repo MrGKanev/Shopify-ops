@@ -2,10 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Enums\IssueStatus;
 use App\Integrations\Shopify\Contracts\ShopifyPayments;
 use App\Integrations\Shopify\Exceptions\ShopifyGraphqlException;
 use App\Integrations\Shopify\ShopifyPaymentsClient;
-use App\IssueStatus;
 use App\Models\Store;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;

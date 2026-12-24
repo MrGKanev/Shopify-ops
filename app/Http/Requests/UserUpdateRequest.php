@@ -2,9 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\UserRole;
 use App\Http\Requests\Concerns\AuthorizesAdministration;
 use App\Models\User;
-use App\UserRole;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;

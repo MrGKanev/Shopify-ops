@@ -92,7 +92,7 @@ Application logs are written through Laravel's configured log channel. **Setting
 
 ### Data retention {#data-retention}
 
-Old operational history is removed manually; nothing below is scheduled.
+Old operational history is removed by `ops:prune-data`, scheduled daily at 03:15 with the defaults below. Orphaned carrier-claim files (`claims:prune-orphan-files`, weekly) and expired MCP archive records (`mcp:refresh-archive --prune`, daily) are pruned on the same basis. In production a manual run of any of these deletes only after confirmation; `--force` skips the prompt (the scheduler passes it), and `--dry-run` / `--preview-retention` never delete.
 
 ```bash
 php artisan ops:prune-data --dry-run   # show what would be removed

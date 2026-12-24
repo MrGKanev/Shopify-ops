@@ -39,8 +39,8 @@ class LocalOperationsOverviewTool extends StoreTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'start_date' => $schema->string()->description('Inclusive start date in the store timezone, YYYY-MM-DD.'),
-            'end_date' => $schema->string()->description('Inclusive end date in the store timezone, YYYY-MM-DD.'),
+            'start_date' => $schema->string()->format('date')->description('Inclusive start date in the store timezone, YYYY-MM-DD.'),
+            'end_date' => $schema->string()->format('date')->description('Inclusive end date in the store timezone, YYYY-MM-DD.'),
         ];
     }
 }

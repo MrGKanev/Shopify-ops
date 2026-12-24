@@ -2,9 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\IssuePriority;
+use App\Enums\IssueStatus;
 use App\Http\Requests\Concerns\AuthorizesRunAudits;
-use App\IssuePriority;
-use App\IssueStatus;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 

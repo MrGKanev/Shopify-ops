@@ -34,7 +34,7 @@ Schedule::command('backup:run')->weeklyOn(0, '01:45')->withoutOverlapping()->onO
 Schedule::command('backup:monitor')->hourlyAt(20)->withoutOverlapping(120);
 Schedule::command('backup:clean')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
 Schedule::command('queue:prune-failed', ['--hours' => 720])->dailyAt('03:40')->withoutOverlapping()->onOneServer();
-Schedule::command('claims:prune-orphan-files')->weeklyOn(0, '04:00')->withoutOverlapping()->onOneServer();
+Schedule::command('claims:prune-orphan-files --force')->weeklyOn(0, '04:00')->withoutOverlapping()->onOneServer();
 Schedule::command('backup:verify-latest')->weeklyOn(0, '03:00')->withoutOverlapping()->onOneServer();
 // Runs hourly and queues each store's digest when it is 08:xx in the shop timezone (SendReportDigest::SEND_HOUR).
 Schedule::command('reports:email-digest')->hourly()->withoutOverlapping(120)->onOneServer();
@@ -51,8 +51,8 @@ if (config('queue.default') === 'redis') {
 Schedule::command('shipstation:catch-up')->everyFifteenMinutes()->withoutOverlapping(45)->onOneServer();
 
 Schedule::command('mcp:refresh-archive --isolated')->hourlyAt(25)->withoutOverlapping(120)->onOneServer();
-Schedule::command('ops:prune-data')->dailyAt('03:15')->withoutOverlapping()->onOneServer();
+Schedule::command('ops:prune-data --force')->dailyAt('03:15')->withoutOverlapping()->onOneServer();
 
-Schedule::command('mcp:refresh-archive --prune')->dailyAt('04:20')->withoutOverlapping()->onOneServer();
+Schedule::command('mcp:refresh-archive --prune --force')->dailyAt('04:20')->withoutOverlapping()->onOneServer();
 
 Schedule::command('ops:refresh-local-rollups --isolated')->dailyAt('05:10')->withoutOverlapping()->onOneServer();

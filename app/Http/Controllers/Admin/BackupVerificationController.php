@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Application\Backups\VerifyBackupArchive;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\VerifyBackupRequest;
+use App\Support\UiFormat;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Storage;
 
@@ -22,7 +23,7 @@ class BackupVerificationController extends Controller
             ->log('backup_verified');
 
         if ($verification->status !== 'verified') {
-            return back()->withErrors(['verification' => 'Backup-ът не издържа проверката: '.$verification->error]);
+            return back()->withErrors(['verification' => __('Backup-ът не издържа проверката: :error', ['error' => UiFormat::text((string) $verification->error)])]);
         }
 
         return back()->with('status', __('Backup-ът е проверен успешно и съдържа четим database dump.'));

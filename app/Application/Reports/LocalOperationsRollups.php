@@ -2,11 +2,11 @@
 
 namespace App\Application\Reports;
 
+use App\Enums\ReportRunStatus;
 use App\Models\ShipmentMovementObservation;
 use App\Models\ShippingBillingEntry;
 use App\Models\Store;
 use App\Models\WarehouseReceipt;
-use App\ReportRunStatus;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;

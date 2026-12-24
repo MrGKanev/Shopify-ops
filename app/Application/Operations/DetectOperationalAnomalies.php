@@ -2,9 +2,9 @@
 
 namespace App\Application\Operations;
 
+use App\Enums\ReportRunStatus;
 use App\Models\ReportSchedule;
 use App\Models\Store;
-use App\ReportRunStatus;
 
 class DetectOperationalAnomalies
 {

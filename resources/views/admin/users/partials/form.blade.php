@@ -14,7 +14,7 @@
     <div class="flex flex-col gap-2 sm:col-span-2">
         <label class="text-sm font-medium" for="role">{{ __('Role') }}</label>
         <select class="rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950" id="role" name="role" required>
-            @foreach (\App\UserRole::cases() as $role)
+            @foreach (\App\Enums\UserRole::cases() as $role)
                 <option value="{{ $role->value }}" @selected(old('role', $user?->role?->value) === $role->value)>{{ __($role->value) }}</option>
             @endforeach
         </select>

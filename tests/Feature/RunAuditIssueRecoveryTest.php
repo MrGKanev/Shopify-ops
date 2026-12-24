@@ -4,9 +4,9 @@ namespace Tests\Feature;
 
 use App\Application\Operations\SyncAuditIssues;
 use App\Application\Reports\RunAudit;
+use App\Enums\IssueStatus;
 use App\Integrations\Exceptions\UnexpectedResponse;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
-use App\IssueStatus;
 use App\Models\OperationalIssue;
 use App\Models\Store;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;

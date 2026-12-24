@@ -2,11 +2,11 @@
 
 namespace App\Application\Reports;
 
-use App\Integration;
+use App\Enums\Integration;
+use App\Enums\ReportRunStatus;
 use App\Models\ReportRun;
 use App\Models\ReportSchedule;
 use App\Models\Store;
-use App\ReportRunStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 use LogicException;

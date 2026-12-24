@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use App\IssuePriority;
-use App\IssueStatus;
+use App\Enums\IssuePriority;
+use App\Enums\IssueStatus;
 use App\Models\Concerns\BelongsToStore;
 use Database\Factories\OperationalIssueFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;

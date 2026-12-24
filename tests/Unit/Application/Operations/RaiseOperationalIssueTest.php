@@ -3,8 +3,8 @@
 namespace Tests\Unit\Application\Operations;
 
 use App\Application\Operations\RaiseOperationalIssue;
-use App\IssuePriority;
-use App\IssueStatus;
+use App\Enums\IssuePriority;
+use App\Enums\IssueStatus;
 use App\Models\Store;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;

@@ -3,7 +3,7 @@
 namespace App\Application\Operations;
 
 use App\Domain\Orders\CarrierClaimLedger;
-use App\IssuePriority;
+use App\Enums\IssuePriority;
 use App\Models\CarrierClaim;
 use App\Models\CarrierClaimPayment;
 use App\Models\Store;

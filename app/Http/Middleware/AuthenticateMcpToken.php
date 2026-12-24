@@ -10,7 +10,11 @@ use Symfony\Component\HttpFoundation\Response;
 
 class AuthenticateMcpToken
 {
-    /** @param Closure(Request): Response $next */
+    /**
+     * MCP clients are AI agents: tool descriptions, errors and validation messages are kept in English regardless of the UI locale.
+     *
+     * @param  Closure(Request): Response  $next
+     */
     public function handle(Request $request, Closure $next): Response
     {
         $bearer = $request->bearerToken();
@@ -22,6 +26,7 @@ class AuthenticateMcpToken
             || ! $user->can('run-audits') || ! $user->stores()->whereKey($token->store_id)->exists()) {
             return response()->json(['error' => 'Invalid or expired MCP token.'], 401);
         }
+        app()->setLocale('en');
         Auth::setUser($user);
         $request->setUserResolver(fn () => $user);
         $request->attributes->set('activeStore', $token->store);

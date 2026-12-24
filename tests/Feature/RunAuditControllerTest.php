@@ -3,13 +3,13 @@
 namespace Tests\Feature;
 
 use App\Application\Reports\QueuedReportRunner;
+use App\Enums\ReportRunStatus;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\Jobs\RunQueuedReport;
 use App\Models\Store;
 use App\Models\User;
 use App\Notifications\AuditFinishedNotification;
 use App\Notifications\Channels\DiscordWebhookChannel;
-use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Notifications\Channels\SlackWebhookChannel;
 use Illuminate\Support\Facades\Bus;

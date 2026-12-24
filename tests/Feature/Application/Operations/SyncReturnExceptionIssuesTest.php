@@ -4,7 +4,7 @@ namespace Tests\Feature\Application\Operations;
 
 use App\Application\Operations\RaiseOperationalIssue;
 use App\Application\Operations\SyncReturnExceptionIssues;
-use App\IssueStatus;
+use App\Enums\IssueStatus;
 use App\Models\OperationalIssue;
 use App\Models\Store;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;

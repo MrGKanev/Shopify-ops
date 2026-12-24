@@ -2,7 +2,7 @@
 
 namespace App\Integrations\Mcp;
 
-use App\IssueStatus;
+use App\Enums\IssueStatus;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Validation\Rule;
 use Laravel\Mcp\Request;
@@ -38,6 +38,6 @@ class IssueTools extends StoreTool
     /** @return array<string, mixed> */
     public function schema(JsonSchema $schema): array
     {
-        return ['issue_id' => $schema->integer()->min(1), 'status' => $schema->string()->enum(['open', 'in_progress', 'resolved', 'ignored']), 'overdue' => $schema->boolean(), 'page' => $schema->integer()->min(1)->max(10000)];
+        return ['issue_id' => $schema->integer()->min(1), 'status' => $schema->string()->enum(IssueStatus::class), 'overdue' => $schema->boolean(), 'page' => $schema->integer()->min(1)->max(10000)];
     }
 }

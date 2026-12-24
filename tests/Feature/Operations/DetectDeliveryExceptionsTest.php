@@ -3,10 +3,10 @@
 namespace Tests\Feature\Operations;
 
 use App\Application\Operations\DetectDeliveryExceptions;
+use App\Enums\IssueStatus;
 use App\Integrations\Exceptions\UnexpectedResponse;
 use App\Integrations\ShipStation\ShipStationClientContract;
 use App\Integrations\ShipStation\ShipStationClientFactory;
-use App\IssueStatus;
 use App\Models\OperationalIssue;
 use App\Models\Store;
 use Illuminate\Console\Scheduling\Schedule;

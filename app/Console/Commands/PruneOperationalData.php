@@ -14,7 +14,8 @@ use Illuminate\Console\Command;
     {--run-log-days=180 : Delete run history older than this many days}
     {--report-run-days=7 : Delete queued report runs and their stored results older than this many days}
     {--shipstation-event-days=30 : Delete processed or skipped ShipStation events finished more than this many days ago}
-    {--dry-run : Only count what would be removed}')]
+    {--dry-run : Only count what would be removed}
+    {--force : Delete without a confirmation prompt in production}')]
 #[Description('Remove old operational history and strip customer data from old webhook payloads. Scheduled daily.')]
 class PruneOperationalData extends Command
 {
@@ -36,6 +37,12 @@ class PruneOperationalData extends Command
         }
 
         $dryRun = (bool) $this->option('dry-run');
+        if (! $dryRun && $this->laravel->isProduction() && ! $this->option('force')
+            && ! $this->confirm('This permanently deletes old operational history and clears old webhook payloads. Continue?')) {
+            $this->warn('Nothing was removed.');
+
+            return self::FAILURE;
+        }
         $counts = $pruner->handle($retentionDays, $dryRun);
 
         $this->table(

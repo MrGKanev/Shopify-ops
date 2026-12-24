@@ -2,7 +2,7 @@
 
 namespace App\Application\Reports;
 
-use App\Integration;
+use App\Enums\Integration;
 
 /**
  * One entry of the tool registry (config/reports.php): a report or audit page.

@@ -73,6 +73,8 @@ class UiFormat
             '/^Failure: (.+)$/' => ['Failure: :category', ['category']],
             '/^ShipStation order ID (.+)$/' => ['ShipStation order ID :id', ['id']],
             '/^ShipStation: (.+)$/' => ['ShipStation: :status', ['status']],
+            '/^The restore chain could not be queued: (.*)$/s' => ['The restore chain could not be queued: :error', ['error']],
+            '/^The mysql client failed to restore the dump: (.*)$/s' => ['The mysql client failed to restore the dump: :error', ['error']],
         ];
         foreach ($patterns as $pattern => [$key, $attributes]) {
             if (preg_match($pattern, $value, $matches) === 1) {

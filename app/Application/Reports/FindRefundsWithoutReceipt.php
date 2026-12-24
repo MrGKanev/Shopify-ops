@@ -2,10 +2,10 @@
 
 namespace App\Application\Reports;
 
+use App\Enums\ReportRunStatus;
 use App\Models\OrderObservation;
 use App\Models\Store;
 use App\Models\WarehouseReceipt;
-use App\ReportRunStatus;
 
 /**
  * Refunded orders from the last 30 days with one confirmed expected Shopify return but no unreversed warehouse receipt, or no confident return link.
