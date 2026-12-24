@@ -194,6 +194,30 @@ class OrderRemediationTest extends TestCase
         Http::assertSent(fn (Request $request): bool => str_contains($request['query'] ?? '', 'mutation CreateRemediationFulfillment') && $request['variables']['fulfillment']['notifyCustomer'] === false && $request['variables']['fulfillment']['trackingInfo']['number'] === 'TRACK1' && $request['variables']['fulfillment']['lineItemsByFulfillmentOrder'][0]['fulfillmentOrderLineItems'] === [['id' => 'gid://shopify/FulfillmentOrderLineItem/21', 'quantity' => 2]]);
     }
 
+    #[TestWith(['cancelled', 'A paid, non-cancelled Shopify order with eligible fulfillment status is required.'])]
+    #[TestWith(['unpaid', 'A paid, non-cancelled Shopify order with eligible fulfillment status is required.'])]
+    #[TestWith(['merged', 'Partially fulfilled, merged or split orders require manual review before updating shipping data.'])]
+    public function test_sync_preview_blocks_orders_that_must_not_ship_as_they_are_without_writes(string $case, string $message): void
+    {
+        [$operator, $store, $order, $ss] = $this->context();
+        $ss['shipTo']['street1'] = 'Old Street';
+        match ($case) {
+            'cancelled' => $order['cancelled_at'] = '2026-10-02T10:00:00Z',
+            'unpaid' => $order['financial_status'] = 'pending',
+            'merged' => $ss['advancedOptions']['mergedOrSplit'] = true,
+        };
+        $this->fakeIntegrations($store, $order, $ss);
+
+        $this->actingAs($operator)->post(route('orders.remediation.preview'), ['action' => 'sync_shipstation', 'order_numbers' => ['1001']]);
+
+        $run = $store->remediationRuns()->sole();
+        $this->assertSame('blocked', $run->status);
+        $this->assertSame($message, $run->result_message);
+        $this->post(route('orders.remediation.store'), ['group_uuid' => $run->group_uuid, 'confirmed' => '1']);
+        $this->assertSame('blocked', $run->fresh()->status);
+        Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && (str_ends_with($request->url(), '/orders/createorder') || str_contains($request['query'] ?? '', 'mutation')));
+    }
+
     #[TestWith(['partial', 'partial fulfillments'])]
     #[TestWith(['quantity', 'quantities'])]
     #[TestWith(['voided', 'non-voided shipment'])]

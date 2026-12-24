@@ -130,6 +130,21 @@ class RestoreBackupJobTest extends TestCase
         $this->assertSame('running', $this->operation()['status']);
     }
 
+    public function test_the_restore_stops_without_a_maintenance_checkpoint_when_the_site_cannot_be_taken_down(): void
+    {
+        $this->createOperation($this->folder().'/target.zip', 'checksum');
+        Artisan::shouldReceive('call')->once()->with('down', ['--retry' => 60])->andReturn(1);
+
+        try {
+            $this->runPhase(new EnterRestoreMaintenance(self::OPERATION));
+            $this->fail('The restore continued while the site was still up.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('The application could not be placed in maintenance mode.', $exception->getMessage());
+        }
+
+        $this->assertNull(RestoreOperationStore::checkpointOf($this->operation(), 'maintenance_on'));
+    }
+
     public function test_finish_leaves_maintenance_mode_when_the_site_is_down_even_after_maintenance_off_was_recorded(): void
     {
         $this->createOperation($this->folder().'/target.zip', 'checksum', [

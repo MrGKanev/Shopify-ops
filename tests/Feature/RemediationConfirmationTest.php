@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Application\Operations\RaiseOperationalIssue;
 use App\Application\Orders\BuildRemediationPlan;
 use App\Application\Orders\ExecuteRemediation;
 use App\Domain\Orders\RemediationUnavailable;
 use App\Jobs\ExecuteOrderRemediation;
+use App\Models\OperationalIssue;
 use App\Models\RemediationRun;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Mockery;
@@ -93,5 +95,71 @@ class RemediationConfirmationTest extends TestCase
         app()->call([new ExecuteOrderRemediation($run->id), 'handle']);
 
         $this->assertSame('failed', $run->fresh()->status);
+    }
+
+    public function test_a_created_missing_order_is_recorded_as_pushed_and_resolves_its_audit_issue(): void
+    {
+        $payload = $this->shipStationPayload();
+        $run = $this->approvedRun([['type' => 'ss_create', 'payload' => $payload]], ['action' => 'push_missing', 'shopify_id' => '555']);
+        $issue = OperationalIssue::factory()->for($run->store)->create(['fingerprint' => RaiseOperationalIssue::fingerprint('run_audit', '1001')]);
+        $client = ShipStationFixtures::bindClient();
+        $client->shouldReceive('updateOrder')->once()->with($payload)->andReturn(['orderId' => 901]);
+        $client->shouldReceive('getOrder')->once()->with(901)->andReturn([...$payload, 'orderId' => 901]);
+
+        app(ExecuteRemediation::class)->handle($run);
+
+        $this->assertSame(1, $run->fresh()->completed_steps);
+        $push = $run->store->pushLogs()->sole();
+        $this->assertSame(['1001', '555', 901, 'success'], [$push->order_number, $push->shopify_id, (int) $push->shipstation_order_id, $push->status]);
+        $this->assertNotNull($push->payload_hash);
+        $this->assertSame('resolved', $issue->fresh()->status->value);
+    }
+
+    /** @return array<string, array{array<string, mixed>}> */
+    public static function unconfirmedUpdates(): array
+    {
+        return [
+            'status changed' => [['orderStatus' => 'shipped']],
+            'order key changed' => [['orderKey' => 'another-order']],
+            'address not saved' => [['shipTo' => ['name' => 'Jane Doe', 'street1' => 'Old Street 1', 'city' => 'Sofia', 'postalCode' => '1000', 'country' => 'BG']]],
+            'items not saved' => [['items' => [['lineItemKey' => '1', 'sku' => 'SKU-1', 'quantity' => 1]]]],
+        ];
+    }
+
+    /** @param array<string, mixed> $readBack */
+    #[DataProvider('unconfirmedUpdates')]
+    public function test_an_update_the_read_back_does_not_match_is_not_recorded_as_done(array $readBack): void
+    {
+        $payload = $this->shipStationPayload(['orderId' => 7]);
+        $run = $this->approvedRun([['type' => 'ss_update', 'payload' => $payload]], ['action' => 'push_missing']);
+        $issue = OperationalIssue::factory()->for($run->store)->create(['fingerprint' => RaiseOperationalIssue::fingerprint('run_audit', '1001')]);
+        $client = ShipStationFixtures::bindClient();
+        $client->shouldReceive('updateOrder')->once()->andReturn(['orderId' => 7]);
+        $client->shouldReceive('getOrder')->once()->with(7)->andReturn([...$payload, ...$readBack]);
+
+        try {
+            app(ExecuteRemediation::class)->handle($run);
+            $this->fail('An unconfirmed update was accepted.');
+        } catch (RemediationUnavailable) {
+            $this->assertSame(0, (int) $run->fresh()->completed_steps);
+        }
+
+        $this->assertSame(0, $run->store->pushLogs()->count());
+        $this->assertSame('open', $issue->fresh()->status->value);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function shipStationPayload(array $overrides = []): array
+    {
+        return [
+            'orderNumber' => '1001', 'orderKey' => 'gid://shopify/Order/555', 'orderStatus' => 'awaiting_shipment',
+            'shipTo' => ['name' => 'Jane Doe', 'street1' => 'Vitosha 1', 'city' => 'Sofia', 'postalCode' => '1000', 'country' => 'BG'],
+            'items' => [['lineItemKey' => '1', 'sku' => 'SKU-1', 'quantity' => 2]],
+            'requestedShippingService' => 'Standard',
+            ...$overrides,
+        ];
     }
 }

@@ -13,6 +13,7 @@ use App\Models\PackingSession;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
 use Tests\TestCase;
 
 class McpServerTest extends TestCase
@@ -153,6 +154,23 @@ class McpServerTest extends TestCase
         $call(false)->assertOk()->assertSee('paid');
         $call(true)->assertOk()->assertSee('paid')->assertSee('shopify_lookup')->assertDontSee('Foreign status');
         $this->assertSame(1, OrderObservation::query()->where('store_id', $store->id)->count());
+    }
+
+    public function test_failed_live_lookup_returns_a_generic_error_and_saves_no_observation(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        McpAccessToken::factory()->for($store)->for($operator)->create(['token_hash' => hash('sha256', 'ops_lookup')]);
+        $this->mock(ShopifyOrders::class)->shouldReceive('findByOrderNumber')->once()->andThrow(new RuntimeException('Shopify rejected token shpat_secret_value'));
+
+        $response = $this->withToken('ops_lookup')->postJson('/mcp/ops', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => ['name' => 'order-lookup-tool', 'arguments' => ['order_number' => '#1001']],
+        ]);
+
+        $response->assertOk()->assertJsonPath('result.isError', true)
+            ->assertSee('The order could not be loaded. Check the store integration and order number.')
+            ->assertDontSee('shpat_secret_value');
+        $this->assertSame(0, OrderObservation::query()->count());
     }
 
     public function test_local_orders_returns_latest_observation_per_order_and_filters_inside_the_token_store(): void

@@ -404,6 +404,20 @@ class McpClientTest extends TestCase
         $this->actingAs($viewer)->get(route('mcp-settings.index'))->assertForbidden();
     }
 
+    public function test_disconnecting_removes_the_connection_and_its_archived_results_but_not_other_connections(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $connection = McpConnection::factory()->for($store)->for($operator)->create(['provider' => 'shopify_catalog']);
+        McpCatalogObservation::factory()->create(['mcp_connection_id' => $connection->id]);
+        $kept = McpCatalogObservation::factory()->create();
+
+        $this->actingAs($operator)->delete(route('mcp-client.destroy', $connection))->assertRedirect(route('mcp-settings.index'));
+
+        $this->assertModelMissing($connection);
+        $this->assertSame([$kept->id], McpCatalogObservation::query()->pluck('id')->all());
+        $this->assertDatabaseHas('activity_log', ['description' => 'disconnect_mcp_connection', 'subject_id' => $connection->id]);
+    }
+
     public function test_klaviyo_oauth_saves_encrypted_credentials_and_binds_the_callback_to_the_user_and_store(): void
     {
         [$operator, $store] = $this->userWithStore(true);
