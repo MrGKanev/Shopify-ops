@@ -40,8 +40,8 @@ class PackageEvidenceQueueTool extends StoreTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'start_date' => $schema->string()->description('Inclusive first-observed date in the store timezone, YYYY-MM-DD.'),
-            'end_date' => $schema->string()->description('Inclusive first-observed date in the store timezone, YYYY-MM-DD.'),
+            'start_date' => $schema->string()->format('date')->description('Inclusive first-observed date in the store timezone, YYYY-MM-DD.'),
+            'end_date' => $schema->string()->format('date')->description('Inclusive first-observed date in the store timezone, YYYY-MM-DD.'),
             'reason' => $schema->string()->enum(ReconcilePackageWeights::EVIDENCE_GAPS),
             'before_id' => $schema->integer()->min(1)->description('The next_before_id from the preceding response.'),
         ];

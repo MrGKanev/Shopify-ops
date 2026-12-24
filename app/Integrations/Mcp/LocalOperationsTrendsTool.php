@@ -44,10 +44,10 @@ class LocalOperationsTrendsTool extends StoreTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'start_date' => $schema->string()->description('Inclusive current start date, YYYY-MM-DD.'),
-            'end_date' => $schema->string()->description('Inclusive current end date, YYYY-MM-DD.'),
-            'previous_start_date' => $schema->string()->description('Inclusive comparison start date, YYYY-MM-DD.'),
-            'previous_end_date' => $schema->string()->description('Inclusive comparison end date, YYYY-MM-DD.'),
+            'start_date' => $schema->string()->format('date')->description('Inclusive current start date, YYYY-MM-DD.'),
+            'end_date' => $schema->string()->format('date')->description('Inclusive current end date, YYYY-MM-DD.'),
+            'previous_start_date' => $schema->string()->format('date')->description('Inclusive comparison start date, YYYY-MM-DD.'),
+            'previous_end_date' => $schema->string()->format('date')->description('Inclusive comparison end date, YYYY-MM-DD.'),
         ];
     }
 }

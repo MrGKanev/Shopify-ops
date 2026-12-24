@@ -15,6 +15,15 @@ abstract class StoreTool extends Tool
     /** Validation rule for a 1-based result page. */
     protected const array PAGE_RULE = ['nullable', 'integer', 'min:1', 'max:10000'];
 
+    /** Validation rule for a Shopify order number, with or without the leading #. */
+    protected const array ORDER_NUMBER_RULE = ['string', 'max:100', 'regex:/\A#?[a-zA-Z0-9_-]+\z/'];
+
+    /** JSON Schema pattern matching ORDER_NUMBER_RULE. */
+    protected const string ORDER_NUMBER_PATTERN = '^#?[a-zA-Z0-9_-]+$';
+
+    /** JSON Schema pattern for a numeric Shopify or ShipStation id. */
+    protected const string NUMERIC_ID_PATTERN = '^[0-9]{1,32}$';
+
     protected function activeStore(): Store
     {
         $store = request()->attributes->get('activeStore');

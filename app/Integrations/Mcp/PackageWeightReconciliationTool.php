@@ -16,7 +16,7 @@ class PackageWeightReconciliationTool extends StoreTool
     public function handle(Request $request, ReconcilePackageWeights $reconciliation): Response
     {
         $input = $request->validate([
-            'order_number' => ['required', 'string', 'max:100', 'regex:/\A#?[a-zA-Z0-9_-]+\z/'],
+            'order_number' => ['required', ...self::ORDER_NUMBER_RULE],
             'shipment_id' => ['nullable', 'string', 'regex:/\A[0-9]{1,32}\z/'],
             'page' => self::PAGE_RULE,
         ]);
@@ -28,6 +28,6 @@ class PackageWeightReconciliationTool extends StoreTool
     /** @return array<string,mixed> */
     public function schema(JsonSchema $schema): array
     {
-        return ['order_number' => $schema->string()->required(), 'shipment_id' => $schema->string()->description('Limit to one shipment and include recent operator confirmations.'), 'page' => $schema->integer()->min(1)->max(10000)];
+        return ['order_number' => $schema->string()->max(100)->pattern(self::ORDER_NUMBER_PATTERN)->required(), 'shipment_id' => $schema->string()->pattern(self::NUMERIC_ID_PATTERN)->description('Limit to one shipment and include recent operator confirmations.'), 'page' => $schema->integer()->min(1)->max(10000)];
     }
 }

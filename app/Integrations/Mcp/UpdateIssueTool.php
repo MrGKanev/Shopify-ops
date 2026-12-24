@@ -27,9 +27,9 @@ class UpdateIssueTool extends StoreTool
     {
         abort_unless($this->shouldRegister(), 403);
         $input = $request->validate([
-            'issue_id' => ['required', 'integer', 'min:1'], 'expected_revision' => ['required', 'string'], 'confirm' => ['required', 'boolean'],
+            'issue_id' => ['required', 'integer', 'min:1'], 'expected_revision' => ['required', 'string', 'size:64'], 'confirm' => ['required', 'boolean'],
             'status' => ['sometimes', Rule::enum(IssueStatus::class)], 'priority' => ['sometimes', Rule::enum(IssuePriority::class)],
-            'owner_user_id' => ['sometimes', 'nullable', 'integer'], 'due_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'owner_user_id' => ['sometimes', 'nullable', 'integer', 'min:1'], 'due_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'resolution_note' => ['sometimes', 'nullable', 'string', 'max:1000'], 'waiting_reason' => ['sometimes', 'nullable', 'string', 'max:500'],
         ]);
         $store = $this->activeStore();
@@ -39,7 +39,10 @@ class UpdateIssueTool extends StoreTool
         }
 
         return DB::transaction(function () use ($store, $user, $input): Response {
-            $issue = $store->operationalIssues()->lockForUpdate()->whereKey($input['issue_id'])->firstOrFail();
+            $issue = $store->operationalIssues()->lockForUpdate()->whereKey($input['issue_id'])->first();
+            if ($issue === null) {
+                return Response::error('The case was not found in this store. Read it with issue-tools first.');
+            }
             if ($issue->revision() !== $input['expected_revision']) {
                 return Response::error('The case changed. Read it again before applying changes.');
             }
@@ -58,9 +61,10 @@ class UpdateIssueTool extends StoreTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'issue_id' => $schema->integer()->min(1)->required(), 'expected_revision' => $schema->string()->required(), 'confirm' => $schema->boolean()->required(),
-            'status' => $schema->string()->enum(['open', 'in_progress', 'resolved', 'ignored']), 'priority' => $schema->string()->enum(['low', 'normal', 'high', 'urgent']),
-            'owner_user_id' => $schema->integer()->nullable(), 'due_date' => $schema->string()->nullable(), 'resolution_note' => $schema->string()->nullable(), 'waiting_reason' => $schema->string()->nullable(),
+            'issue_id' => $schema->integer()->min(1)->required(), 'expected_revision' => $schema->string()->min(64)->max(64)->required(), 'confirm' => $schema->boolean()->required(),
+            'status' => $schema->string()->enum(IssueStatus::class), 'priority' => $schema->string()->enum(IssuePriority::class),
+            'owner_user_id' => $schema->integer()->min(1)->nullable(), 'due_date' => $schema->string()->format('date')->nullable(),
+            'resolution_note' => $schema->string()->max(1000)->nullable(), 'waiting_reason' => $schema->string()->max(500)->nullable(),
         ];
     }
 }

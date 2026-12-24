@@ -41,6 +41,6 @@ class LocalKlaviyoTool extends StoreTool
     /** @return array<string, mixed> */
     public function schema(JsonSchema $schema): array
     {
-        return ['tool' => $schema->string()->enum(ArchiveKlaviyoResult::TOOLS), 'scope_hash' => $schema->string(), 'page' => $schema->integer()->min(1)->max(10000)];
+        return ['tool' => $schema->string()->enum(ArchiveKlaviyoResult::TOOLS), 'scope_hash' => $schema->string()->pattern('^[a-f0-9]{64}$'), 'page' => $schema->integer()->min(1)->max(10000)];
     }
 }

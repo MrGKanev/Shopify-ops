@@ -20,7 +20,7 @@ class OrderLookupTool extends StoreTool
 
     public function handle(Request $request, LoadOrderForRemediation $orders, RecordOrderObservation $observations): Response
     {
-        $input = $request->validate(['order_number' => ['required', 'string', 'max:100'], 'local_only' => ['nullable', 'boolean']]);
+        $input = $request->validate(['order_number' => ['required', ...self::ORDER_NUMBER_RULE], 'local_only' => ['nullable', 'boolean']]);
         $store = $this->activeStore();
         if ($input['local_only'] ?? false) {
             $number = ltrim(trim($input['order_number']), '#');
@@ -46,6 +46,6 @@ class OrderLookupTool extends StoreTool
     /** @return array<string, mixed> */
     public function schema(JsonSchema $schema): array
     {
-        return ['order_number' => $schema->string()->required(), 'local_only' => $schema->boolean()];
+        return ['order_number' => $schema->string()->max(100)->pattern(self::ORDER_NUMBER_PATTERN)->required(), 'local_only' => $schema->boolean()];
     }
 }

@@ -23,7 +23,7 @@ class OrderOperationsTool extends StoreTool
     public function handle(Request $request): Response
     {
         $input = $request->validate([
-            'order_number' => ['required', 'string', 'max:100', 'regex:/\A#?[a-zA-Z0-9_-]+\z/'],
+            'order_number' => ['required', ...self::ORDER_NUMBER_RULE],
             'page' => self::PAGE_RULE,
         ]);
         $store = $this->activeStore();
@@ -98,7 +98,7 @@ class OrderOperationsTool extends StoreTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'order_number' => $schema->string()->required(),
+            'order_number' => $schema->string()->max(100)->pattern(self::ORDER_NUMBER_PATTERN)->required(),
             'page' => $schema->integer()->min(1)->max(10000),
         ];
     }

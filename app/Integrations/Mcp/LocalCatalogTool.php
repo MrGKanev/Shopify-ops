@@ -38,11 +38,11 @@ class LocalCatalogTool extends StoreTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'product_id' => $schema->string(),
-            'variant_id' => $schema->string(),
-            'sku' => $schema->string(),
-            'order_number' => $schema->string(),
-            'scope_hash' => $schema->string(),
+            'product_id' => $schema->string()->pattern('^gid://shopify/Product/[0-9]{1,32}$'),
+            'variant_id' => $schema->string()->pattern('^gid://shopify/ProductVariant/[0-9]{1,32}$'),
+            'sku' => $schema->string()->max(255),
+            'order_number' => $schema->string()->max(100),
+            'scope_hash' => $schema->string()->pattern('^[a-f0-9]{64}$'),
             'page' => $schema->integer()->min(1)->max(10000),
         ];
     }

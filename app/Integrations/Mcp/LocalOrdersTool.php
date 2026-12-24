@@ -30,8 +30,8 @@ class LocalOrdersTool extends StoreTool
     {
         return [
             'order_number' => $schema->string()->max(100),
-            'shopify_id' => $schema->string()->max(32),
-            'observed_since' => $schema->string()->description('Inclusive observation date in YYYY-MM-DD format.'),
+            'shopify_id' => $schema->string()->pattern(self::NUMERIC_ID_PATTERN),
+            'observed_since' => $schema->string()->format('date')->description('Inclusive observation date in YYYY-MM-DD format.'),
             'page' => $schema->integer()->min(1)->max(10000),
         ];
     }
