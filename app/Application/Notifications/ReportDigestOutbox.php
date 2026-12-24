@@ -102,7 +102,7 @@ class ReportDigestOutbox
             return;
         }
 
-        $build = new BuildOperationalDigestEmail($execution->store_id, $execution->report_run_id, digestExecutionId: $execution->id, digestRevision: $execution->revision);
+        $build = new BuildOperationalDigestEmail($execution->report_run_id, $execution->id, $execution->revision);
         if (ReportRun::query()->whereKey($execution->report_run_id)->where('status', ReportRunStatus::Queued)->exists()) {
             Bus::chain([new RunQueuedReport($execution->report_run_id), $build])->dispatch();
 

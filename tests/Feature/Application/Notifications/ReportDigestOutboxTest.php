@@ -44,6 +44,21 @@ class ReportDigestOutboxTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    public function test_turning_the_operational_digest_off_after_queueing_closes_its_snapshot_and_sends_nothing(): void
+    {
+        Notification::fake();
+        $store = Store::factory()->create(['email_rules' => ['operational_digest' => ['mode' => 'digest', 'threshold' => 0, 'include_zero' => true, 'email' => '']], 'default_alert_email' => 'ops@example.com']);
+        $outbox = app(ReportDigestOutbox::class);
+        $execution = $outbox->create($store, CarbonImmutable::today());
+        $store->forceFill(['email_rules' => ['operational_digest' => ['mode' => 'off', 'threshold' => 0, 'include_zero' => true, 'email' => '']]])->save();
+
+        $outbox->build($execution->id, $execution->revision, $execution->report_run_id);
+
+        $this->assertSame(ReportRunStatus::Failed, $execution->reportRun->fresh()->status);
+        $this->assertSame('empty', $execution->fresh()->status);
+        Notification::assertNothingSent();
+    }
+
     public function test_a_failed_build_with_nothing_else_to_send_releases_the_day_for_a_later_attempt(): void
     {
         $store = Store::factory()->create(['email_rules' => ['operational_digest' => ['mode' => 'digest', 'threshold' => 0, 'include_zero' => true, 'email' => '']], 'default_alert_email' => 'ops@example.com']);

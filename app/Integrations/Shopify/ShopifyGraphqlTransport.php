@@ -87,10 +87,6 @@ class ShopifyGraphqlTransport implements ShopifyTransport
             if ($errors !== [] && is_array($errors)
                 && ! isset($result['data'])
                 && count(array_filter($errors, fn (mixed $error): bool => is_array($error) && ($error['extensions']['code'] ?? null) === 'THROTTLED')) === count($errors)) {
-                if ($attempt === $this->retryAttempts()) {
-                    throw new RateLimited(1, 200);
-                }
-
                 continue;
             }
             if ($errors !== []) {

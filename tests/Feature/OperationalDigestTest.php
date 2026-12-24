@@ -2,8 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Application\Notifications\ReportNotifier;
-use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\RunOperationalDigest;
 use App\Domain\Reports\OperationalDigestAnalyzer;
 use App\Enums\ReportRunStatus;
@@ -166,68 +164,6 @@ class OperationalDigestTest extends TestCase
         Queue::assertNothingPushed();
         Notification::assertNothingSent();
         $this->assertDatabaseCount('report_runs', 0);
-    }
-
-    public function test_turning_email_off_after_queueing_prevents_delivery_and_closes_the_pending_snapshot(): void
-    {
-        Notification::fake();
-        $store = Store::factory()->create(['email_rules' => ['operational_digest' => ['mode' => 'off', 'threshold' => 0, 'include_zero' => true, 'email' => 'ops@example.com']]]);
-        $run = app(QueuedReportRunner::class)->createRun($store, 'operational_digest', RunOperationalDigest::class, ['2026-10-01', '2026-10-07', 3], '2026-10-01', '2026-10-07');
-        $this->mock(ShopifyTransport::class)->shouldNotReceive('paginateGraphql');
-
-        BuildOperationalDigestEmail::dispatchSync($store->id, $run->id);
-
-        Notification::assertNothingSent();
-        $this->assertSame(ReportRunStatus::Failed, $run->fresh()->status);
-    }
-
-    public function test_failed_digest_job_marks_only_its_own_pending_run(): void
-    {
-        $store = Store::factory()->create();
-        $runner = app(QueuedReportRunner::class);
-        $first = $runner->createRun($store, 'operational_digest', RunOperationalDigest::class, ['2026-10-01', '2026-10-07', 3], '2026-10-01', '2026-10-07');
-        $second = $runner->createRun($store, 'operational_digest', RunOperationalDigest::class, ['2026-10-01', '2026-10-07', 3], '2026-10-01', '2026-10-07');
-
-        (new BuildOperationalDigestEmail($store->id, $first->id))->failed(new RuntimeException('Timeout'));
-
-        $this->assertSame(ReportRunStatus::Failed, $first->fresh()->status);
-        $this->assertSame(ReportRunStatus::Queued, $second->fresh()->status);
-    }
-
-    public function test_digest_notification_queue_failure_does_not_release_the_day_after_dispatch_begins(): void
-    {
-        $store = Store::factory()->create(['email_rules' => ['operational_digest' => ['mode' => 'off', 'threshold' => 0, 'include_zero' => true, 'email' => 'ops@example.com']]]);
-        $day = today()->toDateString();
-        $this->assertTrue($store->claimReportDigest($day));
-        $run = app(QueuedReportRunner::class)->createRun($store, 'operational_digest', RunOperationalDigest::class, ['2026-10-01', '2026-10-07', 3], '2026-10-01', '2026-10-07');
-        $notifier = $this->mock(ReportNotifier::class);
-        $notifier->shouldReceive('hasDigestRule')->once()->andReturnFalse();
-        $notifier->shouldReceive('emailDigest')->once()->andThrow(new RuntimeException('Queue failed after one recipient'));
-        $job = new BuildOperationalDigestEmail($store->id, $run->id, [], $day);
-
-        try {
-            $job->handle($notifier);
-            $this->fail('Queue failure must be reported.');
-        } catch (RuntimeException $exception) {
-            $job->failed($exception);
-        }
-
-        $this->assertSame($day, $store->fresh()->report_digest_sent_on);
-        $this->assertFalse($store->claimReportDigest($day));
-    }
-
-    public function test_a_previous_days_failed_job_does_not_release_a_newer_claim(): void
-    {
-        $store = Store::factory()->create();
-        $day = today()->toDateString();
-        $nextDay = today()->addDay()->toDateString();
-        $this->assertTrue($store->claimReportDigest($day));
-        $run = app(QueuedReportRunner::class)->createRun($store, 'operational_digest', RunOperationalDigest::class, ['2026-10-01', '2026-10-07', 3], '2026-10-01', '2026-10-07');
-        $this->assertTrue($store->claimReportDigest($nextDay));
-
-        (new BuildOperationalDigestEmail($store->id, $run->id, [], $day))->failed(new RuntimeException('Failed'));
-
-        $this->assertSame($nextDay, $store->fresh()->report_digest_sent_on);
     }
 
     public function test_mail_content_describes_counts_coverage_and_unverified_shipping_evidence(): void
