@@ -2,26 +2,26 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunGiftCardsReport;
 use App\Http\Requests\GiftCardsRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use App\Models\Store;
+use Illuminate\Foundation\Http\FormRequest;
 
-class GiftCardsController extends ReportController
+class GiftCardsController extends StandardReportController
 {
-    public function create(): View
+    protected string $report = RunGiftCardsReport::class;
+
+    protected string $request = GiftCardsRequest::class;
+
+    protected string $view = 'reports.gift-cards';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.gift-cards', ['days' => 30, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
+        return ['days' => $request === null ? 30 : (int) $request->validated('days')];
     }
 
-    public function store(GiftCardsRequest $request, RunGiftCardsReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function arguments(FormRequest $request, array $values, Store $store): array
     {
-        $store = $this->resolveStore($request);
-        $days = (int) $request->validated('days');
-        $configurationError = $store->missingShopifyCredentials();
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'gift_cards', $report::class, [$days, now()->getTimestamp()], null, null, fn (?ReportResult $result, bool $failed) => view('reports.gift-cards', ['days' => $days, 'result' => $result, 'reportFailed' => $failed, 'configurationError' => $configurationError]));
+        return [$values['days'], now()->getTimestamp()];
     }
 }

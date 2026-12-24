@@ -2,64 +2,33 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Exports\CsvExporter;
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunFulfillmentSlaReport;
+use App\Http\Controllers\Concerns\ExportsReportCsv;
 use App\Http\Requests\DateRangeDaysThresholdRequest;
-use App\Models\Store;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Foundation\Http\FormRequest;
 
-class FulfillmentSlaController extends ReportController
+class FulfillmentSlaController extends StandardReportController
 {
-    public function create(): View
+    use ExportsReportCsv;
+
+    protected string $report = RunFulfillmentSlaReport::class;
+
+    protected string $request = DateRangeDaysThresholdRequest::class;
+
+    protected string $view = 'reports.fulfillment-sla';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.fulfillment-sla', $this->viewData());
+        return [...$this->dateRangeValues($request), 'threshold' => $request === null ? 3 : (int) $request->validated('threshold')];
     }
 
-    public function store(DateRangeDaysThresholdRequest $request, RunFulfillmentSlaReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function csvHeaders(): array
     {
-        [$store, $startDate, $endDate, $threshold] = $this->context($request);
-        $configurationError = $this->configurationError($store);
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'fulfillment_sla', $report::class, [$startDate, $endDate, $threshold], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.fulfillment-sla', $this->viewData($startDate, $endDate, $threshold, $result, $reportFailed, $configurationError)));
+        return ['Order', 'Placed', 'First fulfillment', 'Days', 'Method', 'Region', 'Order type', 'Email', 'Total', 'Financial status', 'Fulfillment status'];
     }
 
-    public function export(DateRangeDaysThresholdRequest $request, RunFulfillmentSlaReport $report, CsvExporter $csv, QueuedReportRunner $reports): StreamedResponse|RedirectResponse
+    protected function csvRow(array $row): array
     {
-        [$store, $startDate, $endDate, $threshold] = $this->context($request);
-        if ($this->configurationError($store)) {
-            return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
-        }
-        $result = $this->exportResult($reports, $store, 'fulfillment_sla', $report::class, [$startDate, $endDate, $threshold], fn () => $report->handle($store, $startDate, $endDate, $threshold), 'Fulfillment SLA CSV export failed.');
-        if ($result instanceof RedirectResponse) {
-            return $result;
-        }
-        $rows = array_map(fn (array $row): array => [$row['order_number'], $row['created_at'], $row['fulfilled_at'], $row['days'], $row['method'], $row['region'], $row['order_type'], $row['email'], $row['total'], $row['financial'], $row['fulfillment']], $result->rows);
-
-        return $csv->download("fulfillment-sla-{$startDate}-to-{$endDate}.csv", ['Order', 'Placed', 'First fulfillment', 'Days', 'Method', 'Region', 'Order type', 'Email', 'Total', 'Financial status', 'Fulfillment status'], $rows);
-    }
-
-    /** @return array{Store, string, string, int} */
-    private function context(DateRangeDaysThresholdRequest $request): array
-    {
-
-        return [$this->resolveStore($request), (string) $request->validated('start_date'), (string) $request->validated('end_date'), (int) $request->validated('threshold')];
-    }
-
-    private function configurationError(Store $store): bool
-    {
-        return $store->missingShopifyCredentials();
-    }
-
-    /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
-     * @return array<string, mixed>
-     */
-    private function viewData(?string $startDate = null, ?string $endDate = null, int $threshold = 3, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
-    {
-        return compact('threshold', 'result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($startDate, $endDate);
+        return [$row['order_number'], $row['created_at'], $row['fulfilled_at'], $row['days'], $row['method'], $row['region'], $row['order_type'], $row['email'], $row['total'], $row['financial'], $row['fulfillment']];
     }
 }

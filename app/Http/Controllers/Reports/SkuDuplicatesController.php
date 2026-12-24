@@ -2,25 +2,11 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunSkuDuplicatesReport;
-use App\Http\Requests\ReportRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
 
-class SkuDuplicatesController extends ReportController
+class SkuDuplicatesController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.sku-duplicates', ['result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
+    protected string $report = RunSkuDuplicatesReport::class;
 
-    public function store(ReportRequest $request, RunSkuDuplicatesReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        $configurationError = $store->missingShopifyCredentials();
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'sku_duplicates', $report::class, [], null, null, fn (?ReportResult $result, bool $failed) => view('reports.sku-duplicates', ['result' => $result, 'reportFailed' => $failed, 'configurationError' => $configurationError]));
-    }
+    protected string $view = 'reports.sku-duplicates';
 }

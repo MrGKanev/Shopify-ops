@@ -2,66 +2,43 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Exports\CsvExporter;
-use App\Application\Orders\OperationalFieldExportColumns;
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunOnHoldStallReport;
+use App\Http\Controllers\Concerns\ExportsReportCsv;
 use App\Http\Requests\DateRangeReportRequest;
-use App\Models\Store;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Foundation\Http\FormRequest;
 
-class OnHoldStallController extends ReportController
+class OnHoldStallController extends StandardReportController
 {
-    public function create(): View
+    use ExportsReportCsv;
+
+    protected string $report = RunOnHoldStallReport::class;
+
+    protected string $request = DateRangeReportRequest::class;
+
+    protected string $view = 'reports.on-hold-stall';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.on-hold-stall', $this->viewData());
+        return $this->dateRangeValues($request, 90);
     }
 
-    public function store(DateRangeReportRequest $request, RunOnHoldStallReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function exportsOperationalFields(): bool
     {
-        [$store, $startDate, $endDate] = $this->context($request);
-        $configurationError = $this->configurationError($store);
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'on_hold_stall', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.on-hold-stall', $this->viewData($startDate, $endDate, $result, $reportFailed, $configurationError)));
+        return true;
     }
 
-    public function export(DateRangeReportRequest $request, RunOnHoldStallReport $report, CsvExporter $csv, QueuedReportRunner $reports, OperationalFieldExportColumns $operationalFields): StreamedResponse|RedirectResponse
+    protected function csvHeaders(): array
     {
-        [$store, $startDate, $endDate] = $this->context($request);
-        if ($this->configurationError($store)) {
-            return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
-        }
-        $result = $this->exportResult($reports, $store, 'on_hold_stall', $report::class, [$startDate, $endDate], fn () => $report->handle($store, $startDate, $endDate), 'On-hold stall CSV export failed.');
-        if ($result instanceof RedirectResponse) {
-            return $result;
-        }
-        $extra = $request->boolean('operational_fields') ? $operationalFields->handle($store, array_column($result->rows, 'order_number')) : ['headers' => [], 'cells' => [], 'fallback' => []];
-        $rows = array_map(fn (array $row): array => [$row['order_number'], $row['created_at'], $row['days_waiting'], $row['hold_reason'], $row['hold_notes'], $row['email'], $row['total'], $row['financial'], $row['fulfillment'], ...($extra['cells'][$row['order_number']] ?? $extra['fallback'])], $result->rows);
-
-        return $csv->download("on-hold-stalls-{$startDate}-to-{$endDate}.csv", ['Order', 'Placed', 'Days waiting', 'Hold reason', 'Notes', 'Email', 'Total', 'Financial status', 'Fulfillment status', ...$extra['headers']], $rows);
+        return ['Order', 'Placed', 'Days waiting', 'Hold reason', 'Notes', 'Email', 'Total', 'Financial status', 'Fulfillment status'];
     }
 
-    /** @return array{Store, string, string} */
-    private function context(DateRangeReportRequest $request): array
+    protected function csvRow(array $row): array
     {
-
-        return [$this->resolveStore($request), (string) $request->validated('start_date'), (string) $request->validated('end_date')];
+        return [$row['order_number'], $row['created_at'], $row['days_waiting'], $row['hold_reason'], $row['hold_notes'], $row['email'], $row['total'], $row['financial'], $row['fulfillment']];
     }
 
-    private function configurationError(Store $store): bool
+    protected function csvFilenamePrefix(): string
     {
-        return $store->missingShopifyCredentials();
-    }
-
-    /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
-     * @return array<string, mixed>
-     */
-    private function viewData(?string $startDate = null, ?string $endDate = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
-    {
-        return compact('result', 'reportFailed', 'configurationError') + ['startDate' => $startDate ?? now()->subDays(90)->toDateString(), 'endDate' => $endDate ?? now()->toDateString()];
+        return 'on-hold-stalls';
     }
 }

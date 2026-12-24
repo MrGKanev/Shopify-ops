@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-    <x-report.layout eyebrow="Audit report" title="{{ __('High-value orders without phone') }}" subtitle="Paid, unfulfilled orders whose shipping phone is missing or not valid for the shipping country." :report-failed="$reportFailed" failure-message="The report could not be completed. Check the Shopify integration and try again.">
+    <x-report.layout eyebrow="Audit report" title="{{ __('High-value orders without phone') }}" subtitle="Paid, unfulfilled orders whose shipping phone is missing or not valid for the shipping country." :configuration-error="$configurationError" :report-failed="$reportFailed" failure-message="The report could not be completed. Check the Shopify integration and try again.">
         <x-slot:form>
             <x-report.date-range-form
                 :action="route('reports.high-value-no-phone.store')"

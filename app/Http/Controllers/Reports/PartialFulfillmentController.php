@@ -2,64 +2,38 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Exports\CsvExporter;
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunPartialFulfillmentReport;
+use App\Http\Controllers\Concerns\ExportsReportCsv;
 use App\Http\Requests\DateRangeDaysThresholdRequest;
-use App\Models\Store;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Foundation\Http\FormRequest;
 
-class PartialFulfillmentController extends ReportController
+class PartialFulfillmentController extends StandardReportController
 {
-    public function create(): View
+    use ExportsReportCsv;
+
+    protected string $report = RunPartialFulfillmentReport::class;
+
+    protected string $request = DateRangeDaysThresholdRequest::class;
+
+    protected string $view = 'reports.partial-fulfillment';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.partial-fulfillment', $this->viewData());
+        return [...$this->dateRangeValues($request, 90), 'threshold' => $request === null ? 7 : (int) $request->validated('threshold')];
     }
 
-    public function store(DateRangeDaysThresholdRequest $request, RunPartialFulfillmentReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function csvHeaders(): array
     {
-        [$store, $startDate, $endDate, $threshold] = $this->context($request);
-        $configurationError = $this->configurationError($store);
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'partial_fulfillment', $report::class, [$startDate, $endDate, $threshold], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.partial-fulfillment', $this->viewData($startDate, $endDate, $threshold, $result, $reportFailed, $configurationError)));
+        return ['Order', 'Placed', 'Last fulfillment', 'Days stalled', 'Unfulfilled items', 'Email', 'Total', 'Financial status'];
     }
 
-    public function export(DateRangeDaysThresholdRequest $request, RunPartialFulfillmentReport $report, CsvExporter $csv, QueuedReportRunner $reports): StreamedResponse|RedirectResponse
+    protected function csvRow(array $row): array
     {
-        [$store, $startDate, $endDate, $threshold] = $this->context($request);
-        if ($this->configurationError($store)) {
-            return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
-        }
-        $result = $this->exportResult($reports, $store, 'partial_fulfillment', $report::class, [$startDate, $endDate, $threshold], fn () => $report->handle($store, $startDate, $endDate, $threshold), 'Partial fulfillment CSV export failed.');
-        if ($result instanceof RedirectResponse) {
-            return $result;
-        }
-        $rows = array_map(fn (array $row): array => [$row['order_number'], $row['created_at'], $row['last_fulfilled'], $row['days_stalled'], implode('; ', array_map(fn (array $item): string => $item['name'].($item['sku'] ? ' ['.$item['sku'].']' : '').' ×'.$item['qty'], $row['unfulfilled_items'])), $row['email'], $row['total_price'], $row['financial']], $result->rows);
-
-        return $csv->download("partial-fulfillment-stalls-{$startDate}-to-{$endDate}.csv", ['Order', 'Placed', 'Last fulfillment', 'Days stalled', 'Unfulfilled items', 'Email', 'Total', 'Financial status'], $rows);
+        return [$row['order_number'], $row['created_at'], $row['last_fulfilled'], $row['days_stalled'], implode('; ', array_map(fn (array $item): string => $item['name'].($item['sku'] ? ' ['.$item['sku'].']' : '').' ×'.$item['qty'], $row['unfulfilled_items'])), $row['email'], $row['total_price'], $row['financial']];
     }
 
-    /** @return array{Store, string, string, int} */
-    private function context(DateRangeDaysThresholdRequest $request): array
+    protected function csvFilenamePrefix(): string
     {
-
-        return [$this->resolveStore($request), (string) $request->validated('start_date'), (string) $request->validated('end_date'), (int) $request->validated('threshold')];
-    }
-
-    private function configurationError(Store $store): bool
-    {
-        return $store->missingShopifyCredentials();
-    }
-
-    /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
-     * @return array<string, mixed>
-     */
-    private function viewData(?string $startDate = null, ?string $endDate = null, int $threshold = 7, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
-    {
-        return compact('threshold', 'result', 'reportFailed', 'configurationError') + ['startDate' => $startDate ?? now()->subDays(90)->toDateString(), 'endDate' => $endDate ?? now()->toDateString()];
+        return 'partial-fulfillment-stalls';
     }
 }

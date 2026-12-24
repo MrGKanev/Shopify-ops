@@ -2,25 +2,21 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunCatalogQualityReport;
 use App\Http\Requests\CatalogQualityRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use App\Models\Store;
+use Illuminate\Foundation\Http\FormRequest;
 
-class CatalogQualityController extends ReportController
+class CatalogQualityController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.catalog-quality', ['result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
+    protected string $report = RunCatalogQualityReport::class;
 
-    public function store(CatalogQualityRequest $request, RunCatalogQualityReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        $configurationError = $store->missingShopifyCredentials();
+    protected string $request = CatalogQualityRequest::class;
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'catalog_quality', $report::class, $request->boolean('include_customs') ? [true, $request->validated('after')] : [], null, null, fn (?ReportResult $result, bool $failed) => view('reports.catalog-quality', ['result' => $result, 'reportFailed' => $failed, 'configurationError' => $configurationError]));
+    protected string $view = 'reports.catalog-quality';
+
+    protected function arguments(FormRequest $request, array $values, Store $store): array
+    {
+        return $request->boolean('include_customs') ? [true, $request->validated('after')] : [];
     }
 }

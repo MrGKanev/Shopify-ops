@@ -2,64 +2,33 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Exports\CsvExporter;
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunShipmentAgingReport;
+use App\Http\Controllers\Concerns\ExportsReportCsv;
 use App\Http\Requests\ShipmentAgingRequest;
-use App\Models\Store;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Foundation\Http\FormRequest;
 
-class ShipmentAgingController extends ReportController
+class ShipmentAgingController extends StandardReportController
 {
-    public function create(): View
+    use ExportsReportCsv;
+
+    protected string $report = RunShipmentAgingReport::class;
+
+    protected string $request = ShipmentAgingRequest::class;
+
+    protected string $view = 'reports.shipment-aging';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.shipment-aging', $this->viewData());
+        return ['threshold' => $request === null ? 3 : (int) $request->validated('threshold')];
     }
 
-    public function store(ShipmentAgingRequest $request, RunShipmentAgingReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function csvHeaders(): array
     {
-        [$store,$threshold] = $this->context($request);
-        $configurationError = $this->configurationError($store);
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'shipment_aging', $report::class, [$threshold], null, null, fn (?ReportResult $result, bool $reportFailed) => view('reports.shipment-aging', $this->viewData($threshold, $result, $reportFailed, $configurationError)));
+        return ['Order', 'Date', 'Days', 'Customer', 'Email', 'Total', 'Type', 'SKUs'];
     }
 
-    public function export(ShipmentAgingRequest $request, RunShipmentAgingReport $report, CsvExporter $csv, QueuedReportRunner $reports): StreamedResponse|RedirectResponse
+    protected function csvRow(array $row): array
     {
-        [$store,$threshold] = $this->context($request);
-        if ($this->configurationError($store)) {
-            return back()->withErrors(['export' => __('reports.shipstation_credentials_incomplete')]);
-        }
-        $result = $this->exportResult($reports, $store, 'shipment_aging', $report::class, [$threshold], fn () => $report->handle($store, $threshold), 'Shipment aging CSV export failed.');
-        if ($result instanceof RedirectResponse) {
-            return $result;
-        }
-        $rows = array_map(fn (array $row): array => [$row['order_number'], $row['order_date'], $row['days'], $row['customer'], $row['email'], $row['total'], $row['order_type'], implode('; ', array_map(fn (int|string $sku, mixed $qty): string => $sku.' ×'.$qty, array_keys($row['skus']), $row['skus']))], $result->rows);
-
-        return $csv->download('shipment-aging-'.now()->toDateString().'.csv', ['Order', 'Date', 'Days', 'Customer', 'Email', 'Total', 'Type', 'SKUs'], $rows);
-    }
-
-    /** @return array{Store,int} */
-    private function context(ShipmentAgingRequest $request): array
-    {
-
-        return [$this->resolveStore($request), (int) $request->validated('threshold')];
-    }
-
-    private function configurationError(Store $store): bool
-    {
-        return $store->missingShipStationCredentials();
-    }
-
-    /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
-     * @return array<string,mixed>
-     */
-    private function viewData(int $threshold = 3, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
-    {
-        return compact('threshold', 'result', 'reportFailed', 'configurationError');
+        return [$row['order_number'], $row['order_date'], $row['days'], $row['customer'], $row['email'], $row['total'], $row['order_type'], implode('; ', array_map(fn (int|string $sku, mixed $qty): string => $sku.' ×'.$qty, array_keys($row['skus']), $row['skus']))];
     }
 }

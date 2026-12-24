@@ -3,6 +3,7 @@
 namespace App\Application\Reports;
 
 use App\Enums\Integration;
+use LogicException;
 
 /**
  * The single list of report and audit tools, defined in config/reports.php.
@@ -51,6 +52,18 @@ final class ReportRegistry
     public function find(string $key): ?ReportTool
     {
         return $this->tools[$key] ?? null;
+    }
+
+    /** The tool served by the given controller class. */
+    public function forController(string $controller): ReportTool
+    {
+        foreach ($this->tools as $tool) {
+            if ($tool->controller === $controller) {
+                return $tool;
+            }
+        }
+
+        throw new LogicException("No report tool is registered for {$controller}.");
     }
 
     public function has(string $key): bool

@@ -2,64 +2,33 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Exports\CsvExporter;
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunFulfilledItemsReport;
+use App\Http\Controllers\Concerns\ExportsReportCsv;
 use App\Http\Requests\DateRangeReportRequest;
-use App\Models\Store;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Foundation\Http\FormRequest;
 
-class FulfilledItemsController extends ReportController
+class FulfilledItemsController extends StandardReportController
 {
-    public function create(): View
+    use ExportsReportCsv;
+
+    protected string $report = RunFulfilledItemsReport::class;
+
+    protected string $request = DateRangeReportRequest::class;
+
+    protected string $view = 'reports.fulfilled-items';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.fulfilled-items', $this->viewData());
+        return $this->dateRangeValues($request);
     }
 
-    public function store(DateRangeReportRequest $request, RunFulfilledItemsReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function csvHeaders(): array
     {
-        [$store, $startDate, $endDate] = $this->context($request);
-        $configurationError = $this->configurationError($store);
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'fulfilled_items', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.fulfilled-items', $this->viewData($startDate, $endDate, $result, $reportFailed, $configurationError)));
+        return ['Product', 'Quantity', 'Master SKU', 'Source SKUs'];
     }
 
-    public function export(DateRangeReportRequest $request, RunFulfilledItemsReport $report, CsvExporter $csv, QueuedReportRunner $reports): StreamedResponse|RedirectResponse
+    protected function csvRow(array $row): array
     {
-        [$store, $startDate, $endDate] = $this->context($request);
-        if ($this->configurationError($store)) {
-            return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
-        }
-        $result = $this->exportResult($reports, $store, 'fulfilled_items', $report::class, [$startDate, $endDate], fn () => $report->handle($store, $startDate, $endDate), 'Fulfilled items CSV export failed.');
-        if ($result instanceof RedirectResponse) {
-            return $result;
-        }
-
-        return $csv->download("fulfilled-items-{$startDate}-to-{$endDate}.csv", ['Product', 'Quantity', 'Master SKU', 'Source SKUs'], array_map(fn (array $row): array => [$row['product'], $row['quantity'], $row['sku'] ?? '', implode('; ', $row['source_skus'] ?? [])], $result->rows));
-    }
-
-    /** @return array{Store, string, string} */
-    private function context(DateRangeReportRequest $request): array
-    {
-        $store = $this->resolveStore($request);
-
-        return [$store, (string) $request->validated('start_date'), (string) $request->validated('end_date')];
-    }
-
-    private function configurationError(Store $store): bool
-    {
-        return $store->missingShopifyCredentials();
-    }
-
-    /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
-     * @return array<string, mixed>
-     */
-    private function viewData(?string $startDate = null, ?string $endDate = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
-    {
-        return compact('result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($startDate, $endDate);
+        return [$row['product'], $row['quantity'], $row['sku'] ?? '', implode('; ', $row['source_skus'] ?? [])];
     }
 }

@@ -2,71 +2,64 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Exports\CsvExporter;
-use App\Application\Orders\OperationalFieldExportColumns;
-use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunNoTrackingReport;
+use App\Http\Controllers\Concerns\ExportsReportCsv;
 use App\Http\Requests\NoTrackingRequest;
-use App\Models\Store;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Foundation\Http\FormRequest;
 
-class NoTrackingController extends ReportController
+class NoTrackingController extends StandardReportController
 {
-    public function create(): View
+    use ExportsReportCsv;
+
+    protected string $report = RunNoTrackingReport::class;
+
+    protected string $request = NoTrackingRequest::class;
+
+    protected string $view = 'reports.no-tracking';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.no-tracking', $this->viewData());
+        return [...$this->dateRangeValues($request), 'threshold' => $request === null ? 24 : (int) $request->validated('threshold')];
     }
 
-    public function store(NoTrackingRequest $request, RunNoTrackingReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function exportsOperationalFields(): bool
     {
-        [$store, $start, $end, $threshold] = $this->context($request);
-        $configurationError = $this->configurationError($store);
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'no_tracking', $report::class, [$start, $end, $threshold], $start, $end, fn (?ReportResult $result, bool $reportFailed) => view('reports.no-tracking', $this->viewData($start, $end, $threshold, $result, $reportFailed, $configurationError)));
+        return true;
     }
 
-    public function export(NoTrackingRequest $request, RunNoTrackingReport $report, CsvExporter $csv, QueuedReportRunner $reports, OperationalFieldExportColumns $operationalFields): StreamedResponse|RedirectResponse
+    protected function csvHeaders(): array
     {
-        [$store, $start, $end, $threshold] = $this->context($request);
-        if ($this->configurationError($store)) {
-            return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
-        }
-        $result = $this->exportResult($reports, $store, 'no_tracking', $report::class, [$start, $end, $threshold], fn () => $report->handle($store, $start, $end, $threshold), 'No-tracking CSV export failed.');
-        if ($result instanceof RedirectResponse) {
-            return $result;
-        }
-        $extra = $request->boolean('operational_fields') ? $operationalFields->handle($store, array_column($result->rows, 'order_number')) : ['headers' => [], 'cells' => [], 'fallback' => []];
-        $rows = [];
-        foreach ($result->rows as $row) {
-            foreach ($row['missing'] as $missing) {
-                $rows[] = [$row['order_number'], $row['created_at'], $missing['created_at'], $missing['hours_ago'], $missing['company'], $missing['status'], $row['email'], $row['total'], ...($extra['cells'][$row['order_number']] ?? $extra['fallback'])];
-            }
-        }
-
-        return $csv->download("fulfilled-without-tracking-{$start}-to-{$end}.csv", ['Order', 'Placed', 'Fulfillment date', 'Hours since', 'Carrier', 'Status', 'Email', 'Total', ...$extra['headers']], $rows);
+        return ['Order', 'Placed', 'Fulfillment date', 'Hours since', 'Carrier', 'Status', 'Email', 'Total'];
     }
 
-    /** @return array{Store, string, string, int} */
-    private function context(NoTrackingRequest $request): array
+    protected function csvRow(array $row): array
     {
+        $missing = $row['missing_fulfillment'];
 
-        return [$this->resolveStore($request), (string) $request->validated('start_date'), (string) $request->validated('end_date'), (int) $request->validated('threshold')];
-    }
-
-    private function configurationError(Store $store): bool
-    {
-        return $store->missingShopifyCredentials();
+        return [$row['order_number'], $row['created_at'], $missing['created_at'], $missing['hours_ago'], $missing['company'], $missing['status'], $row['email'], $row['total']];
     }
 
     /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
-     * @return array<string, mixed>
+     * One CSV row per fulfillment without tracking.
+     *
+     * @param  ReportResult<array<string, mixed>>  $result
+     * @return list<list<mixed>>
      */
-    private function viewData(?string $start = null, ?string $end = null, int $threshold = 24, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
+    protected function csvRows(ReportResult $result): array
     {
-        return compact('threshold', 'result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($start, $end);
+        $rows = [];
+        foreach ($result->rows as $row) {
+            foreach ($row['missing'] as $missing) {
+                $rows[] = $this->csvRow([...$row, 'missing_fulfillment' => $missing]);
+            }
+        }
+
+        return $rows;
+    }
+
+    protected function csvFilenamePrefix(): string
+    {
+        return 'fulfilled-without-tracking';
     }
 }

@@ -61,6 +61,17 @@ class HighValueNoPhoneControllerTest extends TestCase
         $response->assertOk()->assertSeeText('2 scanned · 2 issues');
     }
 
+    public function test_missing_shopify_credentials_show_a_warning_instead_of_running(): void
+    {
+        [$user] = $this->userWithStore(operator: true, attributes: ['shopify_access_token' => '']);
+        $shopify = Mockery::mock(ShopifyOrders::class);
+        $shopify->shouldNotReceive('highValueOrderCandidates');
+        $this->app->instance(ShopifyOrders::class, $shopify);
+
+        $this->actingAs($user)->post(route('reports.high-value-no-phone.store'), ['start_date' => '2026-09-01', 'end_date' => '2026-09-06', 'minimum' => 200, 'currency' => 'USD'])->assertOk()->assertSeeText(__('reports.shopify_credentials_incomplete'));
+        $this->assertDatabaseCount('report_runs', 0);
+    }
+
     public function test_upstream_failure_is_atomic_and_does_not_leak_details(): void
     {
         [$user] = $this->userWithStore(operator: true);

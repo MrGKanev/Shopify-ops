@@ -2,35 +2,20 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunCarrierPerformanceReport;
 use App\Http\Requests\DateRangeReportRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Illuminate\Foundation\Http\FormRequest;
 
-class CarrierPerformanceController extends ReportController
+class CarrierPerformanceController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.carrier-performance', $this->viewData());
-    }
+    protected string $report = RunCarrierPerformanceReport::class;
 
-    public function store(DateRangeReportRequest $request, RunCarrierPerformanceReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        $configurationError = $store->missingShipStationCredentials();
+    protected string $request = DateRangeReportRequest::class;
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'carrier_performance', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.carrier-performance', $this->viewData($startDate, $endDate, $result, $reportFailed, $configurationError)));
-    }
+    protected string $view = 'reports.carrier-performance';
 
-    /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
-     * @return array<string, mixed>
-     */
-    private function viewData(?string $startDate = null, ?string $endDate = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
+    protected function formValues(?FormRequest $request): array
     {
-        return compact('result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($startDate, $endDate);
+        return $this->dateRangeValues($request);
     }
 }

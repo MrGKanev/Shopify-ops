@@ -2,26 +2,20 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunSameIpReport;
 use App\Http\Requests\DateRangeReportRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Illuminate\Foundation\Http\FormRequest;
 
-class SameIpController extends ReportController
+class SameIpController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.same-ip', [...$this->dateRangeViewData(), 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
+    protected string $report = RunSameIpReport::class;
 
-    public function store(DateRangeReportRequest $request, RunSameIpReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        $configurationError = $store->missingShopifyCredentials();
+    protected string $request = DateRangeReportRequest::class;
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'same_ip', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.same-ip', ['startDate' => $startDate, 'endDate' => $endDate, 'result' => $result instanceof ReportResult ? $result : null, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError]));
+    protected string $view = 'reports.same-ip';
+
+    protected function formValues(?FormRequest $request): array
+    {
+        return $this->dateRangeValues($request);
     }
 }

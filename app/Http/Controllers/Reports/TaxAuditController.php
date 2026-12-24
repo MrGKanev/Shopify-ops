@@ -2,26 +2,26 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunTaxAuditReport;
 use App\Http\Requests\TaxAuditRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use App\Models\Store;
+use Illuminate\Foundation\Http\FormRequest;
 
-class TaxAuditController extends ReportController
+class TaxAuditController extends StandardReportController
 {
-    public function create(): View
+    protected string $report = RunTaxAuditReport::class;
+
+    protected string $request = TaxAuditRequest::class;
+
+    protected string $view = 'reports.tax-audit';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.tax-audit', [...$this->dateRangeViewData(), 'minimum' => 5, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
+        return [...$this->dateRangeValues($request), 'minimum' => $request === null ? 5 : $request->validated('minimum')];
     }
 
-    public function store(TaxAuditRequest $request, RunTaxAuditReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function arguments(FormRequest $request, array $values, Store $store): array
     {
-        $store = $this->resolveStore($request);
-        $data = $request->validated();
-        $configurationError = $store->missingShopifyCredentials();
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'tax_audit', $report::class, [(string) $data['start_date'], (string) $data['end_date'], (float) $data['minimum']], (string) $data['start_date'], (string) $data['end_date'], fn (?ReportResult $result, bool $failed) => view('reports.tax-audit', ['startDate' => $data['start_date'], 'endDate' => $data['end_date'], 'minimum' => $data['minimum'], 'result' => $result, 'reportFailed' => $failed, 'configurationError' => $configurationError]));
+        return [$values['startDate'], $values['endDate'], (float) $values['minimum']];
     }
 }

@@ -2,64 +2,39 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Exports\CsvExporter;
-use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunBundleCheckReport;
+use App\Http\Controllers\Concerns\ExportsReportCsv;
 use App\Http\Requests\DateRangeReportRequest;
-use App\Models\Store;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Foundation\Http\FormRequest;
 
-class BundleCheckController extends ReportController
+class BundleCheckController extends StandardReportController
 {
-    public function create(): View
+    use ExportsReportCsv;
+
+    protected string $report = RunBundleCheckReport::class;
+
+    protected string $request = DateRangeReportRequest::class;
+
+    protected string $view = 'reports.bundle-check';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.bundle-check', $this->viewData());
+        return $this->dateRangeValues($request);
     }
 
-    public function store(DateRangeReportRequest $request, RunBundleCheckReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function viewData(array $values, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
     {
-        [$store, $startDate, $endDate] = $this->context($request);
-        $configurationError = $this->configurationError($store);
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'bundle_check', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.bundle-check', $this->viewData($startDate, $endDate, $result, $reportFailed, $configurationError)));
+        return [...parent::viewData($values, $result, $reportFailed, $configurationError), 'description' => config('order-types.bundle_check_description'), 'ruleNames' => array_column(array_filter(config('order-types.rules', []), fn (mixed $rule): bool => is_array($rule) && ($rule['required_items'] ?? []) !== []), 'name')];
     }
 
-    public function export(DateRangeReportRequest $request, RunBundleCheckReport $report, CsvExporter $csv, QueuedReportRunner $reports): StreamedResponse|RedirectResponse
+    protected function csvHeaders(): array
     {
-        [$store, $startDate, $endDate] = $this->context($request);
-        if ($this->configurationError($store)) {
-            return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
-        }
-        $result = $this->exportResult($reports, $store, 'bundle_check', $report::class, [$startDate, $endDate], fn () => $report->handle($store, $startDate, $endDate), 'Bundle check CSV export failed.');
-        if ($result instanceof RedirectResponse) {
-            return $result;
-        }
-        $rows = array_map(fn (array $row): array => [$row['order_number'], $row['created_at'], $row['order_type'], $row['missing_text'], $row['fulfillment_status'], $row['financial_status'], $row['email'], $row['total']], $result->rows);
-
-        return $csv->download("bundle-check-{$startDate}-to-{$endDate}.csv", ['Order', 'Date', 'Type', 'Missing items', 'Fulfillment', 'Financial', 'Email', 'Total'], $rows);
+        return ['Order', 'Date', 'Type', 'Missing items', 'Fulfillment', 'Financial', 'Email', 'Total'];
     }
 
-    /** @return array{Store, string, string} */
-    private function context(DateRangeReportRequest $request): array
+    protected function csvRow(array $row): array
     {
-
-        return [$this->resolveStore($request), (string) $request->validated('start_date'), (string) $request->validated('end_date')];
-    }
-
-    private function configurationError(Store $store): bool
-    {
-        return $store->missingShopifyCredentials();
-    }
-
-    /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
-     * @return array<string, mixed>
-     */
-    private function viewData(?string $startDate = null, ?string $endDate = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
-    {
-        return compact('result', 'reportFailed', 'configurationError') + [...$this->dateRangeViewData($startDate, $endDate), 'description' => config('order-types.bundle_check_description'), 'ruleNames' => array_column(array_filter(config('order-types.rules', []), fn (mixed $rule): bool => is_array($rule) && ($rule['required_items'] ?? []) !== []), 'name')];
+        return [$row['order_number'], $row['created_at'], $row['order_type'], $row['missing_text'], $row['fulfillment_status'], $row['financial_status'], $row['email'], $row['total']];
     }
 }

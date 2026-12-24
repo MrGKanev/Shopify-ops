@@ -2,26 +2,20 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunOrderEditReport;
 use App\Http\Requests\DateRangeReportRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Illuminate\Foundation\Http\FormRequest;
 
-class OrderEditController extends ReportController
+class OrderEditController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.order-edits', [...$this->dateRangeViewData(), 'result' => null, 'configurationError' => false, 'reportFailed' => false]);
-    }
+    protected string $report = RunOrderEditReport::class;
 
-    public function store(DateRangeReportRequest $request, RunOrderEditReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        [$start, $end] = $this->dateRange($request);
-        $configurationError = $store->missingShopifyCredentials();
+    protected string $request = DateRangeReportRequest::class;
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'order_edits', $report::class, [$start, $end], $start, $end, fn (?ReportResult $result, bool $reportFailed) => view('reports.order-edits', ['startDate' => $start, 'endDate' => $end, 'result' => $result instanceof ReportResult ? $result : null, 'configurationError' => $configurationError, 'reportFailed' => $reportFailed]));
+    protected string $view = 'reports.order-edits';
+
+    protected function formValues(?FormRequest $request): array
+    {
+        return $this->dateRangeValues($request);
     }
 }

@@ -2,27 +2,20 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunRepeatRefundReport;
 use App\Http\Requests\RepeatRefundRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Illuminate\Foundation\Http\FormRequest;
 
-class RepeatRefundController extends ReportController
+class RepeatRefundController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.repeat-refunds', ['startDate' => now()->subDays(90)->toDateString(), 'endDate' => now()->toDateString(), 'minimum' => 2, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
+    protected string $report = RunRepeatRefundReport::class;
 
-    public function store(RepeatRefundRequest $request, RunRepeatRefundReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        [$start, $end] = $this->dateRange($request);
-        $minimum = (int) $request->validated('minimum');
-        $configurationError = $store->missingShopifyCredentials();
+    protected string $request = RepeatRefundRequest::class;
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'repeat_refunds', $report::class, [$start, $end, $minimum], $start, $end, fn (?ReportResult $result, bool $reportFailed) => view('reports.repeat-refunds', ['startDate' => $start, 'endDate' => $end, 'minimum' => $minimum, 'result' => $result instanceof ReportResult ? $result : null, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError]));
+    protected string $view = 'reports.repeat-refunds';
+
+    protected function formValues(?FormRequest $request): array
+    {
+        return [...$this->dateRangeValues($request, 90), 'minimum' => $request === null ? 2 : (int) $request->validated('minimum')];
     }
 }

@@ -2,30 +2,30 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunNoteFlagReport;
 use App\Http\Requests\NoteFlagRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use App\Models\Store;
+use Illuminate\Foundation\Http\FormRequest;
 
-class NoteFlagController extends ReportController
+class NoteFlagController extends StandardReportController
 {
-    private const DEFAULT_KEYWORDS = 'urgent, hold, cancel, wrong, error, stop, do not ship, dont ship, wait, attention';
+    protected string $report = RunNoteFlagReport::class;
 
-    public function create(): View
+    protected string $request = NoteFlagRequest::class;
+
+    protected string $view = 'reports.note-flags';
+
+    private const string DEFAULT_KEYWORDS = 'urgent, hold, cancel, wrong, error, stop, do not ship, dont ship, wait, attention';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.note-flags', [...$this->dateRangeViewData(), 'keywords' => self::DEFAULT_KEYWORDS, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
+        return [...$this->dateRangeValues($request), 'keywords' => $request === null ? self::DEFAULT_KEYWORDS : (string) $request->validated('keywords')];
     }
 
-    public function store(NoteFlagRequest $request, RunNoteFlagReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function arguments(FormRequest $request, array $values, Store $store): array
     {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        $keywordsRaw = (string) $request->validated('keywords');
-        $keywords = array_values(array_filter(array_map(fn (string $keyword): string => mb_strtolower(trim($keyword)), explode(',', $keywordsRaw))));
-        $configurationError = $store->missingShopifyCredentials();
+        $keywords = array_values(array_filter(array_map(fn (string $keyword): string => mb_strtolower(trim($keyword)), explode(',', $values['keywords']))));
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'note_flags', $report::class, [$startDate, $endDate, $keywords], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.note-flags', ['startDate' => $startDate, 'endDate' => $endDate, 'keywords' => $keywordsRaw, 'result' => $result instanceof ReportResult ? $result : null, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError]));
+        return [$values['startDate'], $values['endDate'], $keywords];
     }
 }

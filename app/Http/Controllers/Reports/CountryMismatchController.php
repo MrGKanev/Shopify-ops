@@ -2,26 +2,20 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunCountryMismatchReport;
 use App\Http\Requests\DateRangeReportRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Illuminate\Foundation\Http\FormRequest;
 
-class CountryMismatchController extends ReportController
+class CountryMismatchController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.country-mismatch', [...$this->dateRangeViewData(), 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
+    protected string $report = RunCountryMismatchReport::class;
 
-    public function store(DateRangeReportRequest $request, RunCountryMismatchReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        $configurationError = $store->missingShopifyCredentials();
+    protected string $request = DateRangeReportRequest::class;
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'country_mismatch', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.country-mismatch', ['startDate' => $startDate, 'endDate' => $endDate, 'result' => $result instanceof ReportResult ? $result : null, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError]));
+    protected string $view = 'reports.country-mismatch';
+
+    protected function formValues(?FormRequest $request): array
+    {
+        return $this->dateRangeValues($request);
     }
 }

@@ -2,51 +2,48 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Exports\CsvExporter;
-use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunAuthorizationExposureReport;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use App\Http\Controllers\Concerns\ExportsReportCsv;
+use Illuminate\Foundation\Http\FormRequest;
 
-class AuthorizationExposureController extends ReportController
+class AuthorizationExposureController extends StandardReportController
 {
-    private const DEFAULT_DAYS = 3;
+    use ExportsReportCsv;
 
-    public function create(): View
+    protected string $report = RunAuthorizationExposureReport::class;
+
+    protected string $view = 'reports.authorization-exposure';
+
+    private const int DEFAULT_DAYS = 3;
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.authorization-exposure', ['days' => self::DEFAULT_DAYS, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
-
-    public function store(Request $request, RunAuthorizationExposureReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $days = $this->days($request);
-        $store = $this->resolveStore($request);
-        $configurationError = $store->missingShopifyCredentials();
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'authorization_exposure', $report::class, [$days], null, null, fn (?ReportResult $result, bool $reportFailed) => view('reports.authorization-exposure', ['days' => $days, 'result' => $result, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError]));
-    }
-
-    public function export(Request $request, RunAuthorizationExposureReport $report, CsvExporter $csv, QueuedReportRunner $reports): StreamedResponse|RedirectResponse
-    {
-        $days = $this->days($request);
-        $store = $this->resolveStore($request);
-        if ($store->missingShopifyCredentials()) {
-            return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
+        if ($request === null) {
+            return ['days' => self::DEFAULT_DAYS];
         }
-        $result = $this->exportResult($reports, $store, 'authorization_exposure', $report::class, [$days], fn () => $report->handle($store, $days), 'Authorization exposure CSV export failed.');
-        if ($result instanceof RedirectResponse) {
-            return $result;
-        }
-        $rows = array_map(fn (array $row): array => [$row['order_number'], $row['order_id'], $row['state'], $row['reason'], $row['amount'], $row['currency'], $row['expires_at'], $row['gateway'], $row['transaction_id'], $row['financial'], $row['fulfillment'], implode('; ', $row['notes']), $result->meta['checkedAt']], $result->rows);
 
-        return $csv->download('authorization-exposure-'.now()->toDateString().'.csv', ['Order', 'Order ID', 'State', 'Reason', 'Amount', 'Currency', 'Authorization expires', 'Gateway', 'Authorization transaction', 'Financial status', 'Fulfillment status', 'Notes', 'Checked at'], $rows);
+        return ['days' => (int) ($request->validate(['days' => ['nullable', 'integer', 'between:1,'.RunAuthorizationExposureReport::MAX_WARNING_DAYS]])['days'] ?? self::DEFAULT_DAYS)];
     }
 
-    private function days(Request $request): int
+    protected function csvHeaders(): array
     {
-        return (int) ($request->validate(['days' => ['nullable', 'integer', 'between:1,'.RunAuthorizationExposureReport::MAX_WARNING_DAYS]])['days'] ?? self::DEFAULT_DAYS);
+        return ['Order', 'Order ID', 'State', 'Reason', 'Amount', 'Currency', 'Authorization expires', 'Gateway', 'Authorization transaction', 'Financial status', 'Fulfillment status', 'Notes', 'Checked at'];
+    }
+
+    protected function csvRow(array $row): array
+    {
+        return [$row['order_number'], $row['order_id'], $row['state'], $row['reason'], $row['amount'], $row['currency'], $row['expires_at'], $row['gateway'], $row['transaction_id'], $row['financial'], $row['fulfillment'], implode('; ', $row['notes'])];
+    }
+
+    /**
+     * Each row ends with the time the authorizations were checked.
+     *
+     * @param  ReportResult<array<string, mixed>>  $result
+     * @return list<list<mixed>>
+     */
+    protected function csvRows(ReportResult $result): array
+    {
+        return array_map(fn (array $row): array => [...$this->csvRow($row), $result->meta['checkedAt']], $result->rows);
     }
 }

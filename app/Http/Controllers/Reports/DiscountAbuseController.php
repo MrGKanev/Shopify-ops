@@ -2,27 +2,20 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunDiscountAbuseReport;
 use App\Http\Requests\DiscountAbuseRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Illuminate\Foundation\Http\FormRequest;
 
-class DiscountAbuseController extends ReportController
+class DiscountAbuseController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.discount-abuse', [...$this->dateRangeViewData(), 'minimumEmails' => 3, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
+    protected string $report = RunDiscountAbuseReport::class;
 
-    public function store(DiscountAbuseRequest $request, RunDiscountAbuseReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        $minimumEmails = (int) $request->validated('minimum_emails');
-        $configurationError = $store->missingShopifyCredentials();
+    protected string $request = DiscountAbuseRequest::class;
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'discount_abuse', $report::class, [$startDate, $endDate, $minimumEmails], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.discount-abuse', ['startDate' => $startDate, 'endDate' => $endDate, 'minimumEmails' => $minimumEmails, 'result' => $result instanceof ReportResult ? $result : null, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError]));
+    protected string $view = 'reports.discount-abuse';
+
+    protected function formValues(?FormRequest $request): array
+    {
+        return [...$this->dateRangeValues($request), 'minimumEmails' => $request === null ? 3 : (int) $request->validated('minimum_emails')];
     }
 }

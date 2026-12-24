@@ -2,26 +2,18 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunDisputeReport;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\View\View;
+use App\Models\Store;
+use Illuminate\Foundation\Http\FormRequest;
 
-class DisputeController extends ReportController
+class DisputeController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.disputes', ['result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
+    protected string $report = RunDisputeReport::class;
 
-    public function store(Request $request, RunDisputeReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        abort_unless($this->authenticatedUser($request)->can('run-audits'), 403);
-        $store = $this->resolveStore($request);
-        $configurationError = $store->missingShopifyCredentials();
+    protected string $view = 'reports.disputes';
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'disputes', $report::class, [now()->getTimestamp()], null, null, fn (?ReportResult $result, bool $reportFailed) => view('reports.disputes', ['result' => $result instanceof ReportResult ? $result : null, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError]));
+    protected function arguments(FormRequest $request, array $values, Store $store): array
+    {
+        return [now()->getTimestamp()];
     }
 }

@@ -2,26 +2,20 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunFraudRiskReport;
 use App\Http\Requests\DateRangeReportRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Illuminate\Foundation\Http\FormRequest;
 
-class FraudRiskController extends ReportController
+class FraudRiskController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.fraud-risk', [...$this->dateRangeViewData(), 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
+    protected string $report = RunFraudRiskReport::class;
 
-    public function store(DateRangeReportRequest $request, RunFraudRiskReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        $configurationError = $store->missingShopifyCredentials();
+    protected string $request = DateRangeReportRequest::class;
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'fraud_risk', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $failed) => view('reports.fraud-risk', ['startDate' => $startDate, 'endDate' => $endDate, 'result' => $result, 'reportFailed' => $failed, 'configurationError' => $configurationError]));
+    protected string $view = 'reports.fraud-risk';
+
+    protected function formValues(?FormRequest $request): array
+    {
+        return $this->dateRangeValues($request);
     }
 }

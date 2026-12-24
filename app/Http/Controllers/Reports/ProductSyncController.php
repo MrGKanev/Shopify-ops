@@ -2,25 +2,21 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunProductSyncReport;
 use App\Http\Requests\ProductSyncRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use App\Models\Store;
+use Illuminate\Foundation\Http\FormRequest;
 
-class ProductSyncController extends ReportController
+class ProductSyncController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.product-sync', ['result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
+    protected string $report = RunProductSyncReport::class;
 
-    public function store(ProductSyncRequest $request, RunProductSyncReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        $configurationError = $store->missingShopifyCredentials() || $store->missingShipStationCredentials();
+    protected string $request = ProductSyncRequest::class;
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'product_sync', $report::class, [$request->validated()], null, null, fn (?ReportResult $result, bool $reportFailed) => view('reports.product-sync', ['result' => $result instanceof ReportResult ? $result : null, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError]));
+    protected string $view = 'reports.product-sync';
+
+    protected function arguments(FormRequest $request, array $values, Store $store): array
+    {
+        return [$request->validated()];
     }
 }

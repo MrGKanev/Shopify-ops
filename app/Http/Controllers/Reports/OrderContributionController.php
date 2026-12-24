@@ -2,34 +2,26 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunOrderContributionReport;
 use App\Http\Requests\OrderContributionRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use App\Models\Store;
+use Illuminate\Foundation\Http\FormRequest;
 
-class OrderContributionController extends ReportController
+class OrderContributionController extends StandardReportController
 {
-    public function create(): View
+    protected string $report = RunOrderContributionReport::class;
+
+    protected string $request = OrderContributionRequest::class;
+
+    protected string $view = 'reports.order-contribution';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.order-contribution', $this->viewData());
+        return $this->dateRangeValues($request);
     }
 
-    public function store(OrderContributionRequest $request, QueuedReportRunner $reports): View|RedirectResponse
+    protected function arguments(FormRequest $request, array $values, Store $store): array
     {
-        $store = $this->resolveStore($request);
-        [$start, $end] = $this->dateRange($request);
-        $after = $request->validated('after');
-        $configurationError = $store->missingShopifyCredentials();
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'order_contribution', RunOrderContributionReport::class, [$start, $end, $after], $start, $end, fn (?ReportResult $result, bool $failed) => view('reports.order-contribution', $this->viewData($start, $end, $result, $failed, $configurationError)));
-    }
-
-    /** @param ReportResult<array<string, mixed>>|null $result
-     * @return array<string, mixed> */
-    private function viewData(?string $start = null, ?string $end = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
-    {
-        return [...$this->dateRangeViewData($start, $end), 'result' => $result, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError];
+        return [$values['startDate'], $values['endDate'], $request->validated('after')];
     }
 }

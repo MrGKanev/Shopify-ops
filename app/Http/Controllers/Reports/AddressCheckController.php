@@ -2,28 +2,20 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunAddressCheckReport;
 use App\Http\Requests\AddressCheckRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Illuminate\Foundation\Http\FormRequest;
 
-class AddressCheckController extends ReportController
+class AddressCheckController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.address-check', [...$this->dateRangeViewData(), 'poBoxOnly' => false, 'unfulfilledOnly' => false, 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
+    protected string $report = RunAddressCheckReport::class;
 
-    public function store(AddressCheckRequest $request, RunAddressCheckReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        $poBoxOnly = $request->boolean('po_box_only');
-        $unfulfilledOnly = $request->boolean('unfulfilled_only');
-        $configurationError = $store->missingShopifyCredentials();
+    protected string $request = AddressCheckRequest::class;
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'address_check', $report::class, [$startDate, $endDate, $poBoxOnly, $unfulfilledOnly], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.address-check', ['startDate' => $startDate, 'endDate' => $endDate, 'poBoxOnly' => $poBoxOnly, 'unfulfilledOnly' => $unfulfilledOnly, 'result' => $result instanceof ReportResult ? $result : null, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError]));
+    protected string $view = 'reports.address-check';
+
+    protected function formValues(?FormRequest $request): array
+    {
+        return [...$this->dateRangeValues($request), 'poBoxOnly' => $request?->boolean('po_box_only') ?? false, 'unfulfilledOnly' => $request?->boolean('unfulfilled_only') ?? false];
     }
 }

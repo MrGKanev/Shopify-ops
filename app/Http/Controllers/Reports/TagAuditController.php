@@ -2,26 +2,26 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunTagAuditReport;
 use App\Http\Requests\DateRangeReportRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use App\Models\Store;
+use Illuminate\Foundation\Http\FormRequest;
 
-class TagAuditController extends ReportController
+class TagAuditController extends StandardReportController
 {
-    public function create(): View
+    protected string $report = RunTagAuditReport::class;
+
+    protected string $request = DateRangeReportRequest::class;
+
+    protected string $view = 'reports.tag-audit';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.tag-audit', ['startDate' => now()->subDays(90)->toDateString(), 'endDate' => now()->toDateString(), 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
+        return $this->dateRangeValues($request, 90);
     }
 
-    public function store(DateRangeReportRequest $request, RunTagAuditReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function arguments(FormRequest $request, array $values, Store $store): array
     {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        $configurationError = $store->missingShopifyCredentials();
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'tag_audit', $report::class, [$startDate, $endDate, now()->subDays(90)->toDateString()], $startDate, $endDate, fn (?ReportResult $result, bool $failed) => view('reports.tag-audit', ['startDate' => $startDate, 'endDate' => $endDate, 'result' => $result, 'reportFailed' => $failed, 'configurationError' => $configurationError]));
+        return [$values['startDate'], $values['endDate'], now()->subDays(90)->toDateString()];
     }
 }

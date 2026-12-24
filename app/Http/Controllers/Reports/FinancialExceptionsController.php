@@ -2,25 +2,21 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunFinancialExceptionsReport;
 use App\Http\Requests\FinancialExceptionsRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use App\Models\Store;
+use Illuminate\Foundation\Http\FormRequest;
 
-class FinancialExceptionsController extends ReportController
+class FinancialExceptionsController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.financial-exceptions', ['result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
+    protected string $report = RunFinancialExceptionsReport::class;
 
-    public function store(FinancialExceptionsRequest $request, RunFinancialExceptionsReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        $configurationError = $store->missingShopifyCredentials();
+    protected string $request = FinancialExceptionsRequest::class;
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'financial_exceptions', $report::class, [$request->validated()], null, null, fn (?ReportResult $result, bool $reportFailed) => view('reports.financial-exceptions', ['result' => $result instanceof ReportResult ? $result : null, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError]));
+    protected string $view = 'reports.financial-exceptions';
+
+    protected function arguments(FormRequest $request, array $values, Store $store): array
+    {
+        return [$request->validated()];
     }
 }

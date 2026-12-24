@@ -2,26 +2,20 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunCustomerLtvReport;
 use App\Http\Requests\DateRangeReportRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Illuminate\Foundation\Http\FormRequest;
 
-class CustomerLtvController extends ReportController
+class CustomerLtvController extends StandardReportController
 {
-    public function create(): View
-    {
-        return view('reports.customer-ltv', ['startDate' => now()->subYear()->toDateString(), 'endDate' => now()->toDateString(), 'result' => null, 'reportFailed' => false, 'configurationError' => false]);
-    }
+    protected string $report = RunCustomerLtvReport::class;
 
-    public function store(DateRangeReportRequest $request, RunCustomerLtvReport $report, QueuedReportRunner $reports): View|RedirectResponse
-    {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        $configurationError = $store->missingShopifyCredentials();
+    protected string $request = DateRangeReportRequest::class;
 
-        return $this->runQueued($reports, $request, $store, $configurationError, 'customer_ltv', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.customer-ltv', ['startDate' => $startDate, 'endDate' => $endDate, 'result' => $result instanceof ReportResult ? $result : null, 'reportFailed' => $reportFailed, 'configurationError' => $configurationError]));
+    protected string $view = 'reports.customer-ltv';
+
+    protected function formValues(?FormRequest $request): array
+    {
+        return $request === null ? ['startDate' => now()->subYear()->toDateString(), 'endDate' => now()->toDateString()] : $this->dateRangeValues($request);
     }
 }

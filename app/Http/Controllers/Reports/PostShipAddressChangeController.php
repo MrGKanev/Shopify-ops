@@ -2,64 +2,33 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Exports\CsvExporter;
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunPostShipAddressChangeReport;
+use App\Http\Controllers\Concerns\ExportsReportCsv;
 use App\Http\Requests\DateRangeReportRequest;
-use App\Models\Store;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Foundation\Http\FormRequest;
 
-class PostShipAddressChangeController extends ReportController
+class PostShipAddressChangeController extends StandardReportController
 {
-    public function create(): View
+    use ExportsReportCsv;
+
+    protected string $report = RunPostShipAddressChangeReport::class;
+
+    protected string $request = DateRangeReportRequest::class;
+
+    protected string $view = 'reports.post-ship-address-changes';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.post-ship-address-changes', $this->viewData());
+        return $this->dateRangeValues($request);
     }
 
-    public function store(DateRangeReportRequest $request, RunPostShipAddressChangeReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function csvHeaders(): array
     {
-        [$store, $startDate, $endDate] = $this->context($request);
-        $configurationError = $this->configurationError($store);
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'post_ship_address_changes', $report::class, [$startDate, $endDate], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.post-ship-address-changes', $this->viewData($startDate, $endDate, $result, $reportFailed, $configurationError)));
+        return ['Order', 'Placed', 'First fulfillment', 'Changed', 'Minutes after shipment', 'Email', 'Address name', 'Current shipping address', 'Total', 'Financial status', 'Fulfillment status'];
     }
 
-    public function export(DateRangeReportRequest $request, RunPostShipAddressChangeReport $report, CsvExporter $csv, QueuedReportRunner $reports): StreamedResponse|RedirectResponse
+    protected function csvRow(array $row): array
     {
-        [$store, $startDate, $endDate] = $this->context($request);
-        if ($this->configurationError($store)) {
-            return back()->withErrors(['export' => __('reports.shopify_credentials_incomplete')]);
-        }
-        $result = $this->exportResult($reports, $store, 'post_ship_address_changes', $report::class, [$startDate, $endDate], fn () => $report->handle($store, $startDate, $endDate), 'Post-ship address change CSV export failed.');
-        if ($result instanceof RedirectResponse) {
-            return $result;
-        }
-        $rows = array_map(fn (array $row): array => [$row['order_number'], $row['created_at'], $row['fulfillment_at'], $row['changed_at'], $row['mins_after_ship'], $row['email'], $row['addr_name'], $row['addr_line'], number_format((float) $row['total'], 2, '.', ''), $row['financial'], $row['fulfillment']], $result->rows);
-
-        return $csv->download("post-ship-address-changes-{$startDate}-to-{$endDate}.csv", ['Order', 'Placed', 'First fulfillment', 'Changed', 'Minutes after shipment', 'Email', 'Address name', 'Current shipping address', 'Total', 'Financial status', 'Fulfillment status'], $rows);
-    }
-
-    /** @return array{Store, string, string} */
-    private function context(DateRangeReportRequest $request): array
-    {
-
-        return [$this->resolveStore($request), (string) $request->validated('start_date'), (string) $request->validated('end_date')];
-    }
-
-    private function configurationError(Store $store): bool
-    {
-        return $store->missingShopifyCredentials();
-    }
-
-    /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
-     * @return array<string, mixed>
-     */
-    private function viewData(?string $startDate = null, ?string $endDate = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
-    {
-        return compact('result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($startDate, $endDate);
+        return [$row['order_number'], $row['created_at'], $row['fulfillment_at'], $row['changed_at'], $row['mins_after_ship'], $row['email'], $row['addr_name'], $row['addr_line'], number_format((float) $row['total'], 2, '.', ''), $row['financial'], $row['fulfillment']];
     }
 }

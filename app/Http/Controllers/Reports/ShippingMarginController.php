@@ -2,53 +2,33 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Exports\CsvExporter;
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunShippingMarginReport;
+use App\Http\Controllers\Concerns\ExportsReportCsv;
 use App\Http\Requests\ShippingMarginRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Foundation\Http\FormRequest;
 
-class ShippingMarginController extends ReportController
+class ShippingMarginController extends StandardReportController
 {
-    public function create(): View
+    use ExportsReportCsv;
+
+    protected string $report = RunShippingMarginReport::class;
+
+    protected string $request = ShippingMarginRequest::class;
+
+    protected string $view = 'reports.shipping-margin';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.shipping-margin', $this->viewData());
+        return [...$this->dateRangeValues($request), 'threshold' => $request === null ? 15.0 : (float) $request->validated('threshold')];
     }
 
-    public function store(ShippingMarginRequest $request, RunShippingMarginReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function csvHeaders(): array
     {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        $threshold = (float) $request->validated('threshold');
-        $configurationError = $store->missingShopifyCredentials() || $store->missingShipStationCredentials();
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'shipping_margin', $report::class, [$startDate, $endDate, $threshold], $startDate, $endDate, fn (?ReportResult $result, bool $reportFailed) => view('reports.shipping-margin', $this->viewData($startDate, $endDate, $threshold, $result, $reportFailed, $configurationError)));
+        return ['Order', 'Ship date', 'Carrier', 'Service', 'Ship cost', 'Shipping charged', 'Loss', 'Email', 'Order total', 'Cost basis', 'Reported label costs', 'Imported billing cost', 'Billing currency', 'Loss on imported billing'];
     }
 
-    public function export(ShippingMarginRequest $request, RunShippingMarginReport $report, CsvExporter $csv, QueuedReportRunner $reports): StreamedResponse|RedirectResponse
+    protected function csvRow(array $row): array
     {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        if ($store->missingShopifyCredentials() || $store->missingShipStationCredentials()) {
-            return back()->withErrors(['export' => __('reports.integration_credentials_required')]);
-        }
-        $result = $this->exportResult($reports, $store, 'shipping_margin', $report::class, [$startDate, $endDate, (float) $request->validated('threshold')], fn () => $report->handle($store, $startDate, $endDate, (float) $request->validated('threshold')), 'Shipping margin CSV export failed.');
-        if ($result instanceof RedirectResponse) {
-            return $result;
-        }
-
-        return $csv->download("shipping-margin-{$startDate}-to-{$endDate}.csv", ['Order', 'Ship date', 'Carrier', 'Service', 'Ship cost', 'Shipping charged', 'Loss', 'Email', 'Order total', 'Cost basis', 'Reported label costs', 'Imported billing cost', 'Billing currency', 'Loss on imported billing'], array_map(fn (array $row): array => [$row['order_number'], $row['ship_date'], $row['carrier'], $row['service'], $row['ship_cost'], $row['shipping_charged_exact'] ?? $row['shipping_charged'], $row['imported_loss'] ?? $row['loss'], $row['email'], $row['total'], ($row['imported_cost'] ?? null) === null ? 'Label costs' : 'Imported billing', $row['label_cost'] ?? $row['ship_cost'], $row['imported_cost'] ?? null, $row['billing_currency'] ?? null, $row['imported_loss'] ?? null], $result->rows));
-    }
-
-    /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
-     * @return array<string, mixed>
-     */
-    private function viewData(?string $startDate = null, ?string $endDate = null, float $threshold = 15, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
-    {
-        return compact('threshold', 'result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($startDate, $endDate);
+        return [$row['order_number'], $row['ship_date'], $row['carrier'], $row['service'], $row['ship_cost'], $row['shipping_charged_exact'] ?? $row['shipping_charged'], $row['imported_loss'] ?? $row['loss'], $row['email'], $row['total'], ($row['imported_cost'] ?? null) === null ? 'Label costs' : 'Imported billing', $row['label_cost'] ?? $row['ship_cost'], $row['imported_cost'] ?? null, $row['billing_currency'] ?? null, $row['imported_loss'] ?? null];
     }
 }

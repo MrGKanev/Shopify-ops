@@ -2,35 +2,26 @@
 
 namespace App\Http\Controllers\Reports;
 
-use App\Application\Reports\QueuedReportRunner;
-use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunReturnRmaReport;
 use App\Http\Requests\DateRangeReportRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use App\Models\Store;
+use Illuminate\Foundation\Http\FormRequest;
 
-class ReturnRmaController extends ReportController
+class ReturnRmaController extends StandardReportController
 {
-    public function create(): View
+    protected string $report = RunReturnRmaReport::class;
+
+    protected string $request = DateRangeReportRequest::class;
+
+    protected string $view = 'reports.return-rma';
+
+    protected function formValues(?FormRequest $request): array
     {
-        return view('reports.return-rma', $this->viewData());
+        return $this->dateRangeValues($request);
     }
 
-    public function store(DateRangeReportRequest $request, RunReturnRmaReport $report, QueuedReportRunner $reports): View|RedirectResponse
+    protected function arguments(FormRequest $request, array $values, Store $store): array
     {
-        $store = $this->resolveStore($request);
-        [$startDate, $endDate] = $this->dateRange($request);
-        $configurationError = $store->missingShopifyCredentials();
-
-        return $this->runQueued($reports, $request, $store, $configurationError, 'return_rma', $report::class, [$startDate, $endDate, $store->returnExceptionPolicy()], $startDate, $endDate, fn (?ReportResult $result, bool $failed) => view('reports.return-rma', $this->viewData($startDate, $endDate, $result, $failed, $configurationError)));
-    }
-
-    /**
-     * @param  ReportResult<array<string, mixed>>|null  $result
-     * @return array<string, mixed>
-     */
-    private function viewData(?string $startDate = null, ?string $endDate = null, ?ReportResult $result = null, bool $reportFailed = false, bool $configurationError = false): array
-    {
-        return compact('result', 'reportFailed', 'configurationError') + $this->dateRangeViewData($startDate, $endDate);
+        return [$values['startDate'], $values['endDate'], $store->returnExceptionPolicy()];
     }
 }

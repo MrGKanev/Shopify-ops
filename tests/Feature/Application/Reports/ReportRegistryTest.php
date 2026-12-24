@@ -5,6 +5,7 @@ namespace Tests\Feature\Application\Reports;
 use App\Application\Reports\ReportRegistry;
 use App\Application\Reports\ReportTool;
 use App\Enums\Integration;
+use App\Http\Controllers\Reports\StandardReportController;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
@@ -22,10 +23,27 @@ class ReportRegistryTest extends TestCase
             }
         }
 
-        $this->assertGreaterThan(40, count($usedKeys), 'The scan should find the tool key of every report.');
+        $this->assertGreaterThan(10, count($usedKeys), 'The scan should find the tool keys written in the source.');
         foreach ($usedKeys as $key => $files) {
             $this->assertTrue($registry->has($key), "Tool \"{$key}\" (used in ".implode(', ', array_unique($files)).') is missing from config/reports.php.');
             $this->assertTrue($registry->find($key)?->recordsRuns(), "Tool \"{$key}\" records runs, so it needs a controller in config/reports.php.");
+        }
+    }
+
+    public function test_every_standard_report_controller_is_the_controller_of_a_registered_tool(): void
+    {
+        $controllers = array_filter(array_map(fn (ReportTool $tool): ?string => $tool->controller, app(ReportRegistry::class)->all()));
+        $standardControllers = [];
+        foreach (File::files(app_path('Http/Controllers/Reports')) as $file) {
+            $class = 'App\\Http\\Controllers\\Reports\\'.$file->getFilenameWithoutExtension();
+            if (is_subclass_of($class, StandardReportController::class)) {
+                $standardControllers[] = $class;
+            }
+        }
+
+        $this->assertNotEmpty($standardControllers);
+        foreach ($standardControllers as $class) {
+            $this->assertContains($class, $controllers, "{$class} takes its tool key from config/reports.php, so it must be a tool's controller there.");
         }
     }
 
