@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Application\Orders\BuildRemediationPlan;
 use App\Application\Orders\ExecuteRemediation;
 use App\Application\Orders\PrepareRemediationPreview;
 use App\Jobs\ExecuteOrderRemediation;
@@ -37,6 +38,20 @@ class RemediationJobLifecycleTest extends TestCase
         $this->inCancelledBatch(PrepareOrderRemediation::class, $run)->handle($prepare);
 
         $this->assertSame('cancelled', $run->fresh()->status);
+    }
+
+    public function test_preparation_for_an_operator_who_lost_store_access_is_blocked_without_reading_the_order(): void
+    {
+        [$operator, $store] = $this->userWithStore(true);
+        $run = RemediationRun::factory()->for($store)->for($operator, 'user')->create(['status' => 'preparing']);
+        $operator->stores()->detach($store);
+        $this->mock(BuildRemediationPlan::class)->shouldNotReceive('preview');
+
+        app(PrepareRemediationPreview::class)->handle($run);
+
+        $this->assertSame('blocked', $run->fresh()->status);
+        $this->assertSame('The operator no longer has access to this store.', $run->fresh()->result_message);
+        $this->assertNull($run->fresh()->plan);
     }
 
     public function test_failed_preparation_blocks_only_runs_still_preparing(): void

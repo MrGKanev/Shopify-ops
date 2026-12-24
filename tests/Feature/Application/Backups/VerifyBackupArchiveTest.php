@@ -45,8 +45,35 @@ class VerifyBackupArchiveTest extends TestCase
         $this->assertSame('No database dump was found in the backup archive.', $incomplete->error);
     }
 
+    public function test_a_database_dump_without_restore_statements_is_not_verified(): void
+    {
+        Storage::fake('backups');
+        $path = $this->createZip('garbage-dump.zip', ['db-dumps/sqlite-database.sql' => 'mysqldump: Got error: 1045 Access denied']);
+
+        $verification = app(VerifyBackupArchive::class)->handle($path);
+
+        $this->assertSame('failed', $verification->status);
+        $this->assertSame('The database dump does not contain a recognizable restore statement.', $verification->error);
+    }
+
+    public function test_an_encrypted_archive_is_verified_only_with_the_configured_password(): void
+    {
+        Storage::fake('backups');
+        $path = $this->createZip('encrypted.zip', ['db-dumps/sqlite-database.sql' => 'BEGIN TRANSACTION; CREATE TABLE users (id integer); COMMIT;'], password: 'archive-secret');
+
+        config(['backup.backup.password' => 'archive-secret']);
+        $verified = app(VerifyBackupArchive::class)->handle($path);
+        config(['backup.backup.password' => 'wrong-secret']);
+        $rejected = app(VerifyBackupArchive::class)->handle($path);
+
+        $this->assertSame('verified', $verified->status);
+        $this->assertSame('db-dumps/sqlite-database.sql', $verified->database_dump);
+        $this->assertSame('failed', $rejected->status);
+        $this->assertSame('Archive entry db-dumps/sqlite-database.sql could not be read.', $rejected->error);
+    }
+
     /** @param array<string, string> $entries */
-    private function createZip(string $name, array $entries): string
+    private function createZip(string $name, array $entries, ?string $password = null): string
     {
         $folder = (string) config('backup.backup.name');
         $path = "{$folder}/{$name}";
@@ -58,6 +85,9 @@ class VerifyBackupArchiveTest extends TestCase
         $this->assertTrue($zip->open($absolutePath, ZipArchive::CREATE | ZipArchive::OVERWRITE));
         foreach ($entries as $entry => $contents) {
             $this->assertTrue($zip->addFromString($entry, $contents));
+            if ($password !== null) {
+                $this->assertTrue($zip->setEncryptionName($entry, ZipArchive::EM_AES_256, $password));
+            }
         }
         $this->assertTrue($zip->close());
 
