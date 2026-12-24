@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\IssueStatus;
+use App\Enums\IssueStatus;
 use App\Jobs\ProcessShopifyWebhookEvent;
 use App\Models\OrderObservation;
 use App\Models\Store;

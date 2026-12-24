@@ -41,8 +41,8 @@
                     @csrf @method('PUT')
                     <input type="hidden" name="expected_revision" value="{{ old('expected_revision', $issue->revision()) }}">
                     <div class="grid gap-4 sm:grid-cols-2">
-                        <label>{{ __('Status') }}<select class="{{ $input }}" name="status">@foreach (\App\IssueStatus::cases() as $status)<option value="{{ $status->value }}" @selected(old('status', $issue->status->value) === $status->value)>{{ __($status->label()) }}</option>@endforeach</select></label>
-                        <label>{{ __('Priority') }}<select class="{{ $input }}" name="priority">@foreach (\App\IssuePriority::cases() as $priority)<option value="{{ $priority->value }}" @selected(old('priority', $issue->priority->value) === $priority->value)>{{ __($priority->label()) }}</option>@endforeach</select></label>
+                        <label>{{ __('Status') }}<select class="{{ $input }}" name="status">@foreach (\App\Enums\IssueStatus::cases() as $status)<option value="{{ $status->value }}" @selected(old('status', $issue->status->value) === $status->value)>{{ __($status->label()) }}</option>@endforeach</select></label>
+                        <label>{{ __('Priority') }}<select class="{{ $input }}" name="priority">@foreach (\App\Enums\IssuePriority::cases() as $priority)<option value="{{ $priority->value }}" @selected(old('priority', $issue->priority->value) === $priority->value)>{{ __($priority->label()) }}</option>@endforeach</select></label>
                         <label>{{ __('Owner') }}<select class="{{ $input }}" name="owner_user_id"><option value="">{{ __('Unassigned') }}</option>@foreach ($owners as $owner)<option value="{{ $owner->id }}" @selected((string) old('owner_user_id', $issue->owner_user_id) === (string) $owner->id)>{{ $owner->name }}</option>@endforeach</select></label>
                         <label>{{ __('Due') }}<input class="{{ $input }}" name="due_date" type="date" value="{{ old('due_date', $issue->due_date?->toDateString()) }}"></label>
                     </div>

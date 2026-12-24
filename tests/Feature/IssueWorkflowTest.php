@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Application\Operations\ApplyIssueWorkflow;
 use App\Application\Operations\RaiseOperationalIssue;
-use App\IssuePriority;
-use App\IssueStatus;
+use App\Enums\IssuePriority;
+use App\Enums\IssueStatus;
 use App\Models\IssueWorkflowRule;
 use App\Models\OperationalIssue;
 use App\Models\User;

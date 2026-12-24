@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\ReportRunStatus;
 use App\Models\Concerns\BelongsToStore;
-use App\ReportRunStatus;
 use Database\Factories\ReportScheduleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;

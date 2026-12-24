@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Application\Operations\ApplyIssueWorkflow;
-use App\IssueStatus;
+use App\Enums\IssueStatus;
 use App\Models\OperationalIssue;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;

@@ -4,8 +4,8 @@ namespace App\Jobs;
 
 use App\Application\Operations\ManageShipStationMonitoring;
 use App\Application\Operations\ReceiveShipStationEvent;
+use App\Enums\IssueStatus;
 use App\Integrations\ShipStation\ShipStationClientFactory;
-use App\IssueStatus;
 use App\Models\Store;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldBeUnique;

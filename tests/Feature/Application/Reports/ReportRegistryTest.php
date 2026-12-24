@@ -4,7 +4,7 @@ namespace Tests\Feature\Application\Reports;
 
 use App\Application\Reports\ReportRegistry;
 use App\Application\Reports\ReportTool;
-use App\Integration;
+use App\Enums\Integration;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;

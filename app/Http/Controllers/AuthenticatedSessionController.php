@@ -3,10 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Application\Auth\LoginThrottle;
+use App\Enums\UserRole;
 use App\Http\Requests\LoginRequest;
 use App\Models\Store;
 use App\Models\User;
-use App\UserRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;

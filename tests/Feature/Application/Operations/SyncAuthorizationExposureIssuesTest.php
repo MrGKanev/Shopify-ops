@@ -3,8 +3,8 @@
 namespace Tests\Feature\Application\Operations;
 
 use App\Application\Operations\SyncAuthorizationExposureIssues;
-use App\IssuePriority;
-use App\IssueStatus;
+use App\Enums\IssuePriority;
+use App\Enums\IssueStatus;
 use App\Models\OperationalIssue;
 use App\Models\Store;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;

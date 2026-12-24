@@ -2,7 +2,7 @@
 
 namespace App\Application\Health;
 
-use App\IssueStatus;
+use App\Enums\IssueStatus;
 use App\Listeners\AlertOnOperationalFailure;
 use App\Models\Store;
 use Illuminate\Support\Facades\Cache;

@@ -2,10 +2,10 @@
 
 namespace Tests\Feature\Reports;
 
+use App\Enums\ReportRunStatus;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
 use App\Jobs\RunQueuedReport;
 use App\Models\Store;
-use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;

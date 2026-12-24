@@ -3,9 +3,9 @@
 namespace Tests\Feature\Application\Reports;
 
 use App\Application\Reports\CheckShipmentMovements;
+use App\Enums\IssueStatus;
 use App\Integrations\Exceptions\UnexpectedResponse;
 use App\Integrations\ShipStation\ShipStationTrackingClient;
-use App\IssueStatus;
 use App\Models\ShipmentMovementObservation;
 use App\Models\Store;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;

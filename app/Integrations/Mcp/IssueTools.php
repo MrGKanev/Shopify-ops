@@ -2,7 +2,7 @@
 
 namespace App\Integrations\Mcp;
 
-use App\IssueStatus;
+use App\Enums\IssueStatus;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Validation\Rule;
 use Laravel\Mcp\Request;

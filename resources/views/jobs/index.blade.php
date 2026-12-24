@@ -33,11 +33,11 @@
                 @forelse ($auditRuns as $auditRun)
                     <tr>
                         <td class="px-4 py-3 tabular-nums">{{ \App\Support\UiFormat::date($auditRun->start_date) }} → {{ \App\Support\UiFormat::date($auditRun->end_date) }}</td>
-                        <td class="px-4 py-3"><x-badge :tone="match ($auditRun->status) { \App\ReportRunStatus::Completed => 'ok', \App\ReportRunStatus::Failed => 'danger', default => 'warn' }">{{ ucfirst($auditRun->status->value) }}</x-badge></td>
+                        <td class="px-4 py-3"><x-badge :tone="match ($auditRun->status) { \App\Enums\ReportRunStatus::Completed => 'ok', \App\Enums\ReportRunStatus::Failed => 'danger', default => 'warn' }">{{ ucfirst($auditRun->status->value) }}</x-badge></td>
                         <td class="px-4 py-3 tabular-nums">{{ \App\Support\UiFormat::date($auditRun->created_at, true) }}</td>
                         <td class="px-4 py-3 tabular-nums">{{ $auditRun->finished_at?->toDateTimeString() ?? '—' }}</td>
                         <td class="px-4 py-3">
-                            @if ($auditRun->status === \App\ReportRunStatus::Completed)
+                            @if ($auditRun->status === \App\Enums\ReportRunStatus::Completed)
                                 {{ $auditRun->rows_found ?? '—' }} {{ __('missing') }}
                             @elseif ($auditRun->hasFailed())
                                 {{ $auditRun->failure_reason ?? '—' }}

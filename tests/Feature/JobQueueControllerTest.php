@@ -3,11 +3,11 @@
 namespace Tests\Feature;
 
 use App\Application\Reports\RunAudit;
+use App\Enums\ReportRunStatus;
 use App\Models\ReportRun;
 use App\Models\RunLog;
 use App\Models\Store;
 use App\Models\User;
-use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;

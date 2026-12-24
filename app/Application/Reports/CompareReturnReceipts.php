@@ -4,7 +4,7 @@ namespace App\Application\Reports;
 
 use App\Application\Operations\RaiseOperationalIssue;
 use App\Application\Operations\TrackWarehouseReceiptReview;
-use App\IssueStatus;
+use App\Enums\IssueStatus;
 use App\Models\Store;
 use App\Models\WarehouseReceipt;
 use Carbon\CarbonImmutable;

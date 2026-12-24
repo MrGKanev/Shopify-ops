@@ -4,11 +4,11 @@ namespace App\Http\Controllers\Reports;
 
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
+use App\Enums\ReportRunStatus;
 use App\Http\Controllers\Controller;
 use App\Integrations\Exceptions\IntegrationException;
 use App\Models\ReportRun;
 use App\Models\Store;
-use App\ReportRunStatus;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Client\RequestException;

@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ReportRunStatus;
 use App\Integrations\Shopify\Contracts\ShopifyOrders;
-use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ShipStationFixtures;

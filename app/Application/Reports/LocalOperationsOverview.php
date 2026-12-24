@@ -3,7 +3,7 @@
 namespace App\Application\Reports;
 
 use App\Application\Operations\TrackWarehouseReceiptReview;
-use App\IssueStatus;
+use App\Enums\IssueStatus;
 use App\Models\McpKlaviyoObservation;
 use App\Models\ShippingBillingEntry;
 use App\Models\Store;

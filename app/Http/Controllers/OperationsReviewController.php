@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Application\Reports\LocalOperationsOverview;
-use App\IssueStatus;
+use App\Enums\IssueStatus;
 use App\Models\CarrierClaimPayment;
 use Brick\Math\BigDecimal;
 use Illuminate\Http\Request;

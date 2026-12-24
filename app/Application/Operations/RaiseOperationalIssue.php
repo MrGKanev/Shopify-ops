@@ -2,8 +2,8 @@
 
 namespace App\Application\Operations;
 
-use App\IssuePriority;
-use App\IssueStatus;
+use App\Enums\IssuePriority;
+use App\Enums\IssueStatus;
 use App\Models\OperationalIssue;
 use App\Models\Store;
 use App\Models\User;

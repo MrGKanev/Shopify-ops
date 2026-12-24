@@ -2,11 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\UserRole;
 use App\Models\HealthIncident;
 use App\Models\OperationalIssue;
 use App\Models\Store;
 use App\Models\User;
-use App\UserRole;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\TestCase;
 

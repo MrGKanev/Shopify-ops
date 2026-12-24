@@ -2,9 +2,9 @@
 
 namespace Tests\Feature\Console\Commands;
 
+use App\Enums\UserRole;
 use App\Models\Store;
 use App\Models\User;
-use App\UserRole;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\PendingCommand;

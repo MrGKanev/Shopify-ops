@@ -4,14 +4,14 @@ namespace Tests\Feature\Console\Commands;
 
 use App\Application\Operations\DetectOperationalAnomalies as AnomalyDetector;
 use App\Application\Reports\RunAudit;
-use App\IssuePriority;
-use App\IssueStatus;
+use App\Enums\IssuePriority;
+use App\Enums\IssueStatus;
+use App\Enums\ReportRunStatus;
 use App\Models\OperationalIssue;
 use App\Models\ReportRun;
 use App\Models\ReportSchedule;
 use App\Models\Store;
 use App\Models\WebhookEvent;
-use App\ReportRunStatus;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Carbon;

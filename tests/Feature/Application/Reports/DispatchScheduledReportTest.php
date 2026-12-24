@@ -3,12 +3,12 @@
 namespace Tests\Feature\Application\Reports;
 
 use App\Application\Reports\DispatchScheduledReport;
+use App\Enums\ReportRunStatus;
 use App\Jobs\RunQueuedReport;
 use App\Models\ReportRun;
 use App\Models\ReportSchedule;
 use App\Models\Store;
 use App\Models\User;
-use App\ReportRunStatus;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Bus;

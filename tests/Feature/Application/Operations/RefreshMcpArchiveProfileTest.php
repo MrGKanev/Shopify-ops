@@ -4,8 +4,8 @@ namespace Tests\Feature\Application\Operations;
 
 use App\Application\Operations\McpArchiveRefreshProfile;
 use App\Application\Operations\RefreshMcpArchiveProfile;
+use App\Enums\UserRole;
 use App\Models\McpConnection;
-use App\UserRole;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;

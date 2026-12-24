@@ -2,10 +2,10 @@
 
 namespace Tests\Feature\Middleware;
 
+use App\Enums\UserRole;
 use App\Models\McpAccessToken;
 use App\Models\Store;
 use App\Models\User;
-use App\UserRole;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;

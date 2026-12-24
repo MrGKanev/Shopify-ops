@@ -2,10 +2,10 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\UserRole;
 use App\Http\Requests\UserUpdateRequest;
 use App\Models\Store;
 use App\Models\User;
-use App\UserRole;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;

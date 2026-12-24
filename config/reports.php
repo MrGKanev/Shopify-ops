@@ -53,6 +53,7 @@ use App\Application\Reports\RunTagPolicyReport;
 use App\Application\Reports\RunTaxAuditReport;
 use App\Application\Reports\RunVoidedShipmentsReport;
 use App\Application\Reports\RunZombieProductsReport;
+use App\Enums\Integration;
 use App\Http\Controllers\Reports\ActiveShipStationConflictController;
 use App\Http\Controllers\Reports\AddressChangeController;
 use App\Http\Controllers\Reports\AddressCheckController;
@@ -110,7 +111,6 @@ use App\Http\Controllers\Reports\TaxAuditController;
 use App\Http\Controllers\Reports\VoidedShipmentsController;
 use App\Http\Controllers\Reports\ZombieProductsController;
 use App\Http\Controllers\ReportTrendController;
-use App\Integration;
 
 /*
 |--------------------------------------------------------------------------

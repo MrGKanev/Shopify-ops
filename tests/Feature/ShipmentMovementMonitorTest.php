@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Application\Reports\RunShipmentMovementMonitorReport;
 use App\Application\Reports\TrackingReadBudget;
+use App\Enums\ReportRunStatus;
 use App\Integrations\Exceptions\IntegrationException;
 use App\Integrations\Exceptions\TrackingReadLimitExceeded;
 use App\Integrations\Exceptions\UnexpectedResponse;
@@ -11,7 +12,6 @@ use App\Integrations\ShipStation\ShipStationTrackingClient;
 use App\Models\ShipmentMovementObservation;
 use App\Models\Store;
 use App\Models\User;
-use App\ReportRunStatus;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;

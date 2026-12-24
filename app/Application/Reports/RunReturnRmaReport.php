@@ -5,9 +5,9 @@ namespace App\Application\Reports;
 use App\Application\Operations\SyncReturnExceptionIssues;
 use App\Domain\Reports\ReturnExceptionAnalyzer;
 use App\Domain\Reports\ReturnRmaAnalyzer;
+use App\Enums\IssueStatus;
 use App\Integrations\Shopify\Contracts\ShopifyPayments;
 use App\Integrations\Shopify\ShopifyReturns;
-use App\IssueStatus;
 use App\Models\Store;
 use Carbon\CarbonImmutable;
 

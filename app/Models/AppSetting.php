@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\UserRole;
+use App\Enums\UserRole;
 use Database\Factories\AppSettingFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
