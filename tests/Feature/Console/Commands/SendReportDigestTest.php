@@ -3,7 +3,6 @@
 namespace Tests\Feature\Console\Commands;
 
 use App\Application\Notifications\ReportDigestOutbox;
-use App\Application\Notifications\ReportNotifier;
 use App\Application\Reports\QueuedReportRunner;
 use App\Application\Reports\ReportResult;
 use App\Application\Reports\RunOperationalDigest;
@@ -258,7 +257,7 @@ class SendReportDigestTest extends TestCase
 
         $execution = ReportDigestExecution::query()->sole();
         $run = $store->reportRuns()->sole();
-        (new BuildOperationalDigestEmail($store->id, $run->id, digestExecutionId: $execution->id, digestRevision: $execution->revision))->failed(null);
+        (new BuildOperationalDigestEmail($run->id, $execution->id, $execution->revision))->failed(null);
         $this->artisan('reports:email-digest')->assertExitCode(0);
 
         Queue::assertPushed(RunQueuedReport::class, 2);
@@ -275,7 +274,7 @@ class SendReportDigestTest extends TestCase
         $execution = app(ReportDigestOutbox::class)->create($store, CarbonImmutable::today());
         $this->mock(RunOperationalDigest::class)->shouldNotReceive('handle');
 
-        (new BuildOperationalDigestEmail($store->id, $execution->report_run_id, digestExecutionId: $execution->id, digestRevision: $execution->revision))->handle(app(ReportNotifier::class));
+        (new BuildOperationalDigestEmail($execution->report_run_id, $execution->id, $execution->revision))->handle(app(ReportDigestOutbox::class));
 
         $this->assertSame('pending', $execution->fresh()->status);
         $this->assertSame(ReportRunStatus::Queued, $execution->reportRun->fresh()->status);
