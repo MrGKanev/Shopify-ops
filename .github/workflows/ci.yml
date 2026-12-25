@@ -1,10 +1,9 @@
 name: CI
 
+# Manual only: hosted minutes are metered. The same checks run locally with
+# `scripts/ci-local.sh`, which posts the result as a comment on the commit.
 on:
-  push:
-    branches: [master]
-  pull_request:
-    branches: [master]
+  workflow_dispatch:
 
 jobs:
   php:
