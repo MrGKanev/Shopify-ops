@@ -42,7 +42,7 @@ class McpSettingsController extends Controller
         $plain = 'ops_'.Str::random(64);
         $token = $store->mcpAccessTokens()->create([
             'user_id' => $this->authenticatedUser($request)->id, 'name' => $input['name'], 'can_write' => $input['can_write'],
-            'token_hash' => hash('sha256', $plain), 'expires_at' => now()->addDays($input['expires_days']),
+            'token_hash' => hash('sha256', $plain), 'expires_at' => now()->addDays($request->integer('expires_days')),
         ]);
         activity('operator-actions')->causedBy($request->user())->performedOn($token)->log('create_mcp_token');
 

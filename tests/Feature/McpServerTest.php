@@ -317,9 +317,10 @@ class McpServerTest extends TestCase
     public function test_personal_tokens_are_hashed_revokeable_and_not_accessible_to_other_users(): void
     {
         [$operator, $store] = $this->userWithStore(true);
-        $response = $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => now()->timestamp])->post(route('mcp-settings.tokens.store'), ['name' => 'Codex', 'can_write' => 0, 'expires_days' => 30]);
+        $response = $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => now()->timestamp])->post(route('mcp-settings.tokens.store'), ['name' => 'Codex', 'can_write' => '0', 'expires_days' => '30']);
         $response->assertRedirect(route('mcp-settings.index'))->assertSessionMissing('mcp_plain_token');
         $token = $store->mcpAccessTokens()->firstOrFail();
+        $this->assertTrue(now()->addDays(30)->equalTo($token->expires_at));
         $ciphertext = session('mcp_token_ciphertext');
         $this->assertIsString($ciphertext);
         $this->assertStringNotContainsString('ops_', $ciphertext);

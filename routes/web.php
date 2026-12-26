@@ -145,7 +145,7 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/customers/lookup', [CustomerLookupController::class, 'store'])->middleware('throttle:audit-report')->name('customers.lookup.store');
         Route::get('/metafields', [MetafieldController::class, 'create'])->name('metafields.index');
         Route::get('/search', GlobalSearchController::class)->middleware('can:run-audits')->name('global-search');
-        Route::get('/command-palette', CommandPaletteController::class)->middleware(['can:run-audits', 'throttle:120,1'])->name('command-palette');
+        Route::get('/command-palette', CommandPaletteController::class)->middleware(['can:run-audits', 'throttle:command-palette'])->name('command-palette');
         Route::post('/metafields/search', [MetafieldController::class, 'search'])->middleware('throttle:audit-report')->name('metafields.search');
         Route::post('/metafields/lookup', [MetafieldController::class, 'lookup'])->middleware('throttle:audit-report')->name('metafields.lookup');
         Route::get('/ignored-orders', [IgnoredOrderController::class, 'index'])->middleware('can:run-audits')->name('ignored-orders.index');
@@ -162,16 +162,16 @@ Route::middleware('auth')->group(function (): void {
                 ->whereIn('report', ['briefing', 'package-evidence', 'archive-refresh', 'recent-orders', 'weekly-trends', 'klaviyo-weekly', 'stalled-shipments', 'billing-discrepancies', 'catalog-changes', 'orders-needing-attention', 'return-reconciliation', 'delayed-refreshes', 'duplicate-shipment-charges',
                     'voided-labels-without-credit', 'post-push-changes', 'carrier-service-delays', 'klaviyo-report-gaps', 'catalog-market-differences',
                     'packed-awaiting-handoff', 'expensive-shipments', 'refunds-without-receipt', 'klaviyo-flows-needing-review', 'catalog-sale-issues'])
-                ->middleware('throttle:30,1')->name('mcp-quick-reports.index');
+                ->middleware('throttle:mcp-quick-reports')->name('mcp-quick-reports.index');
             Route::get('/mcp/settings', [McpSettingsController::class, 'index'])->name('mcp-settings.index');
             Route::post('/mcp/tokens', [McpSettingsController::class, 'store'])->middleware('password.confirm')->name('mcp-settings.tokens.store');
             Route::delete('/mcp/tokens/{token}', [McpSettingsController::class, 'destroy'])->whereNumber('token')->name('mcp-settings.tokens.destroy');
             Route::post('/mcp/connections', [McpClientController::class, 'store'])->name('mcp-client.store');
             Route::get('/mcp/connections/{connection}', [McpClientController::class, 'show'])->whereNumber('connection')->name('mcp-client.show');
-            Route::post('/mcp/connections/{connection}/connect', [McpClientController::class, 'connect'])->whereNumber('connection')->middleware('throttle:10,1')->name('mcp-client.connect');
+            Route::post('/mcp/connections/{connection}/connect', [McpClientController::class, 'connect'])->whereNumber('connection')->middleware('throttle:mcp-connect')->name('mcp-client.connect');
             Route::get('/mcp/connections/{connection}/callback', [McpClientController::class, 'callback'])->whereNumber('connection')->name('mcp-client.callback');
-            Route::post('/mcp/connections/{connection}/preview', [McpClientController::class, 'preview'])->whereNumber('connection')->middleware('throttle:30,1')->name('mcp-client.preview');
-            Route::post('/mcp/connections/{connection}/call', [McpClientController::class, 'call'])->whereNumber('connection')->middleware('throttle:30,1')->name('mcp-client.call');
+            Route::post('/mcp/connections/{connection}/preview', [McpClientController::class, 'preview'])->whereNumber('connection')->middleware('throttle:mcp-preview')->name('mcp-client.preview');
+            Route::post('/mcp/connections/{connection}/call', [McpClientController::class, 'call'])->whereNumber('connection')->middleware('throttle:mcp-call')->name('mcp-client.call');
             Route::delete('/mcp/connections/{connection}', [McpClientController::class, 'destroy'])->whereNumber('connection')->name('mcp-client.destroy');
             Route::get('/operations/review', OperationsReviewController::class)->name('operations.review');
             Route::get('/packing', [PackingSessionController::class, 'index'])->name('packing.index');
@@ -185,7 +185,7 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/packing/{session}/verify', [PackingSessionController::class, 'verify'])->whereNumber('session')->middleware('throttle:packing-slip')->name('packing.verify');
             Route::get('/issues/{issue}', [OperationalIssueController::class, 'show'])->whereNumber('issue')->name('operational-issues.show');
             Route::put('/issues/{issue}/work-card', [OperationalIssueController::class, 'workCard'])->whereNumber('issue')->name('operational-issues.work-card');
-            Route::post('/issues/{issue}/comments', [OperationalIssueController::class, 'comment'])->whereNumber('issue')->middleware('throttle:120,1')->name('operational-issues.comments');
+            Route::post('/issues/{issue}/comments', [OperationalIssueController::class, 'comment'])->whereNumber('issue')->middleware('throttle:issue-comments')->name('operational-issues.comments');
             Route::post('/issues/alerts/{alert}/read', [OperationalIssueController::class, 'readAlert'])->whereUuid('alert')->name('operational-issues.alerts.read');
         });
         Route::get('/issues', [OperationalIssueController::class, 'index'])->middleware('can:run-audits')->name('operational-issues.index');

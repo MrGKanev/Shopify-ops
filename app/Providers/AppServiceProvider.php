@@ -164,5 +164,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('audit-report', fn (Request $request): Limit => Limit::perMinute(5)->by(($request->user()?->getAuthIdentifier() ?? 'guest').'|'.$request->ip()));
         RateLimiter::for('api-health', fn (Request $request): Limit => Limit::perMinute(5)->by(($request->user()?->getAuthIdentifier() ?? 'guest').'|'.$request->ip()));
         RateLimiter::for('push-order', fn (Request $request): Limit => Limit::perMinute(5)->by(($request->user()?->getAuthIdentifier() ?? 'guest').'|'.$request->ip()));
+
+        // Named, never numeric (throttle:N,1): numeric limits share one counter per user across every route.
+        foreach (['command-palette' => 120, 'issue-comments' => 120, 'mcp-server' => 120, 'mcp-quick-reports' => 30, 'mcp-preview' => 30, 'mcp-call' => 30, 'mcp-connect' => 10] as $limiter => $perMinute) {
+            RateLimiter::for($limiter, fn (Request $request): Limit => Limit::perMinute($perMinute)->by(($request->user()?->getAuthIdentifier() ?? 'guest').'|'.$request->ip()));
+        }
     }
 }
