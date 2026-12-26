@@ -2,6 +2,8 @@
 
 namespace App\Application\Reports;
 
+use App\Application\Operations\RaiseOperationalIssue;
+use App\Application\Orders\LoadShopifyDeliveries;
 use App\Integrations\Exceptions\TrackingReadLimitExceeded;
 use App\Integrations\Exceptions\UnexpectedResponse;
 use App\Integrations\ShipStation\ShipStationClientFactory;
@@ -13,7 +15,13 @@ use LogicException;
 
 class RunShipmentMovementMonitorReport
 {
-    public function __construct(private readonly ShipStationClientFactory $clients, private readonly CheckShipmentMovements $checker, private readonly TrackingReadBudget $budget) {}
+    public function __construct(
+        private readonly ShipStationClientFactory $clients,
+        private readonly CheckShipmentMovements $checker,
+        private readonly TrackingReadBudget $budget,
+        private readonly LoadShopifyDeliveries $shopifyDeliveries,
+        private readonly RaiseOperationalIssue $issues,
+    ) {}
 
     /** @return ReportResult<array<string, mixed>> */
     public function handle(Store $store): ReportResult
@@ -71,6 +79,7 @@ class RunShipmentMovementMonitorReport
             }
             $candidates[] = ['shipment' => $shipment, 'checked' => $observation?->checked_at?->getTimestamp() ?? 0];
         }
+        [$candidates, $shopifyDelivered] = $this->withoutShopifyDeliveries($store, $candidates);
         usort($candidates, fn (array $left, array $right): int => [$left['checked'], (string) $left['shipment']['shipmentId']] <=> [$right['checked'], (string) $right['shipment']['shipmentId']]);
         $selected = array_slice($candidates, 0, min($policy['max_labels'], $remaining));
         $orders = [];
@@ -86,6 +95,46 @@ class RunShipmentMovementMonitorReport
         }
         $result = $this->checker->handle($store, $verified, $policy['acceptance_hours'], $policy['stale_hours'], requireVerifiedAccess: true);
 
-        return new ReportResult(rows: array_values(array_filter($result->rows, fn (array $row): bool => $row['actionable'])), scanned: count($labels), truncated: count($selected) < count($candidates), meta: [...$result->meta, 'observations' => $result->rows, 'candidate_labels' => count($candidates), 'checked_labels' => count($selected), 'not_checked' => count($candidates) - count($selected), 'skipped_labels' => $skipped, 'budget_remaining' => $this->budget->remaining($store), 'lookback_days' => $policy['lookback_days']]);
+        return new ReportResult(rows: array_values(array_filter($result->rows, fn (array $row): bool => $row['actionable'])), scanned: count($labels), truncated: count($selected) < count($candidates), meta: [...$result->meta, 'observations' => $result->rows, 'candidate_labels' => count($candidates), 'checked_labels' => count($selected), 'not_checked' => count($candidates) - count($selected), 'skipped_labels' => $skipped, 'shopify_delivered_labels' => $shopifyDelivered, 'budget_remaining' => $this->budget->remaining($store), 'lookback_days' => $policy['lookback_days']]);
+    }
+
+    /**
+     * Drops labels Shopify already reports as delivered, so they use no tracking read, and resolves their movement issues.
+     *
+     * @param  list<array{shipment: array<string, mixed>, checked: int}>  $candidates
+     * @return array{list<array{shipment: array<string, mixed>, checked: int}>, int}
+     */
+    private function withoutShopifyDeliveries(Store $store, array $candidates): array
+    {
+        if ($candidates === []) {
+            return [[], 0];
+        }
+
+        $deliveredAt = $this->shopifyDeliveries->handle($store, array_map(fn (array $candidate): array => [
+            'order_number' => $candidate['shipment']['orderNumber'] ?? null,
+            'tracking_number' => $candidate['shipment']['trackingNumber'],
+        ], $candidates));
+        $remaining = [];
+        $delivered = 0;
+
+        foreach ($candidates as $candidate) {
+            $key = LoadShopifyDeliveries::key($candidate['shipment']['orderNumber'] ?? null, $candidate['shipment']['trackingNumber']);
+
+            if ($key === null || ! isset($deliveredAt[$key])) {
+                $remaining[] = $candidate;
+
+                continue;
+            }
+
+            $delivered++;
+            $fingerprint = RaiseOperationalIssue::fingerprint('shipment_movement', ShipmentMovementObservation::shipmentIdentity($store, $candidate['shipment']));
+            $issue = $store->operationalIssues()->where('source_tool', 'shipment_movement')->where('fingerprint', $fingerprint)->first();
+
+            if ($issue !== null) {
+                $this->issues->resolve($issue);
+            }
+        }
+
+        return [$remaining, $delivered];
     }
 }

@@ -76,6 +76,18 @@ class OrderTimelineBuilder
                 $tracking,
                 $tracking === '' ? '' : (string) ($fulfillment['tracking_url'] ?? ''),
             );
+
+            foreach (['in_transit_at' => ['carrier_in_transit', 'In transit (carrier tracking)'], 'delivered_at' => ['carrier_delivered', 'Delivered (carrier tracking)']] as $field => [$type, $title]) {
+                $append(
+                    $fulfillment[$field] ?? null,
+                    $type,
+                    'shopify',
+                    $title,
+                    $carrier,
+                    $tracking,
+                    $tracking === '' ? '' : (string) ($fulfillment['tracking_url'] ?? ''),
+                );
+            }
         }
 
         foreach ($order['refunds'] ?? [] as $refund) {

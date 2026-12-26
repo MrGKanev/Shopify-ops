@@ -10,11 +10,12 @@
         @if ($result)
             <x-report.results :truncated="$result->truncated" truncated-message="Only part of the eligible cohort was checked within the configured limits. This is not a complete store-wide delivery report.">
                 <x-slot:heading>{{ $result->meta['captured_at'] }}</x-slot:heading>
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                     <x-stat-tile label="Movement findings" :value="$result->meta['exceptions']" />
                     <x-stat-tile label="Labels checked" :value="$result->meta['checked_labels']" />
                     <x-stat-tile label="Eligible labels not checked" :value="$result->meta['not_checked']" />
                     <x-stat-tile label="Tracking reads remaining today (UTC)" :value="$result->meta['budget_remaining']" />
+                    <x-stat-tile label="Delivered according to Shopify (no read used)" :value="$result->meta['shopify_delivered_labels'] ?? 0" />
                 </div>
                 <x-data-table :rows="$result->meta['observations']" :columns="['Order' => 'order_number', 'Tracking' => 'tracking_number', 'Movement state' => ['value' => fn ($row) => __($row['classification'])], 'Last carrier progress' => 'last_progress_at']" empty="No eligible tracking labels were checked." />
                 <x-button variant="ghost" :href="route('operational-issues.index', ['source' => 'delivery_watch'])">{{ __('Delivery exceptions') }}</x-button>

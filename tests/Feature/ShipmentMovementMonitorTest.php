@@ -2,13 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Application\Operations\RaiseOperationalIssue;
 use App\Application\Reports\RunShipmentMovementMonitorReport;
 use App\Application\Reports\TrackingReadBudget;
+use App\Enums\IssueStatus;
 use App\Enums\ReportRunStatus;
 use App\Integrations\Exceptions\IntegrationException;
 use App\Integrations\Exceptions\TrackingReadLimitExceeded;
 use App\Integrations\Exceptions\UnexpectedResponse;
 use App\Integrations\ShipStation\ShipStationTrackingClient;
+use App\Integrations\Shopify\Contracts\ShopifyOrders;
+use App\Models\OperationalIssue;
 use App\Models\ShipmentMovementObservation;
 use App\Models\Store;
 use App\Models\User;
@@ -119,6 +123,30 @@ class ShipmentMovementMonitorTest extends TestCase
         $this->assertSame(2, $result->meta['skipped_labels']);
         $this->assertSame(100, $result->meta['budget_remaining']);
         Http::assertNothingSent();
+    }
+
+    public function test_labels_shopify_reports_delivered_use_no_tracking_read_and_resolve_their_issue(): void
+    {
+        $this->travelTo('2026-10-24 12:00:00 UTC');
+        $store = $this->store();
+        $this->cohort([1, 2]);
+        $this->tracking();
+        $issue = OperationalIssue::factory()->for($store)->create([
+            'source_tool' => 'shipment_movement',
+            'fingerprint' => RaiseOperationalIssue::fingerprint('shipment_movement', ShipmentMovementObservation::shipmentIdentity($store, $this->shipment(1))),
+        ]);
+        $this->mock(ShopifyOrders::class)->shouldReceive('deliveryEvidenceByOrderNumbers')->once()->with(\Mockery::any(), ['1001', '1002'])->andReturn([
+            '1001' => [['fulfillments' => [['tracking_numbers' => ['TRACK-1'], 'delivered_at' => '2026-10-20T15:00:00Z']]]],
+            '1002' => [['fulfillments' => [['tracking_numbers' => ['TRACK-2'], 'delivered_at' => null]]]],
+        ]);
+
+        $result = app(RunShipmentMovementMonitorReport::class)->handle($store);
+
+        $this->assertSame(1, $result->meta['shopify_delivered_labels']);
+        $this->assertSame(['2'], array_column($result->meta['observations'], 'shipment_id'));
+        $this->assertSame(IssueStatus::Resolved, $issue->fresh()->status);
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request): bool => $request['tracking_number'] === 'TRACK-2');
     }
 
     public function test_a_paused_monitoring_schedule_can_run_and_its_result_never_repolls(): void

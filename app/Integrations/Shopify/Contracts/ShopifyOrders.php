@@ -22,6 +22,14 @@ interface ShopifyOrders
     public function findByOrderNumbers(Store $store, array $orderNumbers): array;
 
     /**
+     * Fulfillments with tracking numbers and carrier delivery milestones, for at most 50 orders.
+     *
+     * @param  list<mixed>  $orderNumbers
+     * @return array<int|string, list<array<string, mixed>>>
+     */
+    public function deliveryEvidenceByOrderNumbers(Store $store, array $orderNumbers): array;
+
+    /**
      * @return list<array<string, mixed>>
      */
     public function getOrderEvents(Store $store, string $orderId): array;

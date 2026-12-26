@@ -101,6 +101,9 @@ query FindOrderByName($query: String!) {
           createdAt
           status
           displayStatus
+          inTransitAt
+          deliveredAt
+          estimatedDeliveryAt
           trackingInfo(first: 10) { company number url }
           fulfillmentLineItems(first: 250) {
             edges {

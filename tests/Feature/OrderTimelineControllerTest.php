@@ -114,6 +114,8 @@ class OrderTimelineControllerTest extends TestCase
             'tracking_company' => 'UPS',
             'tracking_number' => '<script>alert("tracking")</script>',
             'tracking_url' => 'javascript:alert(1)',
+            'in_transit_at' => '2026-06-05T18:00:00Z',
+            'delivered_at' => '2026-06-07T12:00:00Z',
             'line_items' => [['quantity' => 2]],
         ]];
         $shopify = $this->createMock(ShopifyOrders::class);
@@ -184,6 +186,7 @@ class OrderTimelineControllerTest extends TestCase
             ->assertOk()
             ->assertSeeText('3 days')
             ->assertSeeText('2 items · UPS')
+            ->assertSeeTextInOrder(['Delivered (carrier tracking)', 'In transit (carrier tracking)', 'Fulfillment created'])
             ->assertSeeText('Shipped via ShipStation')
             ->assertSeeText('Shopify webhook: orders/updated')
             ->assertSeeText('Order pushed to ShipStation')

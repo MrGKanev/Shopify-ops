@@ -188,6 +188,27 @@ class ShopifyOrderLookupClientTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_delivery_evidence_lookup_requests_carrier_milestones_by_order_name(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://acme.myshopify.com/admin/api/2026-10/graphql.json' => Http::response(['data' => ['orders' => [
+                'pageInfo' => ['hasNextPage' => false, 'endCursor' => null],
+                'edges' => [['node' => ['id' => 'gid://shopify/Order/1', 'name' => '#1001', 'fulfillments' => [[
+                    'id' => 'gid://shopify/Fulfillment/5',
+                    'deliveredAt' => '2026-09-25T12:00:00Z',
+                    'trackingInfo' => [['company' => 'UPS', 'number' => 'TRACK-1', 'url' => null]],
+                ]]]]],
+            ]]]),
+        ]);
+
+        $result = $this->ordersClient()->deliveryEvidenceByOrderNumbers($this->store(), ['#1001']);
+
+        $this->assertSame('2026-09-25T12:00:00Z', $result['1001'][0]['fulfillments'][0]['delivered_at']);
+        $this->assertSame(['TRACK-1'], $result['1001'][0]['fulfillments'][0]['tracking_numbers']);
+        Http::assertSent(fn ($request): bool => str_starts_with($request['query'], 'query DeliveryEvidenceByNames') && $request['variables']['query'] === '(name:1001)');
+    }
+
     public function test_batch_lookup_follows_the_orders_cursor(): void
     {
         Http::preventStrayRequests();

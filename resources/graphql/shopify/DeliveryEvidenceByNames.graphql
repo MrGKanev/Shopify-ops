@@ -1,0 +1,23 @@
+query DeliveryEvidenceByNames($query: String!, $after: String) {
+  orders(first: 250, after: $after, query: $query) {
+    pageInfo { hasNextPage endCursor }
+    edges {
+      node {
+        id
+        legacyResourceId
+        name
+        fulfillments(first: 250) {
+          id
+          legacyResourceId
+          createdAt
+          status
+          displayStatus
+          inTransitAt
+          deliveredAt
+          estimatedDeliveryAt
+          trackingInfo(first: 10) { company number url }
+        }
+      }
+    }
+  }
+}

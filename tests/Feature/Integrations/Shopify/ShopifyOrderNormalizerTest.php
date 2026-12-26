@@ -55,6 +55,9 @@ class ShopifyOrderNormalizerTest extends TestCase
                 'createdAt' => '2026-08-31T08:00:00Z',
                 'status' => 'SUCCESS',
                 'displayStatus' => 'DELIVERED',
+                'inTransitAt' => '2026-08-31T18:00:00Z',
+                'deliveredAt' => '2026-09-01T14:20:00Z',
+                'estimatedDeliveryAt' => null,
                 'trackingInfo' => [[
                     'company' => 'DHL',
                     'number' => 'TRACK-1',
@@ -139,6 +142,9 @@ class ShopifyOrderNormalizerTest extends TestCase
                 'status' => 'success',
                 'display_status' => 'delivered',
                 'shipment_status' => 'delivered',
+                'in_transit_at' => '2026-08-31T18:00:00Z',
+                'delivered_at' => '2026-09-01T14:20:00Z',
+                'estimated_delivery_at' => null,
                 'tracking_company' => 'DHL',
                 'tracking_number' => 'TRACK-1',
                 'tracking_url' => 'https://tracking.example/TRACK-1',
@@ -198,6 +204,7 @@ class ShopifyOrderNormalizerTest extends TestCase
         $this->assertSame(0, $order['line_items'][0]['quantity']);
         $this->assertSame('', $order['fulfillments'][0]['status']);
         $this->assertSame([], $order['fulfillments'][0]['tracking_numbers']);
+        $this->assertNull($order['fulfillments'][0]['delivered_at']);
         $this->assertSame([], $order['fulfillments'][0]['line_items']);
     }
 

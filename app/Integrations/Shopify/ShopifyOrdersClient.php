@@ -62,6 +62,26 @@ class ShopifyOrdersClient implements ShopifyOrders
      */
     public function findByOrderNumbers(Store $store, array $orderNumbers): array
     {
+        return $this->ordersByNames($store, $orderNumbers, ShopifyQueries::get('FindOrdersByNames'));
+    }
+
+    /**
+     * @param  list<mixed>  $orderNumbers
+     * @return array<int|string, list<array<string, mixed>>>
+     */
+    public function deliveryEvidenceByOrderNumbers(Store $store, array $orderNumbers): array
+    {
+        return $this->ordersByNames($store, $orderNumbers, ShopifyQueries::get('DeliveryEvidenceByNames'));
+    }
+
+    /**
+     * Looks up at most 50 orders by name with the given query document, keyed by order number without "#".
+     *
+     * @param  list<mixed>  $orderNumbers
+     * @return array<int|string, list<array<string, mixed>>>
+     */
+    private function ordersByNames(Store $store, array $orderNumbers, string $document): array
+    {
         $cleanOrderNumbers = [];
 
         foreach ($orderNumbers as $orderNumber) {
@@ -92,7 +112,7 @@ class ShopifyOrdersClient implements ShopifyOrders
         }
 
         $terms = array_map(fn (string $orderNumber): string => "name:{$orderNumber}", array_keys($cleanOrderNumbers));
-        $page = $this->transport->paginateGraphql($store, ShopifyQueries::get('FindOrdersByNames'), 'orders', ['query' => '('.implode(' OR ', $terms).')']);
+        $page = $this->transport->paginateGraphql($store, $document, 'orders', ['query' => '('.implode(' OR ', $terms).')']);
 
         if ($page['truncated']) {
             throw new ShopifyGraphqlException([], 'Shopify batch order lookup exceeded its page limit.');
