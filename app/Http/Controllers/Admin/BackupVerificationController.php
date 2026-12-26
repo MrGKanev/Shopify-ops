@@ -23,9 +23,9 @@ class BackupVerificationController extends Controller
             ->log('backup_verified');
 
         if ($verification->status !== 'verified') {
-            return back()->withErrors(['verification' => __('Backup-ът не издържа проверката: :error', ['error' => UiFormat::text((string) $verification->error)])]);
+            return back()->withErrors(['verification' => __('The backup failed verification: :error', ['error' => UiFormat::text((string) $verification->error)])]);
         }
 
-        return back()->with('status', __('Backup-ът е проверен успешно и съдържа четим database dump.'));
+        return back()->with('status', __('The backup was verified and contains a readable database dump.'));
     }
 }

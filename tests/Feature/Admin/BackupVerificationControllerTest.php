@@ -32,7 +32,7 @@ class BackupVerificationControllerTest extends TestCase
 
         $this->actingAs($admin)->post(route('admin.backups.verify'), ['path' => $path])
             ->assertRedirect()
-            ->assertSessionHas('status', 'Backup-ът е проверен успешно и съдържа четим database dump.');
+            ->assertSessionHas('status', 'The backup was verified and contains a readable database dump.');
 
         $verification = BackupVerification::query()->sole();
         $this->assertSame('verified', $verification->status);

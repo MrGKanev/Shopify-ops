@@ -305,9 +305,9 @@ class BackupRestoreControllerTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.backups.index'))
             ->assertOk()
-            ->assertSeeText('Спря на стъпка „възстановяване на файловете“: Job timed out')
-            ->assertSeeText('Файлове: 120/300')
-            ->assertSeeText('Продължи restore')
+            ->assertSeeText('Stopped at step “file restore”: Job timed out')
+            ->assertSeeText('Files: 120/300')
+            ->assertSeeText('Resume restore')
             ->assertSee(route('admin.backups.restore.resume'), false);
     }
 

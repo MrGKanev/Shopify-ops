@@ -10,6 +10,6 @@
         @endif
     </div>
     @if ($slot->isNotEmpty())
-        <div class="flex gap-2">{{ $slot }}</div>
+        <div class="flex flex-wrap gap-2">{{ $slot }}</div>
     @endif
 </section>

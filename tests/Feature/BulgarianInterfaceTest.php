@@ -34,6 +34,20 @@ class BulgarianInterfaceTest extends TestCase
         }
     }
 
+    public function test_backups_page_is_english_in_english_and_bulgarian_in_bulgarian(): void
+    {
+        $store = Store::factory()->create();
+        $admin = User::factory()->admin()->create();
+        $admin->stores()->attach($store);
+
+        $this->actingAs($admin)->get(route('admin.backups.index'))->assertOk()
+            ->assertSeeText('Create backup')->assertSeeText('Database and files')->assertDontSeeText('Създай архив');
+
+        app()->setLocale('bg');
+        $this->actingAs($admin)->get(route('admin.backups.index'))->assertOk()
+            ->assertSeeText('Създай архив')->assertSeeText('База и файлове')->assertDontSeeText('Create backup');
+    }
+
     public function test_failed_login_translates_remaining_attempts(): void
     {
         app()->setLocale('bg');

@@ -71,7 +71,7 @@ class BackupControllerTest extends TestCase
         Artisan::shouldReceive('call')->once()->with('backup:run', ['--isolated' => true, '--disable-notifications' => true, '--only-db' => true])->andReturn(0);
 
         $this->actingAs($admin)->post(route('admin.backups.store'), ['scope' => 'database'])
-            ->assertSessionHas('status', 'Database backup-ът е създаден.');
+            ->assertSessionHas('status', 'The database backup was created.');
     }
 
     /** @return array{User, Store} */

@@ -3,7 +3,7 @@
 @section('content')
     @php
         $input = 'mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950';
-        $date = fn (string $field): string => old($field, optional($claim->{$field})->format('Y-m-d') ?? '');
+        $date = fn (string $field): string => (string) old($field, optional($claim->{$field})->format('Y-m-d') ?? '');
         $value = fn (string $field): string => (string) old($field, $claim->{$field} ?? '');
         $statusText = fn (string $status): string => __(ucfirst(str_replace('_', ' ', $status)));
     @endphp

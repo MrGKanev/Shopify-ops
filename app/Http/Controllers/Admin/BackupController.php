@@ -68,12 +68,12 @@ class BackupController extends Controller
         }
 
         if (Artisan::call('backup:run', $arguments) !== 0) {
-            return back()->withErrors(['backup' => __('Backup-ът не можа да бъде създаден. Виж application log за подробности.')]);
+            return back()->withErrors(['backup' => __('The backup could not be created. See the application log for details.')]);
         }
 
         activity('administration')->causedBy($request->user())->withProperties(['scope' => $validated['scope']])->log('manual_backup_created');
 
-        return back()->with('status', $validated['scope'] === 'database' ? __('Database backup-ът е създаден.') : __('Пълният backup е създаден.'));
+        return back()->with('status', $validated['scope'] === 'database' ? __('The database backup was created.') : __('The full backup was created.'));
     }
 
     public function restore(Request $request, RestoreOperationStore $operations, DispatchRestoreChain $dispatchRestore): RedirectResponse
@@ -89,17 +89,17 @@ class BackupController extends Controller
         abort_unless(in_array($path, $disk->allFiles($folder), true), 404);
 
         if (! hash_equals(basename($path), $validated['confirmation'])) {
-            throw ValidationException::withMessages(['confirmation' => 'Въведи точното име на архива, за да потвърдиш restore-а.']);
+            throw ValidationException::withMessages(['confirmation' => 'Type the exact backup name to confirm the restore.']);
         }
 
         $verification = BackupVerification::query()->where('path', $path)->latest('verified_at')->first();
         if ($verification?->status !== 'verified' || ! is_string($verification->checksum)) {
-            throw ValidationException::withMessages(['restore' => 'Първо провери архива успешно от бутона „Verify restore“.']);
+            throw ValidationException::withMessages(['restore' => 'Verify the backup successfully with the “Verify restore” button first.']);
         }
 
         $operationId = (string) Str::uuid();
         if (! $operations->claimLease($operationId)) {
-            throw ValidationException::withMessages(['restore' => 'Друг restore все още работи. Изчакай го да приключи.']);
+            throw ValidationException::withMessages(['restore' => 'Another restore is still running. Wait for it to finish.']);
         }
 
         $operations->create($operationId, [
@@ -111,7 +111,7 @@ class BackupController extends Controller
         ]);
         $this->dispatchOrReleaseLease($operations, $dispatchRestore, $operationId);
 
-        return back()->with('status', __('Restore-ът е стартиран. Презареди страницата, за да видиш статуса.'));
+        return back()->with('status', __('The restore has started. Reload the page to see its status.'));
     }
 
     /**
@@ -129,20 +129,20 @@ class BackupController extends Controller
         $path = (string) $operation['path'];
 
         if (! hash_equals(basename($path), $validated['confirmation'])) {
-            throw ValidationException::withMessages(['confirmation' => 'Въведи точното име на архива, за да потвърдиш продължаването на restore-а.']);
+            throw ValidationException::withMessages(['confirmation' => 'Type the exact backup name to confirm resuming the restore.']);
         }
         if (($operation['status'] ?? null) === 'completed') {
-            throw ValidationException::withMessages(['restore' => 'Този restore вече е завършен.']);
+            throw ValidationException::withMessages(['restore' => 'This restore has already finished.']);
         }
         if (! $operations->isResumable($operation)) {
-            throw ValidationException::withMessages(['restore' => 'Този restore не може да бъде продължен. Стартирай нов restore.']);
+            throw ValidationException::withMessages(['restore' => 'This restore cannot be resumed. Start a new restore.']);
         }
         $checksum = $operation['checksum'] ?? null;
         if (! is_string($checksum) || ! hash_equals($checksum, (string) $archives->checksum($path))) {
-            throw ValidationException::withMessages(['restore' => 'Архивът липсва или е различен от одобрения. Качи същия файл отново, за да продължиш.']);
+            throw ValidationException::withMessages(['restore' => 'The backup is missing or differs from the approved one. Upload the same file again to continue.']);
         }
         if (! $operations->claimLease($operationId)) {
-            throw ValidationException::withMessages(['restore' => 'Друг restore все още работи. Изчакай го да приключи.']);
+            throw ValidationException::withMessages(['restore' => 'Another restore is still running. Wait for it to finish.']);
         }
 
         $operations->update($operationId, [
@@ -156,7 +156,7 @@ class BackupController extends Controller
         ]);
         $this->dispatchOrReleaseLease($operations, $dispatchRestore, $operationId);
 
-        return back()->with('status', __('Restore-ът продължава от последната завършена стъпка. Презареди страницата, за да видиш статуса.'));
+        return back()->with('status', __('The restore continues from the last completed step. Reload the page to see its status.'));
     }
 
     /**
@@ -179,7 +179,7 @@ class BackupController extends Controller
             ]);
             $operations->releaseLease($operationId);
 
-            throw ValidationException::withMessages(['restore' => __('Restore-ът не можа да бъде добавен в опашката. Провери връзката с Redis и опитай отново.')]);
+            throw ValidationException::withMessages(['restore' => __('The restore could not be queued. Check the Redis connection and try again.')]);
         }
     }
 }

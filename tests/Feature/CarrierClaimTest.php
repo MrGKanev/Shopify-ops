@@ -107,6 +107,16 @@ class CarrierClaimTest extends TestCase
         $this->assertSame($operator->id, $claim->dates_verified_by);
     }
 
+    public function test_form_redisplays_after_a_validation_error_with_empty_dates(): void
+    {
+        [$operator] = $this->userWithStore(true);
+
+        $this->actingAs($operator)->from(route('carrier-claims.create'))->followingRedirects()
+            ->post(route('carrier-claims.store'), $this->input(['provider' => '', 'submitted_on' => '']))
+            ->assertOk()
+            ->assertSee(__('New carrier claim'));
+    }
+
     public function test_malformed_evidence_is_rejected_without_creating_a_claim(): void
     {
         [$operator, $store] = $this->userWithStore(true);
