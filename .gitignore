@@ -43,3 +43,8 @@ Thumbs.db
 
 # Local planning files; never commit or deploy.
 /coverage
+
+# Playwright E2E (local only)
+/tests/e2e/.auth/
+/tests/e2e/.results/
+/tests/e2e/.report/
